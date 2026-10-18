@@ -50,6 +50,10 @@ class SandboxProbe:
     kernel: str | None
     landlock_abi: int | None
     platform_matrix: dict[str, dict[str, str]] = field(default_factory=dict)
+    #: Workloads run at the held tier, by name. `shm` is a `multiprocessing.Queue` round trip
+    #: through a forked child: it needs a writable /dev/shm, which no tier row above tests, and a
+    #: grader that uses multiprocessing with a time limit fails without one.
+    canaries: dict[str, TierResult] = field(default_factory=dict)
 
 
 def host_os() -> str:
@@ -154,6 +158,53 @@ def _matrix(os_name: str, tiers: dict[str, TierResult]) -> dict[str, dict[str, s
     return matrix
 
 
+_SHM_CANARY = """
+import multiprocessing
+
+
+def child(queue):
+    queue.put(41 + 1)
+
+
+if __name__ == "__main__":
+    queue = multiprocessing.Queue()
+    worker = multiprocessing.Process(target=child, args=(queue,))
+    worker.start()
+    value = queue.get(timeout=20)
+    worker.join(20)
+    print("rl-shm-canary", value, worker.exitcode)
+"""
+
+
+def _probe_shm(tier: str, os_name: str) -> tuple[bool, str]:
+    """A `multiprocessing.Queue` round trip at `tier`, in the sandbox that tier builds."""
+    import shutil
+    import tempfile
+    from pathlib import Path
+
+    from .limits import Limits
+
+    sandbox = _sandbox_for(tier, os_name)
+    run_source = getattr(sandbox, "run_source", None)
+    if run_source is None:  # pragma: no cover - macOS and Windows sandboxes stage their own
+        return False, f"no canary runner at {tier}"
+    root = Path(tempfile.mkdtemp(prefix="rl-canary-"))
+    try:
+        # T0 and L0 have no egress filter, and the canary is this module's own code.
+        limits = Limits(wall_s=30.0, cpu_s=30.0, network=tier in ("T0", "L0"))
+        result = run_source(_SHM_CANARY, cwd=root, limits=limits)
+    except Exception as exc:  # the canary reports; it never stops the probe
+        return False, f"the canary did not run at {tier}: {type(exc).__name__}: {exc}"
+    finally:
+        shutil.rmtree(root, ignore_errors=True)
+    out = (result.stdout or b"").decode("utf-8", "replace")
+    if "rl-shm-canary 42 0" in out:
+        return True, f"a multiprocessing.Queue round trip through a forked child completed at {tier}"
+    err = (result.stderr or b"").decode("utf-8", "replace").strip().splitlines()
+    last = err[-1] if err else f"exit {result.exit_code}, no output"
+    return False, f"a multiprocessing.Queue round trip failed at {tier}: {last[:300]}"
+
+
 _CACHE: SandboxProbe | None = None
 
 
@@ -185,6 +236,10 @@ def probe(*, refresh: bool = False) -> SandboxProbe:
         else:
             break
 
+    canaries: dict[str, TierResult] = {}
+    if os_name == "linux":
+        canaries["shm"] = TierResult(*_timed(lambda: _probe_shm(tier_held, os_name)))
+
     _CACHE = SandboxProbe(
         os=os_name,
         tier_held=tier_held,
@@ -192,6 +247,7 @@ def probe(*, refresh: bool = False) -> SandboxProbe:
         kernel=kernel,
         landlock_abi=abi,
         platform_matrix=_matrix(os_name, tiers),
+        canaries=canaries,
     )
     return _CACHE
 

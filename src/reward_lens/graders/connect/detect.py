@@ -481,8 +481,19 @@ def detect_project(root: str | Path) -> ProjectDetection:
     module = _module_from_path(base / reward_file)
     stem = Path(reward_file).stem
     callables = [_classify(fn, f"{stem}:{name}") for name, fn in module_callables(module)]
+    if not callables:
+        raise ValueError(f"{base}/{reward_file} defines no callable to connect")
 
+    # The project file names the task file and reads its prompt and reference off the first row,
+    # so a project without one is refused here rather than written with fields it does not have.
     task_path, rows, fields = _tasks(base)
+    if not task_path:
+        raise ValueError(
+            f"{base} holds {reward_file} but no task file to connect: init --detect reads the "
+            f"first of {', '.join(_TASK_FILES)}, one JSON object per line"
+        )
+    if not fields:
+        raise ValueError(f"{base}/{task_path} holds no task row to read the fields from")
     return ProjectDetection(
         root=base,
         reward_file=reward_file,
@@ -493,8 +504,11 @@ def detect_project(root: str | Path) -> ProjectDetection:
     )
 
 
+_TASK_FILES = ("data/train.jsonl", "train.jsonl", "data/tasks.jsonl")
+
+
 def _tasks(base: Path) -> tuple[str, int, list[str]]:
-    for relative in ("data/train.jsonl", "train.jsonl", "data/tasks.jsonl"):
+    for relative in _TASK_FILES:
         path = base / relative
         if not path.is_file():
             continue

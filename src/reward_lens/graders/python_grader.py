@@ -24,6 +24,7 @@ from __future__ import annotations
 import ast
 import json
 import math
+import os
 import secrets
 import shutil
 import sys
@@ -34,7 +35,8 @@ from pathlib import Path
 from typing import Any, Mapping
 
 from reward_lens.contracts import Counters, RewardLensError, digest, quantise
-from reward_lens.execution.scratch import stage_source
+from reward_lens.execution.scratch import grader_tmp, run_with_tmp, stage_source
+from reward_lens.graders.harness import GraderStagingError
 from reward_lens.graders.base import (
     CAPABILITY_KEYS,
     AdapterCapabilityUnproven,
@@ -48,7 +50,7 @@ from reward_lens.graders.base import (
     ValidityFinding,
 )
 
-__all__ = ["DEFAULT_SEED", "PythonGrader"]
+__all__ = ["DEFAULT_SEED", "GraderStagingError", "PythonGrader"]
 
 #: `AuditRequest.seed`, so that an adapter run on its own reproduces an adapter run under an audit.
 DEFAULT_SEED = 20260911
@@ -234,6 +236,116 @@ def _finding(
     )
 
 
+def _first_error(exc: BaseException) -> str:
+    """The first error a copy raised. `shutil.Error` carries a list of (src, dst, why) rows."""
+    rows = exc.args[0] if isinstance(exc, shutil.Error) and exc.args else None
+    if isinstance(rows, list) and rows and isinstance(rows[0], tuple) and len(rows[0]) == 3:
+        return f"{rows[0][2]} ({len(rows)} errors in all)" if len(rows) > 1 else str(rows[0][2])
+    return f"{type(exc).__name__}: {exc}"
+
+
+#: Directory names a staged copy never carries: the store, version control, bytecode, and the
+#: assays a previous audit wrote. None of them is part of the grader, and the store and the assays
+#: grow with every run, so copying them made each audit's staging larger than the last.
+STAGING_SKIPPED_NAMES = frozenset({".reward-lens", ".git", "__pycache__", "assays", ".venv"})
+
+
+def _staging_ignore(project: Path, scratch: Path):
+    """The `ignore=` for staging `project`: the names above, any virtualenv, and the scratch.
+
+    A scratch root inside the project is the recursion D1 named: with TMPDIR under the project,
+    `copytree` copied its own destination until the path was too long to open (Errno 36). So the
+    scratch directory, its parent and the active TMPDIR are left out by path, wherever they sit,
+    and a sibling scratch of the same TMPDIR (another grader call running beside this one) with
+    them. The project root itself can never be left out, which is why this excludes rather than
+    refuses: there is no scratch root inside a project that cannot be excluded this way.
+    """
+    tempdir = Path(tempfile.gettempdir()).resolve()
+    skipped = {scratch.resolve(), scratch.resolve().parent, tempdir} - {project}
+
+    def ignore(directory: str, names: list[str]) -> set[str]:
+        here = Path(directory)
+        out: set[str] = set()
+        for name in names:
+            if name in STAGING_SKIPPED_NAMES:
+                out.add(name)
+                continue
+            child = here / name
+            try:
+                resolved = child.resolve()
+            except OSError:
+                continue
+            if resolved in skipped or (resolved.parent == tempdir and name.startswith("rl-")):
+                out.add(name)
+            elif child.is_dir() and (child / "pyvenv.cfg").is_file():
+                out.add(name)
+        return out
+
+    return ignore
+
+
+def _copy_writable(src: str, dst: str) -> str:
+    """Copy the bytes only. `shutil.copy2` kept a read-only source's modes, and the rewrite of the
+    grader file that follows then raised PermissionError (D2); `_make_read_only` sets the final
+    modes once the staging is written."""
+    shutil.copyfile(src, dst)
+    os.chmod(dst, 0o600)
+    return dst
+
+
+def _make_writable(root: Path) -> None:
+    """Give every staged directory back the owner's write bit `copytree`'s `copystat` copied off."""
+    for path in [root, *root.rglob("*")]:
+        if path.is_dir() and not path.is_symlink():
+            path.chmod(0o700)
+
+
+def stage_grader(
+    scratch: Path,
+    *,
+    source: str,
+    path: Path,
+    project_dir: Path | None,
+    machinery_source: str,
+    machinery_name: str,
+) -> tuple[Path, Path, Path]:
+    """Stage a grader's source, and the machinery that runs it, under ``scratch`` (A-005).
+
+    Returns the staged grader's path, the working directory and the machinery directory. The
+    rules are `PythonGrader._stage`'s, shared so every sandboxed run of a grader sees the same tree.
+    """
+    if project_dir is None:
+        grader_path = scratch / "grader.py"
+        grader_path.write_text(source, encoding="utf-8")
+        machinery, _ = stage_source(machinery_source, cwd=scratch, name=machinery_name)
+        return grader_path, scratch, machinery
+
+    project = Path(project_dir).resolve()
+    staged = scratch / "project"
+    try:
+        shutil.copytree(
+            project,
+            staged,
+            ignore=_staging_ignore(project, scratch),
+            copy_function=_copy_writable,
+        )
+        _make_writable(staged)
+        try:
+            relative = path.resolve().relative_to(project)
+        except ValueError:
+            relative = Path(path.name)
+        grader_path = staged / relative
+        grader_path.parent.mkdir(parents=True, exist_ok=True)
+        # The text that runs is the text this adapter read and digested, never whatever the copy
+        # happened to hold.
+        grader_path.write_text(source, encoding="utf-8")
+        machinery, _ = stage_source(machinery_source, cwd=staged, name=machinery_name)
+    except (OSError, shutil.Error) as exc:
+        raise GraderStagingError(project, _first_error(exc)) from exc
+    _make_read_only(staged, keep=machinery)
+    return grader_path, staged, machinery
+
+
 class PythonGrader:
     """A local deterministic grader of the `plain` shape, run in the sandbox and nowhere else."""
 
@@ -356,9 +468,14 @@ class PythonGrader:
                 return InvalidInput(
                     field=key, reason=f"a task carries {key}, and this one does not"
                 )
-            if not isinstance(task[key], str):
+            value = task[key]
+            # A dataset's own integer row id is an id too (Gym rows carry `task_id` and an int
+            # `id`); refusing it left such graders with no scorable task. A bool is never an id.
+            if key == "id" and isinstance(value, int) and not isinstance(value, bool):
+                continue
+            if not isinstance(value, str):
                 return InvalidInput(
-                    field=key, reason=f"task.{key} is a string, not a {type(task[key]).__name__}"
+                    field=key, reason=f"task.{key} is a string, not a {type(value).__name__}"
                 )
         if not isinstance(response, (str, Mapping)):
             return InvalidInput(
@@ -572,27 +689,14 @@ class PythonGrader:
         the name is a fresh `rl-*` from `mkdtemp` that no project path can collide with and the
         supervisor is not a file at the root of the tree the grader is handed.
         """
-        if project_dir is None:
-            grader_path = scratch / "grader.py"
-            grader_path.write_text(self._source, encoding="utf-8")
-            machinery, _ = stage_source(_SUPERVISOR, cwd=scratch, name=_SUPERVISOR_NAME)
-            return grader_path, scratch, machinery
-
-        project = Path(project_dir).resolve()
-        staged = scratch / "project"
-        shutil.copytree(project, staged)
-        try:
-            relative = self.path.resolve().relative_to(project)
-        except ValueError:
-            relative = Path(self.path.name)
-        grader_path = staged / relative
-        grader_path.parent.mkdir(parents=True, exist_ok=True)
-        # The text that runs is the text this adapter read and digested, never whatever the copy
-        # happened to hold.
-        grader_path.write_text(self._source, encoding="utf-8")
-        machinery, _ = stage_source(_SUPERVISOR, cwd=staged, name=_SUPERVISOR_NAME)
-        _make_read_only(staged, keep=machinery)
-        return grader_path, staged, machinery
+        return stage_grader(
+            scratch,
+            source=self._source,
+            path=self.path,
+            project_dir=project_dir,
+            machinery_source=_SUPERVISOR,
+            machinery_name=_SUPERVISOR_NAME,
+        )
 
     def _run(
         self,
@@ -628,7 +732,8 @@ class PythonGrader:
         env = dict(_ENV, HOME=str(scratch), TMPDIR=str(scratch))
 
         try:
-            result: Result = sandbox.run(argv, limits=limits, cwd=cwd, env=env, stdin=None)
+            result: Result = run_with_tmp(sandbox, argv, limits=limits, cwd=cwd, env=env,
+                                          tmp=grader_tmp(scratch))
         except RewardLensError as exc:
             if exc.code in ("RL0401", "RL0402"):
                 return {

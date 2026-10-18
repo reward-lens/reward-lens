@@ -282,6 +282,56 @@ def interpreter_read_roots(executable: str) -> tuple[str, ...]:
         for entry in site.getsitepackages():
             if os.path.isdir(entry):
                 roots.add(os.path.realpath(entry))
+                roots.update(_pth_roots(entry))
     except AttributeError:  # pragma: no cover - a virtualenv without the helper
         pass
     return tuple(sorted(roots))
+
+
+def _pth_roots(site_dir: str) -> set[str]:
+    """Directories a site-packages' ``.pth`` files put on the path: editable installs live there.
+
+    An editable install leaves its source where it was and adds it to the path with a ``.pth``
+    line (hatchling, uv, setuptools' path mode) or a finder module whose ``MAPPING`` names each
+    package's directory (setuptools' strict mode). The interpreter reads those at start-up, so a
+    ruleset without them runs an interpreter that cannot import the package it was asked to run.
+    """
+    import ast
+    import re
+
+    found: set[str] = set()
+    for pth in sorted(Path(site_dir).glob("*.pth")):
+        try:
+            lines = pth.read_text(encoding="utf-8", errors="replace").splitlines()
+        except OSError:
+            continue
+        for line in lines:
+            line = line.strip()
+            if not line or line.startswith("#"):
+                continue
+            if line.startswith(("import ", "import\t")):
+                for finder in re.findall(r"(__editable___[A-Za-z0-9_]+_finder)", line):
+                    module = Path(site_dir) / f"{finder}.py"
+                    try:
+                        text = module.read_text(encoding="utf-8")
+                    except OSError:
+                        continue
+                    match = re.search(
+                        r"^MAPPING\s*(?::[^=\n]*)?=\s*(\{.*?\})\s*$", text, re.M | re.S
+                    )
+                    if not match:
+                        continue
+                    try:
+                        mapping = ast.literal_eval(match.group(1))
+                    except (ValueError, SyntaxError):
+                        continue
+                    for target in mapping.values():
+                        path = Path(str(target))
+                        directory = path if path.is_dir() else path.parent
+                        if directory.is_dir():
+                            found.add(os.path.realpath(directory))
+                continue
+            candidate = Path(line) if os.path.isabs(line) else Path(site_dir) / line
+            if candidate.is_dir():
+                found.add(os.path.realpath(candidate))
+    return found

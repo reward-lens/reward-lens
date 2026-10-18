@@ -88,6 +88,13 @@ def bwrap_argv(
         "/proc",
         "--dev",
         "/dev",
+        # A private, writable /dev/shm. `--dev` makes the directory and nothing more, so a grader
+        # that uses `multiprocessing` (a Queue, a Pool, a Lock: each is a POSIX semaphore, which
+        # glibc creates as a file under /dev/shm) raised PermissionError here and scored nothing,
+        # while the same grader ran in a plain process. A tmpfs of the namespace's own is what
+        # /tmp already is: writable, empty, and gone with the run.
+        "--tmpfs",
+        "/dev/shm",
     ]
     for root in sorted(set(roots)):
         if Path(root).exists():

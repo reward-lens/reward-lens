@@ -134,3 +134,34 @@ def test_the_ruleset_records_its_read_set(work: Path) -> None:
     r = sandbox.run_source("print(1 + 1)", limits=Limits(wall_s=15.0), cwd=work, env={})
     assert r.exit_code == 0, r.stderr
     assert r.stdout.decode().strip() == "2"
+
+
+def test_editable_installs_on_the_interpreter_path_are_read_roots(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """A grader dependency installed editable lives outside site-packages; its ``.pth`` line or
+    setuptools finder names it. Without it in the read set the sandboxed interpreter could not
+    import the package (ModuleNotFoundError at L1 to L3)."""
+    import site
+
+    from reward_lens.execution.landlock import interpreter_read_roots
+
+    site_dir = tmp_path / "site-packages"
+    site_dir.mkdir()
+    plain = tmp_path / "checkout" / "src"
+    plain.mkdir(parents=True)
+    strict = tmp_path / "other" / "pkg"
+    strict.mkdir(parents=True)
+    (site_dir / "_editable_impl_plain.pth").write_text(f"{plain}\n# a comment\n")
+    (site_dir / "__editable__.strict-1.0.pth").write_text(
+        "import __editable___strict_1_0_finder; __editable___strict_1_0_finder.install()\n"
+    )
+    (site_dir / "__editable___strict_1_0_finder.py").write_text(
+        f"import sys\nMAPPING: dict[str, str] = {{'pkg': {str(strict)!r}}}\nNAMESPACES = {{}}\n"
+    )
+    (site_dir / "unrelated.pth").write_text("import os; os.environ.get('X')\n")
+    monkeypatch.setattr(site, "getsitepackages", lambda: [str(site_dir)])
+
+    roots = interpreter_read_roots(sys.executable)
+    assert str(plain.resolve()) in roots
+    assert str(strict.resolve()) in roots

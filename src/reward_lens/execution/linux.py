@@ -47,6 +47,16 @@ BASE_READ_ROOTS = ("/usr", "/lib", "/lib64", "/bin", "/sbin", "/etc", "/proc")
 READ_WRITE_DEVICES = ("/dev/null", "/dev/zero")
 READ_ONLY_DEVICES = ("/dev/urandom", "/dev/random")
 
+#: The host's POSIX shared-memory directory. glibc creates every POSIX semaphore and shared-memory
+#: segment as a file here, so `multiprocessing` (a Queue, a Pool, a Lock) cannot start without
+#: write on it. L1 and L2 have no mount namespace to give the grader a private one, as L3 does, so
+#: they grant write on the host's: a named weakening, reported on every run as `SHM_WEAKENING`.
+SHARED_MEMORY_ROOT = "/dev/shm"
+SHM_WEAKENING = (
+    "dev_shm_shared: at L1 and L2 the grader may create, write and remove files in the host's "
+    "/dev/shm, which other processes of this user also use; L3 gives it a private one"
+)
+
 _NOFILE_CEILING = 1024
 
 
@@ -175,7 +185,7 @@ class LinuxSandbox:
             if tier in ("L1", "L2"):
                 _landlock.apply_ruleset(
                     read_roots=read_roots,
-                    write_roots=work,
+                    write_roots=work + (SHARED_MEMORY_ROOT,),
                     read_write_files=READ_WRITE_DEVICES + READ_ONLY_DEVICES,
                     allow_net=limits.network,
                     abi=abi,
@@ -261,6 +271,8 @@ class LinuxSandbox:
             result.detail.setdefault("rlimit_nproc", nproc_ceiling)
         result.detail.setdefault("read_roots", read_roots)
         result.detail.setdefault("write_roots", write)
+        if self.tier in ("L1", "L2"):
+            result.detail.setdefault("weakenings", (SHM_WEAKENING,))
         result.detail.setdefault("rlimit_as", address_space_ceiling(limits.memory_bytes))
         # What kept `network=False` on this run, in the mechanism's own words, or the fact that
         # egress was asked for. A record that says "no network" says what said no.
