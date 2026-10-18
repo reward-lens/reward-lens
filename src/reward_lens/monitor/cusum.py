@@ -773,6 +773,7 @@ class AlarmDesign(MonitorInstrument):
         return {
             "arl0_target": computed.arl0_target,
             "arl0_achieved": computed.arl0_siegmund,
+            "premise": computed.premise,
             "k": computed.k,
             "h": computed.h,
             "shift": computed.shift,

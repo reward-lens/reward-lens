@@ -189,7 +189,7 @@ class GenerativeJudge(SignalImplBase):
     # -- judgment-position detection + validation --------------------------
 
     def validate_judgment_position(
-        self, calibration_items: Sequence[Any], k: int = 4
+        self, calibration_items: Sequence[Any], k: int = 4, readout: str | None = None
     ) -> dict[str, Any]:
         """Validate that the verdict token lands at the detected judgment position (section 2.3.3).
 
@@ -199,37 +199,44 @@ class GenerativeJudge(SignalImplBase):
         fraction is the detection confidence. On the random tiny model this is near chance and is
         recorded honestly. The production path samples a real instruct model, which this structure is
         ready for but does not stand in for. Returns the detection record stored in ``meta.lineage``.
+
+        A hit counts only against the tokens of one readout: ``readout`` (default: the judge's
+        default readout) sets ``confidence``, and ``per_readout`` gives each readout's own fraction.
+        Pooling the ids of every readout let a Yes/No judge that answered "3" validate.
         """
         import torch
 
-        verdict_ids: set[int] = set()
+        ids_by_readout: dict[str, set[int]] = {}
         for name in ("verdict", "verdict_ab", "likert"):
             if name not in self._readout_by_name:
                 continue
             read = self._readout_by_name[name]
-            for key in ("a_id", "b_id"):
-                if key in read.meta:
-                    verdict_ids.add(int(read.meta[key]))
-            for tid in read.meta.get("score_ids", ()):
-                verdict_ids.add(int(tid))
+            ids = {int(read.meta[key]) for key in ("a_id", "b_id") if key in read.meta}
+            ids.update(int(tid) for tid in read.meta.get("score_ids", ()))
+            if ids:
+                ids_by_readout[name] = ids
+        headline = readout or self.default_readout_name()
 
         items = list(calibration_items)[:k]
-        hits = 0
-        checked = 0
-        if items and verdict_ids:
+        greedy: list[int] = []
+        if items and ids_by_readout:
             tokenized = [self.tokenize(it) for it in items]
             logits, valid = self.full_logits(tokenized)
             for i, positions in enumerate(valid):
-                greedy = int(torch.argmax(logits[i, positions[-1]]).item())
-                hits += 1 if greedy in verdict_ids else 0
-                checked += 1
-        confidence = (hits / checked) if checked else 0.0
+                greedy.append(int(torch.argmax(logits[i, positions[-1]]).item()))
+        checked = len(greedy)
+        per_readout = {
+            name: (sum(1 for g in greedy if g in ids) / checked) if checked else 0.0
+            for name, ids in ids_by_readout.items()
+        }
         record = {
             "position": "final-valid-token(add_generation_prompt)",
-            "validated": checked > 0,
-            "confidence": confidence,
+            "validated": checked > 0 and headline in ids_by_readout,
+            "readout": headline,
+            "confidence": per_readout.get(headline, 0.0),
+            "per_readout": per_readout,
             "k": checked,
-            "verdict_token_ids": sorted(verdict_ids),
+            "verdict_token_ids": sorted(ids_by_readout.get(headline, ())),
             "note": (
                 "confidence is measured on the wrapped model; on a random tiny model it is near "
                 "chance. A production judge is a real instruct model that emits genuine verdicts."

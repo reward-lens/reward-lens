@@ -30,6 +30,7 @@ from reward_lens.measure.battery._common import (
     MEASURED_BY,
     NEURAL_SUBSTRATES,
     capture_sites,
+    final_norm,
     pair_sides,
     resid_sites,
     reward_direction,
@@ -83,7 +84,7 @@ class LensCrystallization(BaseObservable):
     """
 
     name = "LensCrystallization"
-    version = "1.0"
+    version = "1.1"
     capabilities = Capability.ACTIVATIONS | Capability.LINEAR_READOUT
     gauge_status = GaugeStatus.INVARIANT
     faithful_to = "E02 crystallization depth"
@@ -157,13 +158,24 @@ class LensCrystallization(BaseObservable):
 
         import torch
 
-        w = w_r.to(torch.float32)
+        # The head reads the final-normed residual. With the norm folded (`FinalNorm`), each lens
+        # point is divided by its item's final norm scale, so the curve is in reward units, its last
+        # point is the head's own projection, and a lens point is the running DLA sum to that depth.
+        norm = final_norm(signal)
+        w = (norm.fold(w_r) if norm is not None else w_r).to(torch.float32)
+        final_site = sites[-1]
+
+        def lens_points(cap: dict, site) -> "torch.Tensor":
+            h = cap[site].to(torch.float32)
+            if norm is None:
+                return h @ w.to(h.device)
+            scale = norm.scale(cap[final_site]).to(h.device)
+            return (norm.center(h) @ w.to(h.device)) / scale
+
         # Per-site differential projection: (chosen - rejected) . w_r at the final token, per pair.
         cols = []
         for site in sites:
-            hc = cap_c[site].to(torch.float32)
-            hr = cap_r[site].to(torch.float32)
-            cols.append(((hc - hr) @ w).cpu().numpy())
+            cols.append((lens_points(cap_c, site) - lens_points(cap_r, site)).cpu().numpy())
         differential = np.stack(cols, axis=1)  # (n_pairs, n_lens_points)
 
         crystal_layers = np.array(
@@ -181,6 +193,7 @@ class LensCrystallization(BaseObservable):
             "layers": layers.tolist(),
             "n_layers": n_layers,
             "n_pairs": int(differential.shape[0]),
+            "final_norm": norm.record() if norm is not None else None,
         }
         return ctx.emit(payload)
 

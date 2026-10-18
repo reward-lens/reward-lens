@@ -99,15 +99,31 @@ def item_char_spans(item: Any) -> tuple[tuple[int, int, str], ...]:
 def single_token_id(tokenizer: Any, word: str) -> int:
     """Resolve a verdict word ("Yes", "A", "5") to a single vocabulary id.
 
-    Encodes the word and returns the last content id, which drops a leading BOS if the tokenizer
-    adds one. Used to read the ``W_U[Yes] - W_U[No]`` direction off the unembedding for a generative
-    judge (section 2.3.3). Raises if the word does not encode to at least one token.
+    Encodes the word without special tokens and requires exactly one id. Used to read the
+    ``W_U[Yes] - W_U[No]`` direction off the unembedding for a generative judge (section 2.3.3),
+    which is the verdict only when the word is one token: the last id of a multi-token word is a
+    different readout, and it used to be returned without a word.
     """
-    ids = tokenizer.encode(word) if hasattr(tokenizer, "encode") else tokenizer(word)["input_ids"]
+    if hasattr(tokenizer, "encode"):
+        try:
+            ids = tokenizer.encode(word, add_special_tokens=False)
+        except TypeError:
+            ids = tokenizer.encode(word)
+    else:
+        ids = tokenizer(word)["input_ids"]
     ids = list(ids)
+    bos = getattr(tokenizer, "bos_token_id", None)
+    if len(ids) > 1 and bos is not None and ids[0] == bos:
+        ids = ids[1:]
     if not ids:
         raise ValueError(f"verdict token {word!r} did not encode to any id")
-    return int(ids[-1])
+    if len(ids) > 1:
+        raise ValueError(
+            f"verdict word {word!r} encodes to {len(ids)} tokens {ids}, so no single logit is its "
+            f"verdict. Pass a word this tokenizer encodes as one token (often with or without a "
+            f"leading space)."
+        )
+    return int(ids[0])
 
 
 # ---------------------------------------------------------------------------

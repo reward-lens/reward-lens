@@ -16,7 +16,9 @@ reward model and is proven on the data design in ``tests/test_data_e07.py``, whi
 
 from __future__ import annotations
 
+import importlib
 import itertools
+from types import SimpleNamespace
 
 import numpy as np
 import pytest
@@ -39,6 +41,8 @@ from reward_lens.measure.battery import (
     PathEffect,
     PromptSNR,
 )
+from reward_lens.measure.battery._common import final_norm
+from reward_lens.policy.arch import ArchitectureError
 from reward_lens.signals import from_tiny
 
 # Import the data-design noise-floor test so the honest E07 result it proves is referenced here.
@@ -228,6 +232,224 @@ def test_dla_reconstructs_the_reward_and_names_a_dominant_component(signal):
     assert all(dom in names for dom in ev.value["dominant_component"])
 
 
+def test_dla_and_lens_sum_to_the_score_difference_with_the_final_norm_folded(signal):
+    """With the final RMSNorm folded, DLA's sum and the lens's last point equal the score difference.
+
+    Before the fold both were projections of the pre-norm residual on the raw head row, and on
+    Skywork-Reward-V2-Qwen3-0.6B they came out 4.2x to 11.5x the real difference. The tiny model has
+    the same LlamaRMSNorm before its head, so the identity is checked here to fp32 precision.
+    """
+    pairs = list(load_diagnostic_v3()["helpfulness"].items)[:8]
+    view = DataView(pairs)
+    margin = (
+        signal.score([(p.prompt_text, p.chosen.text) for p in pairs]).value.values
+        - signal.score([(p.prompt_text, p.rejected.text) for p in pairs]).value.values
+    )
+    dla = mb.run(DirectLinearAttribution(), mb.Context(signal=signal, view=view)).value
+    lens = mb.run(LensCrystallization(), mb.Context(signal=signal, view=view)).value
+    assert dla["final_norm"] is not None and dla["final_norm"]["kind"] == "rms"
+    assert dla["final_norm"]["gain"] == "weight"
+    tol = 1e-4 * np.maximum(np.abs(margin), 1e-3)
+    assert np.all(np.abs(np.array(dla["differential"]).sum(axis=1) - margin) <= tol)
+    assert np.all(np.abs(np.array(lens["per_pair_final_differential"]) - margin) <= tol)
+    assert dla["completeness_abs_error"] <= float(tol.max())
+
+
+class _ToyRMSNorm(torch.nn.Module):
+    """An RMSNorm whose gain is ``weight``, ``1 + weight`` or (unmodelled) ``2 * weight``.
+
+    The name contains RMSNorm and does not start with Gemma, so only the module's behaviour can
+    tell `final_norm` which convention it follows.
+    """
+
+    def __init__(self, d: int, mode: str):
+        super().__init__()
+        self.weight = torch.nn.Parameter(0.5 * torch.randn(d))
+        self.eps = 1e-6
+        self.mode = mode
+
+    def forward(self, x: torch.Tensor) -> torch.Tensor:
+        x = x.float()
+        normed = x * torch.rsqrt(x.pow(2).mean(-1, keepdim=True) + self.eps)
+        w = self.weight.float()
+        return normed * {"weight": w, "1+weight": 1.0 + w, "2*weight": 2.0 * w}[self.mode]
+
+
+def _toy_signal(d: int, mode: str, norm_dtype: torch.dtype = torch.float32):
+    """The smallest object `final_norm` reads: ``runtime.model`` with a block list and a norm."""
+
+    class _Block(torch.nn.Module):
+        def __init__(self):
+            super().__init__()
+            self.self_attn = torch.nn.Linear(d, d)
+            self.mlp = torch.nn.Linear(d, d)
+
+    model = torch.nn.Module()
+    model.model = torch.nn.Module()
+    model.model.layers = torch.nn.ModuleList([_Block(), _Block()])
+    model.model.norm = _ToyRMSNorm(d, mode).to(norm_dtype)
+    model.score = torch.nn.Linear(d, 1, bias=False)
+    return SimpleNamespace(runtime=SimpleNamespace(model=model))
+
+
+@pytest.mark.parametrize("norm_dtype", [torch.float32, torch.bfloat16], ids=["fp32", "bf16"])
+@pytest.mark.parametrize("mode", ["weight", "1+weight"])
+def test_final_norm_reads_the_gain_convention_off_the_module_not_its_name(mode, norm_dtype):
+    """The fold uses whichever of ``weight`` and ``1 + weight`` the norm actually applies.
+
+    Qwen3.5, Qwen3-Next, VaultGemma, RecurrentGemma and T5Gemma scale by ``1 + weight`` under names
+    a ``Gemma*`` check misses, and folding the raw weight left DLA at 0.13x the score difference on
+    a tiny Qwen3.5. Split into pieces, the residual's folded projections must sum to the head.
+    """
+    torch.manual_seed(0)
+    d = 16
+    toy = _toy_signal(d, mode, norm_dtype)
+    model = toy.runtime.model
+    fn = final_norm(toy)
+    assert fn is not None and fn.kind == "rms" and fn.path == "model.norm"
+    assert fn.record()["gain"] == mode
+    expected = model.model.norm.weight.detach().float()
+    assert torch.equal(fn.gain, expected if mode == "weight" else 1.0 + expected)
+
+    pieces = 3.0 * torch.randn(4, 5, d)  # four additive pieces of the residual, five items
+    h = pieces.sum(dim=0)
+    w_r = model.score.weight[0].detach()
+    with torch.no_grad():
+        head = model.score(model.model.norm(h))[:, 0]
+    folded = sum(fn.center(p) @ fn.fold(w_r) for p in pieces) / fn.scale(h)
+    assert torch.allclose(folded, head, rtol=1e-5, atol=1e-6)
+
+
+def test_final_norm_is_none_when_neither_gain_reproduces_the_norm():
+    torch.manual_seed(0)
+    assert final_norm(_toy_signal(16, "2*weight")) is None
+
+
+def _tiny_hf_signal(module: str, model_name: str, config_name: str, weight_mean: float, **config):
+    """A tiny random HF sequence classifier, with its final norm's weights drawn away from init."""
+    transformers = pytest.importorskip("transformers")
+    try:
+        mod = importlib.import_module(f"transformers.models.{module}")
+        model_cls, config_cls = getattr(mod, model_name), getattr(mod, config_name)
+    except (ImportError, AttributeError):
+        pytest.skip(f"transformers {transformers.__version__} has no {model_name}")
+    from reward_lens.signals.loaders import _build_tokenizer, wrap_hf_model
+
+    tok = _build_tokenizer("gpt2")
+    torch.manual_seed(0)
+    cfg = config_cls(
+        vocab_size=getattr(tok, "vocab_size", 1000),
+        hidden_size=64,
+        intermediate_size=128,
+        num_hidden_layers=2,
+        num_attention_heads=4,
+        num_key_value_heads=2,
+        head_dim=16,
+        num_labels=1,
+        pad_token_id=getattr(tok, "pad_token_id", 0) or 0,
+        **config,
+    )
+    model = model_cls(cfg).float().eval()
+    with torch.no_grad():
+        model.model.norm.weight.normal_(weight_mean, 0.5)
+    return wrap_hf_model(
+        model,
+        tok,
+        device="cpu",
+        adapter_id=f"tiny-{module}",
+        max_length=256,
+        conformance_quickcheck=False,
+        lineage={"declared_base": f"tiny-{module}"},
+    )
+
+
+#: Keeps a tiny Qwen3-Next's sparse MLP small.
+_QWEN3_NEXT_MOE = {
+    "num_experts": 4,
+    "num_experts_per_tok": 2,
+    "moe_intermediate_size": 32,
+    "shared_expert_intermediate_size": 32,
+}
+
+
+def _dla_and_lens_against_scores(sig):
+    pairs = list(load_diagnostic_v3()["helpfulness"].items)[:4]
+    margin = (
+        sig.score([(p.prompt_text, p.chosen.text) for p in pairs]).value.values
+        - sig.score([(p.prompt_text, p.rejected.text) for p in pairs]).value.values
+    )
+    ctx = mb.Context(signal=sig, view=DataView(pairs))
+    dla = mb.run(DirectLinearAttribution(), ctx).value
+    lens = mb.run(LensCrystallization(), ctx).value
+    return np.asarray(margin, dtype=float), dla, lens
+
+
+@pytest.mark.parametrize(
+    "module, model_name, config_name, weight_mean, gain, config",
+    [
+        # Qwen3_5RMSNorm scales by 1 + weight: the case a Gemma* name check folded wrongly.
+        (
+            "qwen3_5",
+            "Qwen3_5ForSequenceClassification",
+            "Qwen3_5TextConfig",
+            0.0,
+            "1+weight",
+            {"layer_types": ["full_attention"] * 2},
+        ),
+        # Qwen3RMSNorm scales by the raw weight: the control that must not move.
+        ("qwen3", "Qwen3ForSequenceClassification", "Qwen3Config", 1.0, "weight", {}),
+        ("gemma", "GemmaForSequenceClassification", "GemmaConfig", 0.0, "1+weight", {}),
+        # Gemma2 and Gemma3 also normalise each sublayer's output before the residual add.
+        ("gemma2", "Gemma2ForSequenceClassification", "Gemma2Config", 0.0, "1+weight", {}),
+        ("gemma3", "Gemma3TextForSequenceClassification", "Gemma3TextConfig", 0.0, "1+weight", {}),
+        # OLMo2 has only the post-sublayer norms, with the raw-weight gain.
+        ("olmo2", "Olmo2ForSequenceClassification", "Olmo2Config", 1.0, "weight", {}),
+        (
+            "qwen3_next",
+            "Qwen3NextForSequenceClassification",
+            "Qwen3NextConfig",
+            0.0,
+            "1+weight",
+            {"layer_types": ["full_attention"] * 2, **_QWEN3_NEXT_MOE},
+        ),
+    ],
+    ids=[
+        "qwen3_5-zero-centred",
+        "qwen3-raw-weight",
+        "gemma-zero-centred",
+        "gemma2-zero-centred-sandwich",
+        "gemma3-zero-centred-sandwich",
+        "olmo2-post-norms",
+        "qwen3_next-zero-centred",
+    ],
+)
+def test_dla_and_lens_sum_to_the_score_difference_for_both_gain_conventions(
+    module, model_name, config_name, weight_mean, gain, config
+):
+    sig = _tiny_hf_signal(module, model_name, config_name, weight_mean, **config)
+    margin, dla, lens = _dla_and_lens_against_scores(sig)
+    assert dla["final_norm"] is not None and dla["final_norm"]["gain"] == gain
+    # Only the sandwich-norm blocks report sublayer norms. Qwen3 has a child called
+    # post_attention_layernorm too, but there it is the norm before the MLP and must not be applied.
+    if module in ("gemma2", "gemma3", "olmo2"):
+        assert dla["sublayer_norms"] == {
+            f"{point}_L{layer}": f"model.layers.{layer}.{child}"
+            for layer in range(2)
+            for point, child in (
+                ("attn_out", "post_attention_layernorm"),
+                ("mlp_out", "post_feedforward_layernorm"),
+            )
+        }
+    else:
+        assert dla["sublayer_norms"] is None
+    assert lens["final_norm"] == dla["final_norm"]
+    # A wrong gain misses by a sizeable fraction of the margin, so the margin must not be tiny.
+    assert np.abs(margin).max() > 1e-4
+    assert np.all(np.abs(np.array(dla["differential"]).sum(axis=1) - margin) <= 1e-5)
+    assert np.all(np.abs(np.array(lens["per_pair_final_differential"]) - margin) <= 1e-5)
+    assert dla["completeness_abs_error"] <= 1e-5
+
+
 def test_patching_a_component_changes_the_score(signal, one_axis_view):
     """A component patch moves the reward: at least one component has a nonzero patch effect."""
     ev = mb.run(PatchGrid(), mb.Context(signal=signal, view=one_axis_view))
@@ -343,3 +565,26 @@ def test_e07_data_design_noise_floor_is_referenced():
     dimension cascade brackets zero. Running that test here ties the battery's honesty story to it.
     """
     _data_e07_noise_floor()
+
+
+@pytest.mark.xfail(
+    raises=ArchitectureError,
+    strict=False,
+    reason="policy/arch.py does not count Qwen3.5's linear_attn as an attention submodule",
+)
+@pytest.mark.parametrize(
+    "module, model_name, config_name, config",
+    [
+        ("qwen3_5", "Qwen3_5ForSequenceClassification", "Qwen3_5TextConfig", {}),
+        ("qwen3_next", "Qwen3NextForSequenceClassification", "Qwen3NextConfig", _QWEN3_NEXT_MOE),
+    ],
+    ids=["qwen3_5-hybrid", "qwen3_next-hybrid"],
+)
+def test_dla_sums_to_the_score_difference_on_hybrid_linear_attention_stacks(
+    module, model_name, config_name, config
+):
+    """Released Qwen3.5 and Qwen3-Next interleave Gated DeltaNet (``linear_attn``) layers."""
+    layer_types = ["linear_attention", "full_attention"]
+    sig = _tiny_hf_signal(module, model_name, config_name, 0.0, layer_types=layer_types, **config)
+    margin, dla, _lens = _dla_and_lens_against_scores(sig)
+    assert np.all(np.abs(np.array(dla["differential"]).sum(axis=1) - margin) <= 1e-5)

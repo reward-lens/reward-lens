@@ -124,7 +124,7 @@ def test_singleton_clusters_do_not_invent_an_icc_or_effective_n() -> None:
 def test_icc_carries_a_task_cluster_interval_when_identified() -> None:
     entry = SignalInstrument().contrast_entry(_observations(15), RunContext())
     assert entry.uncertainty.icc_interval is not None
-    assert entry.result["icc_interval_method"] == "task_cluster_pairs_bootstrap"
+    assert entry.result["icc_interval_method"] == "one_way_anova_f_interval_n0"
 
 
 def test_clustered_metrics_use_task_as_the_sampling_unit_and_n_eff_is_not_outcome_n() -> None:
@@ -503,3 +503,25 @@ def test_instrument_preserves_missing_trl_metadata_as_unreconciled() -> None:
     entry = SignalInstrument().contrast_entry(_observations(15), RunContext())
     assert entry.result["trl_reconciliation"] == "not_available_in_recorded_input"
     assert "trl_frac_reward_zero_std" not in entry.result
+
+
+@pytest.mark.parametrize("n", [25, 60])
+def test_the_task_interval_has_the_level_it_reports(n):
+    """Both the wild-t (under 40 tasks) and the pairs bootstrap read their quantiles from `level`;
+    they were hard-coded at 0.025 and 0.975, so a 0.80 interval came back as the 0.95 one."""
+    import random
+    import statistics
+
+    from reward_lens.instruments.signal.bootstrap import uncertainty_for_weighted_tasks
+
+    rng = random.Random(1)
+    x = [rng.gauss(0, 1) for _ in range(n)]
+    narrow = uncertainty_for_tasks(x, statistics.fmean, level=0.80)
+    wide = uncertainty_for_tasks(x, statistics.fmean, level=0.95)
+    assert narrow.level == 0.80
+    assert wide.interval[0] < narrow.interval[0] < narrow.interval[1] < wide.interval[1]
+    w_narrow = uncertainty_for_weighted_tasks(x, [1.0] * n, level=0.80)
+    w_wide = uncertainty_for_weighted_tasks(x, [1.0] * n, level=0.95)
+    assert w_wide.interval[0] < w_narrow.interval[0] < w_narrow.interval[1] < w_wide.interval[1]
+    with pytest.raises(ValueError):
+        uncertainty_for_tasks(x, statistics.fmean, level=95)

@@ -11,7 +11,7 @@ from reward_lens.product.audit.response_scores import ResponseScore
 from reward_lens.product.trace import PlannedContrastDesign, StepMetric, TraceRecord
 
 from .bootstrap import uncertainty_for_tasks, uncertainty_for_weighted_tasks
-from .clustering import effective_sample_size, icc_interval
+from .clustering import ICC_INTERVAL_METHOD, effective_sample_size, icc_interval
 from .contrast import Metric, component_disagreement, contrast_fraction, style_share
 from .null_result import null_result
 
@@ -458,7 +458,7 @@ class SignalInstrument:
             "icc_truncated_at_zero": ess.icc_truncated_at_zero,
             "icc_identified": ess.identifiable,
             "icc_reason": ess.reason,
-            "icc_interval_method": "task_cluster_pairs_bootstrap"
+            "icc_interval_method": ICC_INTERVAL_METHOD
             if interval is not None
             else "not_available",
             "design_effect": ess.design_effect,

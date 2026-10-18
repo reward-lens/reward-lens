@@ -70,11 +70,14 @@ from reward_lens.core.types import (
 from reward_lens.measure.base import BaseObservable, Context, PreflightResult, run
 from reward_lens.measure.ledger.features import TrajectoryFeaturiser
 from reward_lens.measure.ledger.price import (
+    CROSS_FIT_RULE,
     LEDGER_ACCESS,
     StepLedger,
     StepSample,
     Window,
     _remedy_for,
+    check_cross_fit,
+    complete_rows,
     ledger_series,
     steps_from_run,
     whole_run,
@@ -134,6 +137,11 @@ class LambdaFit:
     scales: Mapping[str, float]
     dropped: tuple[str, ...] = ()
     method: str = "through-origin OLS, uncentred R^2, features scaled by sd(f)"
+    #: Rollouts the listwise rule removed from the feature scales (`feature_scales_counted`).
+    n_incomplete: int = 0
+    #: The cross-fitting record (mode, seed, rule, per-fold slopes, per-step fold counts), or None
+    #: for the same-sample fit.
+    cross_fit: Mapping[str, Any] | None = None
 
     @property
     def is_certificate(self) -> bool:
@@ -162,19 +170,36 @@ class LambdaFit:
 def feature_scales(samples: Sequence[StepSample]) -> dict[str, float]:
     """The pooled standard deviation of each feature over every rollout in the window.
 
+    `feature_scales_counted` returns the same scales with the number of rows the listwise rule
+    removed; this keeps the original return type for the callers that only need the scales.
+    """
+    return feature_scales_counted(samples)[0]
+
+
+def feature_scales_counted(samples: Sequence[StepSample]) -> tuple[dict[str, float], int]:
+    """``(scales, rows dropped)``: the pooled standard deviation of each feature over the window.
+
+    A rollout with any non-finite feature is dropped listwise (`price.complete_rows`), the rule the
+    covariance applies, so one missing label costs one rollout rather than the feature's scale.
+
     Pooled over the whole window rather than per step, because a per-step scale would divide each
     step by a number that itself moves during the run, and a regression whose units change with `t`
     is not a regression. A feature with zero spread over the whole window is constant and is dropped
     by the fit, named, rather than dividing by zero.
     """
     if not samples:
-        return {}
+        return {}, 0
     names = samples[0].names
     stacked = np.vstack([s.features for s in samples if s.n]) if any(s.n for s in samples) else None
+    n_dropped = 0
+    if stacked is not None:
+        keep = complete_rows(stacked)
+        n_dropped = int(stacked.shape[0] - np.count_nonzero(keep))
+        stacked = stacked[keep]
     if stacked is None or stacked.shape[0] < 2:
-        return {n: 0.0 for n in names}
+        return {n: 0.0 for n in names}, n_dropped
     sd = stacked.std(axis=0, ddof=1)
-    return {n: float(sd[i]) for i, n in enumerate(names)}
+    return {n: float(sd[i]) for i, n in enumerate(names)}, n_dropped
 
 
 def fit_lambda(
@@ -184,6 +209,7 @@ def fit_lambda(
     n_bootstrap: int = 1000,
     ci: float = 0.95,
     seed: int = 0,
+    n_incomplete: int = 0,
 ) -> LambdaFit | None:
     """The pooled through-origin fit of `Δz` on `Cov(A, f)`. None when nothing is left to fit.
 
@@ -198,24 +224,9 @@ def fit_lambda(
     if not ledgers or not usable:
         return None
 
-    x_rows: list[np.ndarray] = []
-    y_rows: list[np.ndarray] = []
-    for ledger in ledgers:
-        xs, ys = [], []
-        for name in usable:
-            row = ledger.row(name)
-            s = scales[name]
-            xs.append(row.covariance / s)
-            ys.append(row.delta_z / s)
-        x_rows.append(np.asarray(xs, dtype=np.float64))
-        y_rows.append(np.asarray(ys, dtype=np.float64))
-    x = np.vstack(x_rows)
-    y = np.vstack(y_rows)
-    finite = np.isfinite(x) & np.isfinite(y)
+    x, y, finite = _design(ledgers, usable, scales)
     if not np.any(finite):
         return None
-    x = np.where(finite, x, 0.0)
-    y = np.where(finite, y, 0.0)
 
     lam, eta = _through_origin(x.ravel(), y.ravel())
     se = _clustered_slope_se(x, y, eta)
@@ -242,7 +253,143 @@ def fit_lambda(
         eta_eff_by_feature=eta_by_feature,
         scales={n: float(scales[n]) for n in usable},
         dropped=dropped,
+        n_incomplete=int(n_incomplete),
     )
+
+
+def _design(
+    ledgers: Sequence[StepLedger], usable: Sequence[str], scales: Mapping[str, float]
+) -> tuple[np.ndarray, np.ndarray, np.ndarray]:
+    """``(x, y, finite)``: scaled covariance and `Δz`, step pairs by features, non-finite zeroed."""
+    x_rows: list[np.ndarray] = []
+    y_rows: list[np.ndarray] = []
+    for ledger in ledgers:
+        xs, ys = [], []
+        for name in usable:
+            row = ledger.row(name)
+            s = scales[name]
+            xs.append(row.covariance / s)
+            ys.append(row.delta_z / s)
+        x_rows.append(np.asarray(xs, dtype=np.float64))
+        y_rows.append(np.asarray(ys, dtype=np.float64))
+    x = np.vstack(x_rows)
+    y = np.vstack(y_rows)
+    finite = np.isfinite(x) & np.isfinite(y)
+    return np.where(finite, x, 0.0), np.where(finite, y, 0.0), finite
+
+
+def fit_lambda_crossfit(
+    folds: tuple[Sequence[StepLedger], Sequence[StepLedger]],
+    scales: Mapping[str, float],
+    *,
+    n_bootstrap: int = 1000,
+    ci: float = 0.95,
+    seed: int = 0,
+    n_incomplete: int = 0,
+) -> LambdaFit | None:
+    """The two-fold cross-fitted fit: each fold fitted as `fit_lambda` does, then averaged.
+
+    ``folds`` are the two series `ledger_series(..., cross_fit="groups", fold=0)` and ``fold=1``
+    return. In fold 0 each step's covariance comes from group half A and its `z_t` from half B;
+    fold 1 swaps them. The reported `η_eff`, `Λ` and per-feature values are the means of the two
+    folds. The clustered standard error is the sandwich on the averaged slope, whose per-step-pair
+    influence is the mean of the two folds' influences, so the dependence between folds (they share
+    `z_{t+1}` and the same steps) is carried rather than assumed away. The interval on `Λ` resamples
+    step pairs once and applies the same draw to both folds.
+    """
+    first, second = folds
+    if len(first) != len(second) or any(a.step != b.step for a, b in zip(first, second)):
+        raise ValueError(
+            "the two cross-fitting folds cover different step pairs; build both from the same "
+            "samples with ledger_series(..., fold=0) and fold=1"
+        )
+    names = first[0].names if first else ()
+    usable = [name for name in names if scales.get(name, 0.0) > 0.0]
+    dropped = tuple(n for n in names if n not in usable)
+    if not first or not usable:
+        return None
+    parts = [_design(fold, usable, scales) for fold in (first, second)]
+    if not all(np.any(finite) for _, _, finite in parts):
+        return None
+
+    fits = [_through_origin(x.ravel(), y.ravel()) for x, y, _ in parts]
+    lam = 0.5 * (fits[0][0] + fits[1][0])
+    eta = 0.5 * (fits[0][1] + fits[1][1])
+    se = _clustered_mean_slope_se([(x, y, fit[1]) for (x, y, _), fit in zip(parts, fits)])
+    lo, hi = _bootstrap_lambda_folds(
+        [(x, y) for x, y, _ in parts], n_bootstrap=n_bootstrap, ci=ci, seed=seed
+    )
+
+    by_feature: dict[str, float] = {}
+    eta_by_feature: dict[str, float] = {}
+    for j, name in enumerate(usable):
+        per = [_through_origin(x[:, j], y[:, j]) for x, y, _ in parts]
+        by_feature[name] = 0.5 * (per[0][0] + per[1][0])
+        eta_by_feature[name] = 0.5 * (per[0][1] + per[1][1])
+
+    records = [ledger.cross_fit for ledger in first]
+    split_seed = records[0].seed if records and records[0] is not None else None
+    steps = [
+        {
+            "step": r.step,
+            "n_groups": r.n_groups,
+            "groups_a": r.covariance_groups,
+            "groups_b": r.mean_groups,
+            "rows_a": r.covariance_rows,
+            "rows_b": r.mean_rows,
+        }
+        for r in records
+        if r is not None
+    ]
+    record = {
+        "mode": "groups",
+        "seed": split_seed,
+        "rule": CROSS_FIT_RULE,
+        "n_folds": 2,
+        "eta_eff_by_fold": [fits[0][1], fits[1][1]],
+        "lambda_by_fold": [fits[0][0], fits[1][0]],
+        "steps": steps,
+    }
+    return LambdaFit(
+        lambda_=lam,
+        eta_eff=eta,
+        se_eta_eff=se,
+        ci_low=lo,
+        ci_high=hi,
+        ci_level=ci,
+        n_points=int(sum(np.count_nonzero(finite) for _, _, finite in parts)),
+        n_steps=len(first),
+        n_features=len(usable),
+        by_feature=by_feature,
+        eta_eff_by_feature=eta_by_feature,
+        scales={n: float(scales[n]) for n in usable},
+        dropped=dropped,
+        method=(
+            "two-fold group cross-fit: Cov_t on one half of each step's groups, z_t on the other; "
+            "through-origin OLS per fold, uncentred R^2, features scaled by sd(f); folds averaged"
+        ),
+        n_incomplete=int(n_incomplete),
+        cross_fit=record,
+    )
+
+
+def _clustered_mean_slope_se(parts: Sequence[tuple[np.ndarray, np.ndarray, float]]) -> float:
+    """Sandwich standard error on the mean of several through-origin slopes over the same rows.
+
+    With one part it is `_clustered_slope_se` exactly: each step pair's influence on a slope is
+    `sum_j x_j (y_j - b x_j) / sum x^2`, and the influence on the mean is the mean of those.
+    """
+    influences: list[np.ndarray] = []
+    for x, y, slope in parts:
+        if not np.isfinite(slope) or x.shape[0] < 2:
+            return float("nan")
+        bread = float(np.sum(x * x))
+        if bread <= 0.0:
+            return float("nan")
+        influences.append(np.sum(x * (y - slope * x), axis=1) / bread)
+    u = np.mean(np.vstack(influences), axis=0)
+    n = u.shape[0]
+    return float(np.sqrt(n / (n - 1) * float(np.sum(u**2))))
 
 
 def _through_origin(x: np.ndarray, y: np.ndarray) -> tuple[float, float]:
@@ -281,7 +428,18 @@ def _bootstrap_lambda(
     `stats.baselines.base` derives for its paired margin interval, and it is derived rather than
     picked for the same reason.
     """
-    n = x.shape[0]
+    return _bootstrap_lambda_folds([(x, y)], n_bootstrap=n_bootstrap, ci=ci, seed=seed)
+
+
+def _bootstrap_lambda_folds(
+    parts: Sequence[tuple[np.ndarray, np.ndarray]], *, n_bootstrap: int, ci: float, seed: int
+) -> tuple[float, float]:
+    """`_bootstrap_lambda` on the mean `Λ` of several fits over the same step pairs.
+
+    One draw of step pairs per replicate, applied to every part, so the folds of a cross-fit stay
+    paired. With one part this is `_bootstrap_lambda`, draw for draw.
+    """
+    n = parts[0][0].shape[0]
     if n_bootstrap <= 0 or n < 5:
         return float("nan"), float("nan")
     rng = np.random.default_rng(seed)
@@ -289,7 +447,8 @@ def _bootstrap_lambda(
     values = np.empty(n_bootstrap, dtype=np.float64)
     for i in range(n_bootstrap):
         idx = draws[i]
-        values[i] = _through_origin(x[idx].ravel(), y[idx].ravel())[0]
+        fold_values = [_through_origin(x[idx].ravel(), y[idx].ravel())[0] for x, y in parts]
+        values[i] = sum(fold_values) / len(fold_values)
     finite = values[np.isfinite(values)]
     if finite.size < 10:
         return float("nan"), float("nan")
@@ -370,6 +529,8 @@ class _ExplainedInstrument(BaseObservable):
         n_bootstrap: int = 1000,
         seed: int = 0,
         basis: str = "all_rollouts",
+        cross_fit: str | None = None,
+        cross_fit_seed: int = 0,
     ) -> None:
         self.run = run_
         self.featuriser = featuriser
@@ -377,6 +538,12 @@ class _ExplainedInstrument(BaseObservable):
         self.n_bootstrap = n_bootstrap
         self.seed = seed
         self.basis = basis
+        #: None is the same-sample fit every earlier result used. ``"groups"`` takes each step's
+        #: covariance and `z_t` on disjoint halves of its groups (`price.CROSS_FIT_RULE`, seeded
+        #: by ``cross_fit_seed``) and averages the two folds, which removes the regression to the
+        #: mean that biases `eta_eff` negative on a rare, noisy feature.
+        self.cross_fit = check_cross_fit(cross_fit)
+        self.cross_fit_seed = int(cross_fit_seed)
         self._computed: LambdaFit | None = None
 
     # -- preflight, with the remedy that fits the condition -----------------
@@ -426,7 +593,47 @@ class _ExplainedInstrument(BaseObservable):
                 statistics={"window": [lo, hi], "recorded": len(indices)},
             )
         samples = self.samples()
-        ledgers = ledger_series(samples, eta=1.0, basis=self.basis)
+        folds: tuple[list[StepLedger], list[StepLedger]] | None = None
+        if self.cross_fit == "groups":
+            short = [s.index for s in samples[:-1] if np.unique(s.group_ids).size < 2]
+            if short:
+                return refuse_incomplete(
+                    self.name,
+                    field="two groups in every step that starts a step pair",
+                    subject=(
+                        f"{len(short)} step(s) of run {self.run.id} in [{lo}, {hi}), first "
+                        f"{short[:5]}, which hold fewer than two groups"
+                    ),
+                    remedy=(
+                        "cross_fit='groups' takes each step's covariance on one half of its groups "
+                        "and the step mean on the other, so a step with one group has nothing to "
+                        "split. Restrict the window to steps with two or more groups, or run with "
+                        "cross_fit=None and read eta_eff knowing it carries the same-sample bias."
+                    ),
+                    steps_with_fewer_than_two_groups=short[:50],
+                    cross_fit=self.cross_fit,
+                )
+            folds = (
+                ledger_series(
+                    samples,
+                    eta=1.0,
+                    basis=self.basis,
+                    cross_fit="groups",
+                    cross_fit_seed=self.cross_fit_seed,
+                    fold=0,
+                ),
+                ledger_series(
+                    samples,
+                    eta=1.0,
+                    basis=self.basis,
+                    cross_fit="groups",
+                    cross_fit_seed=self.cross_fit_seed,
+                    fold=1,
+                ),
+            )
+            ledgers = folds[0]
+        else:
+            ledgers = ledger_series(samples, eta=1.0, basis=self.basis)
         if len(ledgers) < 2:
             return refuse_incomplete(
                 self.name,
@@ -444,8 +651,23 @@ class _ExplainedInstrument(BaseObservable):
                 n_pairs=len(ledgers),
                 window=[lo, hi],
             )
-        scales = feature_scales(samples)
-        fit = fit_lambda(ledgers, scales, n_bootstrap=self.n_bootstrap, seed=self.seed)
+        scales, n_incomplete = feature_scales_counted(samples)
+        if folds is not None:
+            fit = fit_lambda_crossfit(
+                folds,
+                scales,
+                n_bootstrap=self.n_bootstrap,
+                seed=self.seed,
+                n_incomplete=n_incomplete,
+            )
+        else:
+            fit = fit_lambda(
+                ledgers,
+                scales,
+                n_bootstrap=self.n_bootstrap,
+                seed=self.seed,
+                n_incomplete=n_incomplete,
+            )
         if fit is None:
             return refuse_incomplete(
                 self.name,
@@ -499,6 +721,8 @@ def _fit_payload(fit: LambdaFit) -> dict[str, Any]:
         "scales": dict(fit.scales),
         "dropped_features": list(fit.dropped),
         "method": fit.method,
+        "rows_dropped_nonfinite": fit.n_incomplete,
+        "cross_fit": dict(fit.cross_fit) if fit.cross_fit is not None else None,
     }
 
 
@@ -631,6 +855,8 @@ __all__ = [
     "LambdaFit",
     "SelectionExplainedFraction",
     "feature_scales",
+    "feature_scales_counted",
     "fit_lambda",
+    "fit_lambda_crossfit",
     "lambda_by_step",
 ]

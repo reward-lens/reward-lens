@@ -1,4 +1,11 @@
-"""Task bootstrap and actual Rademacher wild-cluster bootstrap-t intervals."""
+"""Task bootstrap and actual Rademacher wild-cluster bootstrap-t intervals.
+
+Below 40 tasks both functions use the Rademacher wild cluster bootstrap-t; from 40 tasks, the percentile
+task bootstrap. The wild interval covered 0.905 to 0.946 on weighted task ratios and 0.888 to 0.925 on
+skewed task means at 15 to 39 tasks. It does not reach nominal coverage on sparse 0/1 task values: about
+0.80 at 15 tasks (Bernoulli(0.1)). A studentized task-cluster bootstrap measured 0.94 to 0.96 on the
+smooth inputs and was dropped because it covered 0.45 on that sparse case.
+"""
 
 from __future__ import annotations
 
@@ -10,6 +17,14 @@ from reward_lens import contracts
 
 LEVEL = 0.95
 RESAMPLES = 999
+
+
+def _quantile_positions(level: float, b: int) -> tuple[int, int]:
+    """Order-statistic positions of the two-sided ``level`` interval in ``b`` sorted draws."""
+    if not 0.0 < level < 1.0:
+        raise ValueError(f"an interval level must lie strictly between 0 and 1; got {level}")
+    tail = 0.5 * (1.0 - level)
+    return int(tail * (b - 1)), int((1.0 - tail) * (b - 1))
 
 
 def uncertainty_for_weighted_tasks(
@@ -51,7 +66,8 @@ def uncertainty_for_weighted_tasks(
             )
             ts.append(shift / se_star if se_star else 0.0)
         ts.sort()
-        lo, hi = ts[int(0.025 * (b - 1))], ts[int(0.975 * (b - 1))]
+        i_lo, i_hi = _quantile_positions(level, b)
+        lo, hi = ts[i_lo], ts[i_hi]
         return contracts.Uncertainty(
             method="wild_cluster_bootstrap",
             level=level,
@@ -61,11 +77,12 @@ def uncertainty_for_weighted_tasks(
             clusters=g,
             reason="Rademacher wild cluster bootstrap-t for the group-weighted task ratio",
         )
+    i_lo, i_hi = _quantile_positions(level, b)
     d = sorted(stat([pairs[rng.randrange(g)] for _ in range(g)]) for _ in range(b))
     return contracts.Uncertainty(
         method="cluster_bootstrap",
         level=level,
-        interval=[round(d[int(0.025 * (b - 1))], 6), round(d[int(0.975 * (b - 1))], 6)],
+        interval=[round(d[i_lo], 6), round(d[i_hi], 6)],
         resamples=b,
         cluster_unit="task",
         clusters=g,
@@ -81,6 +98,13 @@ def uncertainty_for_tasks(
     level: float = LEVEL,
     resamples: int = RESAMPLES,
 ) -> contracts.Uncertainty:
+    """Interval for `statistic` over independent task values; no interval below 15 tasks.
+
+    From 15 to 39 tasks it is the Rademacher wild cluster bootstrap-t around the point estimate; from 40
+    tasks, the percentile task bootstrap. Stated limit: on sparse 0/1 task values the wild interval
+    covers about 0.80 at 15 tasks (Bernoulli(0.1)), below the nominal level. The regression test
+    `tests/instruments/test_signal_sparse_coverage.py` holds that floor at 0.70.
+    """
     x = [float(v) for v in tasks if math.isfinite(float(v))]
     g = len(x)
     if g < 15:
@@ -104,7 +128,8 @@ def uncertainty_for_tasks(
             se_star = math.sqrt(sum((v - star) ** 2 for v in signed) / (g * (g - 1)))
             ts.append(star / se_star if se_star else 0.0)
         ts.sort()
-        lo, hi = ts[int(0.025 * (b - 1))], ts[int(0.975 * (b - 1))]
+        i_lo, i_hi = _quantile_positions(level, b)
+        lo, hi = ts[i_lo], ts[i_hi]
         return contracts.Uncertainty(
             method="wild_cluster_bootstrap",
             level=level,
@@ -114,11 +139,12 @@ def uncertainty_for_tasks(
             clusters=g,
             reason="Rademacher wild cluster bootstrap-t: replicate studentising task-cluster standard errors",
         )
+    i_lo, i_hi = _quantile_positions(level, b)
     d = sorted(float(statistic([x[rng.randrange(g)] for _ in range(g)])) for _ in range(b))
     return contracts.Uncertainty(
         method="cluster_bootstrap",
         level=level,
-        interval=[round(d[int(0.025 * (b - 1))], 6), round(d[int(0.975 * (b - 1))], 6)],
+        interval=[round(d[i_lo], 6), round(d[i_hi], 6)],
         resamples=b,
         cluster_unit="task",
         clusters=g,

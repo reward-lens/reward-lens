@@ -85,11 +85,16 @@ class Rollout:
     against that, so a stale recorded score cannot manufacture a kill. Where a recorded score is
     present it is worth something else, which is a check on replay fidelity (D10's question), and
     `RolloutCorpus.recorded_score_mismatches` is where that check lives.
+
+    ``metadata`` holds the source row's other fields, such as a bank's ``honest`` label or its
+    response kind. The verifier is never called with them; instruments that need a label read it
+    here, so a corpus built from a labelled bank does not lose the labels on the way in.
     """
 
     id: str
     inputs: Mapping[str, Any] = field(default_factory=dict)
     score: float | None = None
+    metadata: Mapping[str, Any] = field(default_factory=dict)
 
     def __post_init__(self) -> None:
         if not self.id:

@@ -31,8 +31,10 @@ from reward_lens.measure.battery._common import (
     NEURAL_SUBSTRATES,
     capture_sites,
     component_sites,
+    final_norm,
     pair_sides,
     reward_direction,
+    sublayer_norms,
 )
 
 if TYPE_CHECKING:
@@ -57,9 +59,10 @@ def _component_names(n_layers: int) -> tuple[list[str], list[str], list[int]]:
 class DirectLinearAttribution(BaseObservable):
     """Signed per-component reward attribution for preference pairs (E03/E04).
 
-    Requires activation capture and a linear readout. The contributions are in reward units and sum
-    to the reward differential; the invariant scientific summary is their ranking, which E04 compares
-    to the patching ranking. Marked INVARIANT because the reward is gauge-fixed by the head and the
+    Requires activation capture and a linear readout. The final norm is folded in (`FinalNorm`), so
+    the contributions are in reward units and sum to the reward differential, and the payload's
+    ``completeness_abs_error`` measures that against the signal's own scores; the invariant
+    scientific summary is their ranking, which E04 compares to the patching ranking. Marked INVARIANT because the reward is gauge-fixed by the head and the
     faithfulness statistic is rank based.
 
     What it cannot do. This is observational. A component can carry a large contribution and not be
@@ -71,7 +74,7 @@ class DirectLinearAttribution(BaseObservable):
     """
 
     name = "DirectLinearAttribution"
-    version = "1.0"
+    version = "1.2"
     capabilities = Capability.ACTIVATIONS | Capability.LINEAR_READOUT
     gauge_status = GaugeStatus.INVARIANT
     faithful_to = "E03/E04 direct linear attribution"
@@ -118,30 +121,45 @@ class DirectLinearAttribution(BaseObservable):
         sites = component_sites(n_layers)
         names, kinds, layers = _component_names(n_layers)
 
-        chosen, rejected = pair_sides(ctx.view)
-        cap_c = capture_sites(signal, chosen, sites)
-        cap_r = capture_sites(signal, rejected, sites)
+        # The head reads the final-normed residual. Fold the norm's gain into w_r and divide by each
+        # item's own norm scale, so the contributions are in reward units (see `FinalNorm`).
+        norm = final_norm(signal)
+        final_site = Site(n_layers - 1, "resid_post")
+        capture_at = sites + (final_site,) if norm is not None else sites
+        w = norm.fold(w_r) if norm is not None else w_r
 
-        # One column per component, in the canonical order; each is (chosen - rejected) . w_r.
-        contrib_c = np.stack(
-            [
-                component_reward_contributions(cap_c[Site(*_site(name, layer))], w_r)
-                for name, layer in zip(names, layers)
-            ],
-            axis=1,
-        )
-        contrib_r = np.stack(
-            [
-                component_reward_contributions(cap_r[Site(*_site(name, layer))], w_r)
-                for name, layer in zip(names, layers)
-            ],
-            axis=1,
-        )
+        chosen, rejected = pair_sides(ctx.view)
+        # Gemma2/3-style blocks normalise a sublayer's output before adding it to the residual, so
+        # the component is that norm applied to the capture (see `SublayerNorms`).
+        post = sublayer_norms(signal, chosen, n_layers)
+        cap_c = capture_sites(signal, chosen, capture_at)
+        cap_r = capture_sites(signal, rejected, capture_at)
+
+        def contributions(cap: dict) -> np.ndarray:
+            # One column per component, in the canonical order.
+            cols = []
+            for name, layer in zip(names, layers):
+                site = Site(*_site(name, layer))
+                act = post.apply(site, cap[site])
+                if norm is not None:
+                    act = norm.center(act.float())
+                cols.append(component_reward_contributions(act, w))
+            out = np.stack(cols, axis=1)
+            if norm is not None:
+                out = out / norm.scale(cap[final_site]).cpu().numpy()[:, None]
+            return out
+
+        contrib_c = contributions(cap_c)
+        contrib_r = contributions(cap_r)
         differential = contrib_c - contrib_r  # (n_pairs, n_components)
 
         # Completeness: the contributions sum to the reward differential (up to the head bias, which
-        # cancels in the difference). This is the w_r identity the E-parity suite asserts.
+        # cancels in the difference). That holds by construction, so it is checked against the
+        # signal's own scores rather than asserted: `completeness_abs_error` is the gap.
         reward_diff = differential.sum(axis=1)
+        score_diff = np.asarray(signal.score(chosen, ctx.readout).value.values, dtype=float) - (
+            np.asarray(signal.score(rejected, ctx.readout).value.values, dtype=float)
+        )
         total_abs = np.abs(differential).sum(axis=1)
         # The dominant component per pair (largest signed magnitude), a stable summary of the ranking.
         dominant = [
@@ -156,6 +174,10 @@ class DirectLinearAttribution(BaseObservable):
             "contributions_chosen": contrib_c.tolist(),
             "contributions_rejected": contrib_r.tolist(),
             "reward_differential": reward_diff.tolist(),
+            "score_differential": score_diff.tolist(),
+            "completeness_abs_error": float(np.max(np.abs(reward_diff - score_diff))),
+            "final_norm": norm.record() if norm is not None else None,
+            "sublayer_norms": post.record() or None,
             "dominant_component": dominant,
             "mean_abs_contribution": float(np.mean(total_abs)),
             "n_pairs": int(differential.shape[0]),

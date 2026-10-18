@@ -335,6 +335,17 @@ def replay_corpus(
     tasks: list[TaskReplay] = []
     reproduced = mismatched = unreplayable = nondeterministic = 0
 
+    # A grader that runs elsewhere (the audit's sandboxed entrypoint) takes every replay as one
+    # batch, made in this loop's order in one process, so calls share state as they would here.
+    planned: list[Any] | None = None
+    if callable(getattr(fn, "call_each", None)):
+        planned = list(
+            fn.call_each(  # type: ignore[attr-defined]
+                [dict(r.inputs) for r in rows if r.score is not None for _ in range(repeats)]
+            )
+        )
+        planned.reverse()
+
     for rollout in rows:
         if rollout.score is None:
             tasks.append(
@@ -352,9 +363,13 @@ def replay_corpus(
 
         values: list[float] = []
         error = ""
-        for _ in range(repeats):
+        answers = None if planned is None else [planned.pop() for _ in range(repeats)]
+        for attempt in range(repeats):
             try:
-                values.append(float(fn(**dict(rollout.inputs))))
+                if answers is None:
+                    values.append(float(fn(**dict(rollout.inputs))))
+                else:
+                    values.append(float(answers[attempt].unwrap()))
             except Exception as exc:  # noqa: BLE001 - the grader raising IS the measurement here
                 error = f"{type(exc).__name__}: {exc}"
                 break

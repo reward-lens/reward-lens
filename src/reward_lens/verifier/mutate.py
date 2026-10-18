@@ -538,6 +538,9 @@ def run_mutation(
     if restrict_to_covered or rung >= 2:
         if coverage is None:
             measured = measure_coverage(verifier, corpus, rung=1)
+            if not isinstance(measured, CoverageReading):
+                # a grader with no branch arcs refuses at rung 1; its statements still say which lines ran
+                measured = measure_coverage(verifier, corpus, rung=0)
             coverage = measured if isinstance(measured, CoverageReading) else None
         if coverage is not None and restrict_to_covered:
             covered = _covered_lines(coverage)

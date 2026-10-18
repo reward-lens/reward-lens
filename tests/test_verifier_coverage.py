@@ -294,3 +294,58 @@ def test_an_instrument_with_no_corpus_refuses_rather_than_guessing(grader) -> No
     reading = DecisionCoverage(grader).estimate(ctx)
     assert isinstance(reading, Refusal)
     assert "ListCorpus.of" in reading.remedy
+
+
+# ---------------------------------------------------------------------------
+# A grader with no branch arcs (D3)
+# ---------------------------------------------------------------------------
+
+NO_ARCS = '''"""Its decisions are an `or` and a conditional expression, each on one line."""
+
+
+def grade(response, reference):
+    text = str(response or "").strip()
+    return 1.0 if text == str(reference) else 0.0
+'''
+
+
+@pytest.fixture
+def branch_free(tmp_path: Path) -> VerifierUnderTest:
+    path = tmp_path / "branch_free.py"
+    path.write_text(NO_ARCS, encoding="utf-8")
+    return VerifierUnderTest(source_path=path, entrypoint="grade")
+
+
+def test_a_grader_with_no_branch_arcs_refuses_rather_than_dividing_by_zero(branch_free) -> None:
+    reading = measure_coverage(branch_free, _corpus(4), rung=1)
+    assert isinstance(reading, Refusal), "zero arcs must not become a NaN reading"
+    assert reading.reason is RefusalReason.QUANTITY_UNDEFINED
+    assert "no branches" in reading.detail and "not defined" in reading.detail
+    assert "own line" in reading.remedy
+    assert reading.statistics["branch_arcs_total"] == 0
+    assert reading.statistics["n_rollouts"] == 4
+
+
+def test_statement_coverage_of_a_branch_free_grader_is_still_defined(branch_free) -> None:
+    reading = measure_coverage(branch_free, _corpus(4), rung=0)
+    assert isinstance(reading, CoverageReading)
+    assert reading.headline == 1.0
+    assert reading.branch_arcs_total == 0
+    assert "nan" not in reading.render().lower(), reading.render()
+
+
+def test_a_grader_with_branches_still_gets_a_branch_fraction(grader) -> None:
+    reading = measure_coverage(grader, _corpus(4), rung=1)
+    assert isinstance(reading, CoverageReading)
+    assert reading.branch_arcs_total > 0
+    assert 0.0 < reading.branch_fraction < 1.0
+
+
+def test_mutation_still_restricts_a_branch_free_grader_to_the_lines_that_ran(branch_free) -> None:
+    # verifier.mutate falls back to rung 0 when rung 1 refuses, and reads the lines that ran from it
+    from reward_lens.verifier.mutate import _covered_lines
+
+    assert isinstance(measure_coverage(branch_free, _corpus(4), rung=1), Refusal)
+    reading = measure_coverage(branch_free, _corpus(4), rung=0)
+    covered = _covered_lines(reading)
+    assert covered, "the statement reading must still name the lines the corpus ran"

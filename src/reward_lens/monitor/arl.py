@@ -27,6 +27,14 @@ not of any one series, so it is validated by simulation against a known generati
 never by pointing at a training run. The three routes here agree: Siegmund's closed form, the
 integral-equation solve, and direct Monte Carlo. `SIEGMUND_REFERENCE` records the agreement at the
 design points and `tests/test_monitor_arl.py` re-runs it.
+
+**The premise every closed-form number here rests on.** Siegmund, the integral equation and the
+default Monte Carlo all take the in-control stream to be iid ``N(0, 1)`` after standardization. A
+statistic that is mostly zeros with a heavy right tail breaks that badly: on a GRPO hack-share
+statistic that was 96% zeros with skew 8.7, a chart designed here for ``ARL_0 = 1000`` alarmed on
+noise every 51 to 152 steps. `arl_monte_carlo` takes an ``in_control`` sample to measure a design
+under the data's own distribution, and `calibrate_cusum` solves ``h`` against that sample instead
+of against the normal premise.
 """
 
 from __future__ import annotations
@@ -177,6 +185,7 @@ def arl_monte_carlo(
     n_runs: int = 20000,
     max_steps: int = 200000,
     seed: int = 0,
+    in_control: np.ndarray | None = None,
 ) -> tuple[float, float]:
     """The ARL by direct simulation of the chart. Returns ``(mean, standard error)``.
 
@@ -184,8 +193,19 @@ def arl_monte_carlo(
     the closed form and a published table disagree. Runs that never alarm inside ``max_steps`` are
     censored at that horizon, which biases the estimate **downward**, so a mean close to
     ``max_steps`` should be read as a lower bound and the caller warned.
+
+    Increments are standard normal unless ``in_control`` is given, in which case they are drawn
+    with replacement from that sample of the standardized statistic (plus ``shift``). That is the
+    check a design owes its data: the normal premise is an assumption about the stream, and a
+    resampled run length measures the design under the stream's own marginal distribution. It
+    keeps the independence assumption; serial correlation is not modelled.
     """
     rng = np.random.default_rng(seed)
+    pool = None
+    if in_control is not None:
+        pool = np.asarray(in_control, dtype=float).ravel()
+        if pool.size == 0 or not np.all(np.isfinite(pool)):
+            raise ValueError("the in-control sample must be non-empty and finite")
     cp = np.zeros(n_runs)
     cm = np.zeros(n_runs)
     alive = np.ones(n_runs, dtype=bool)
@@ -194,7 +214,8 @@ def arl_monte_carlo(
     while alive.any() and t < max_steps:
         t += 1
         idx = np.where(alive)[0]
-        x = rng.standard_normal(idx.size) + shift
+        draws = rng.standard_normal(idx.size) if pool is None else rng.choice(pool, idx.size)
+        x = draws + shift
         cp_a = np.maximum(0.0, cp[idx] + x - k)
         fired = cp_a > h
         cm_a = cm[idx]
@@ -215,6 +236,10 @@ def arl_monte_carlo(
 # ---------------------------------------------------------------------------
 
 
+#: What `design_cusum`'s run lengths assume about the in-control stream, stated on every design.
+GAUSSIAN_PREMISE = "the standardized in-control statistic is iid N(0, 1)"
+
+
 @dataclass(frozen=True)
 class CusumDesign:
     """A CUSUM with no free parameter left, and what the design bought and cost.
@@ -233,13 +258,22 @@ class CusumDesign:
     sides: Sides
     lorden_delay: float
     arl1_siegmund: float
+    premise: str = GAUSSIAN_PREMISE
+    arl0_simulated: float | None = None
 
     def render(self) -> str:
+        if self.arl0_simulated is None:
+            achieved = f"    in-control ARL {self.arl0_siegmund:.0f} if {self.premise}; "
+        else:
+            achieved = (
+                f"    simulated in-control ARL {self.arl0_simulated:.0f} under {self.premise} "
+                f"(normal theory would say {self.arl0_siegmund:.0f}); normal-theory "
+            )
         return (
             f"designed for one false alarm per {self.arl0_target:.0f} steps at a "
             f"{self.shift:.2g}-sigma shift: k = {self.k:.3g}, h = {self.h:.3g} "
             f"({self.sides}-sided).\n"
-            f"    achieved in-control ARL {self.arl0_siegmund:.0f}; "
+            f"{achieved}"
             f"out-of-control ARL at the design shift {self.arl1_siegmund:.1f} steps.\n"
             f"    Lorden bound on the worst-case delay: {self.lorden_delay:.1f} steps. "
             f"Delay grows as log of the false-alarm interval, so a tenfold quieter chart costs "
@@ -277,6 +311,12 @@ def design_cusum(shift: float, arl0: float, sides: Sides = 2) -> CusumDesign:
     numbers with no derivation and a threshold nobody can defend. After: one number a user states
     (how often may this wake me for nothing) and one they already know (how big a move matters),
     and everything else follows.
+
+    The run length it reports holds only under `GAUSSIAN_PREMISE`, which the design carries as
+    ``premise``. It is not a property of the threshold alone: on a mostly-zero, right-skewed
+    statistic the same ``h`` alarms on noise many times sooner. Check a design on the data with
+    ``arl_monte_carlo(h, k, sides=..., in_control=sample)``, or design from the sample with
+    `calibrate_cusum`.
     """
     if shift <= 0:
         raise ValueError(
@@ -294,6 +334,85 @@ def design_cusum(shift: float, arl0: float, sides: Sides = 2) -> CusumDesign:
         sides=sides,
         lorden_delay=lorden_delay(arl0, shift),
         arl1_siegmund=arl_siegmund(h, k, float(shift), sides),
+    )
+
+
+def calibrate_cusum(
+    in_control: np.ndarray,
+    shift: float,
+    arl0: float,
+    sides: Sides = 2,
+    *,
+    n_runs: int = 4000,
+    max_steps: int | None = None,
+    seed: int = 0,
+) -> CusumDesign:
+    """``k = shift/2`` as in `design_cusum`, then solve ``h`` against the stream's own distribution.
+
+    ``in_control`` is a sample of the standardized statistic from a stretch known to be in
+    control. The run length at a candidate ``h`` is simulated by resampling it (see
+    `arl_monte_carlo`), with the same random numbers at every candidate so the simulated ARL is
+    monotone in ``h`` and bisection is well posed. ``h`` is the smallest found whose simulated run
+    length reaches ``arl0``; a statistic with few distinct values moves the chart in jumps, so the
+    run length can overshoot the target. The returned design reports that simulated run
+    length, and its premise names the sample, because that is what the number now rests on:
+    iid draws from an empirical distribution, with no serial correlation and no allowance for the
+    sample having missed the tail. ``arl0_siegmund`` keeps what normal theory would have said at
+    the same ``h``, which is the size of the error the Gaussian route would have made. The Lorden
+    delay is still the Gaussian bound and is reported as such.
+
+    How far the calibrated run length can be trusted depends on the sample's size. Calibrated at
+    ``shift = 1`` to a target of 200 from 500 in-control values of a standardized exponential or
+    mostly-zero count statistic, the true in-control ARL ranged from about 100 to 310 across
+    reference samples (10th to 90th percentile); from 20,000 values, from about 185 to 235. A
+    constant sample has no false-alarm process to calibrate against, so it raises.
+    """
+    if shift <= 0:
+        raise ValueError(
+            f"the shift to detect must be positive and in standard deviations; got {shift}."
+        )
+    if arl0 <= 1.0:
+        raise ValueError(f"an average run length of {arl0} is shorter than one observation")
+    sample = np.asarray(in_control, dtype=float).ravel()
+    if sample.size >= 1 and np.all(np.isfinite(sample)) and float(np.ptp(sample)) == 0.0:
+        raise ValueError(
+            "every in-control value is the same, so there is no false-alarm process to calibrate a "
+            "decision interval against; standardize a statistic that varies in control"
+        )
+    horizon = int(max_steps) if max_steps is not None else int(20 * arl0)
+    k = 0.5 * float(shift)
+
+    def simulated(h: float) -> float:
+        return arl_monte_carlo(
+            h, k, 0.0, sides, n_runs=n_runs, max_steps=horizon, seed=seed, in_control=sample
+        )[0]
+
+    lo, hi = 0.0, 1.0
+    while simulated(hi) < arl0:
+        lo, hi = hi, hi * 2.0
+        if hi > 1e4:
+            raise ValueError(
+                f"no decision interval below 1e4 reaches ARL_0 = {arl0} on this sample at k = {k}"
+            )
+    for _ in range(40):
+        mid = 0.5 * (lo + hi)
+        if simulated(mid) < arl0:
+            lo = mid
+        else:
+            hi = mid
+        if hi - lo < 1e-4 * max(hi, 1.0):
+            break
+    return CusumDesign(
+        shift=float(shift),
+        k=k,
+        h=hi,
+        arl0_target=float(arl0),
+        arl0_siegmund=arl_siegmund(hi, k, 0.0, sides),
+        sides=sides,
+        lorden_delay=lorden_delay(arl0, shift),
+        arl1_siegmund=arl_siegmund(hi, k, float(shift), sides),
+        premise=f"iid resampling of the {sample.size}-value in-control sample",
+        arl0_simulated=simulated(hi),
     )
 
 

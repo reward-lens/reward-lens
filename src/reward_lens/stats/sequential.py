@@ -451,7 +451,21 @@ def running_evalue(
     ``mean_null`` and loses capital when it runs below. A monitor for a rising hack rate wants
     exactly that, and a two-sided version would halve the power for a direction nobody is
     monitoring.
+
+    The adaptive stake is kept in ``[0, 0.5]``. A stake is never negative, so every factor has
+    conditional expectation at most 1 whenever the stream's conditional mean is at most
+    ``mean_null``, and the capital is a nonnegative supermartingale under the whole composite null,
+    not only at its boundary ``E[x] = mean_null``. Ville's inequality then bounds the chance the
+    capital ever reaches ``1 / alpha`` by ``alpha``. (Earlier releases let the stake go to -0.5, which
+    bet on the mean running *below* ``mean_null`` and alarmed on streams inside the null, such as a
+    0.2% rate tested against 1%.) A fixed ``lam`` with ``adaptive=False`` must be nonnegative for the
+    same reason.
     """
+    if not adaptive and lam < 0.0:
+        raise ValueError(
+            "lam must be nonnegative: a negative stake bets on the mean running below mean_null, "
+            "which is not evidence against 'mean at most mean_null'"
+        )
     x = np.asarray(xs, dtype=np.float64).ravel()
     out = np.empty(x.size, dtype=np.float64)
     capital = 1.0
@@ -472,7 +486,7 @@ def running_evalue(
         if adaptive:
             g = (float(xi) - mean_null) / factor
             a_sum += g * g
-            current = float(np.clip(current + eta * g / a_sum, -0.5, 0.5))
+            current = float(np.clip(current + eta * g / a_sum, 0.0, 0.5))
     return out
 
 

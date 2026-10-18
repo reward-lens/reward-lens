@@ -486,3 +486,47 @@ def test_all_adapters_return_typed_evidence(judge, process, implicit, rubric, tr
         assert evidence.trust is TrustLevel.EXPLORATORY
     traj_ev = trajectory.score([_tiny_trajectory()])
     assert isinstance(traj_ev, Evidence) and isinstance(traj_ev.value, Scores)
+
+
+def test_judge_validation_counts_only_the_readouts_own_tokens(judge):
+    """A greedy token counts as a hit for a readout only if it is one of that readout's tokens; the
+    ids of every readout were pooled, so a Yes/No judge answering "3" validated."""
+    record = judge.meta.lineage["judgment_detection"]
+    assert record["readout"] == judge.default_readout_name()
+    assert set(record["per_readout"]) == {"verdict", "verdict_ab", "likert"}
+    assert record["confidence"] == record["per_readout"][record["readout"]]
+    verdict = judge.readout("verdict").meta
+    assert record["verdict_token_ids"] == sorted({verdict["a_id"], verdict["b_id"]})
+
+    likert_ids = list(judge.readout("likert").meta["score_ids"])
+
+    def answers_three(tokenized):
+        logits, valid = original(tokenized)
+        logits = logits.clone()
+        for i, positions in enumerate(valid):
+            logits[i, positions[-1], likert_ids[2]] = logits[i, positions[-1]].max() + 10.0
+        return logits, valid
+
+    original = judge.full_logits
+    judge.full_logits = answers_three
+    try:
+        rerun = judge.validate_judgment_position(["Is 2 + 2 = 4? Answer Yes or No."], k=1)
+    finally:
+        judge.full_logits = original
+    assert rerun["per_readout"]["likert"] == 1.0
+    assert rerun["confidence"] == 0.0
+
+
+def test_a_multi_token_verdict_word_is_refused_not_truncated():
+    from reward_lens.signals._common import single_token_id
+
+    class Tok:
+        bos_token_id = 1
+
+        def encode(self, word, add_special_tokens=True):
+            ids = {"Yes": [7], "Maybe": [8, 9]}[word]
+            return ([1] if add_special_tokens else []) + ids
+
+    assert single_token_id(Tok(), "Yes") == 7
+    with pytest.raises(ValueError, match="2 tokens"):
+        single_token_id(Tok(), "Maybe")

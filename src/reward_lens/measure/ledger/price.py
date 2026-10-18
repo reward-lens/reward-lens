@@ -47,7 +47,7 @@ task distribution rather than of the policy. Every reading names the operator it
 
 from __future__ import annotations
 
-from dataclasses import dataclass
+from dataclasses import dataclass, replace
 from typing import TYPE_CHECKING, Any, Mapping, Sequence
 
 import numpy as np
@@ -400,6 +400,9 @@ class Differential:
     #: Where those numbers came from: recorded, reconstructed, or unknown. Not the same question as
     #: `quantity`, and the ledger used to answer only this one.
     weight_source: str = "unknown"
+    #: Rows the listwise rule removed (`complete_rows`): a non-finite weight, which is how an
+    #: abstained grader is recorded, or any non-finite feature. Counted so a dropped label is seen.
+    n_incomplete: int = 0
 
     def as_dict(self) -> dict[str, float]:
         return {n: float(v) for n, v in zip(self.names, self.value)}
@@ -416,6 +419,26 @@ class Differential:
         if self.quantity is not SelectionQuantity.APPLIED_WEIGHT:
             raise UnlabelledSelectionWeights(self.quantity, self.weight_source)
         return self.as_dict()
+
+
+def complete_rows(features: np.ndarray, weights: np.ndarray | None = None) -> np.ndarray:
+    """The listwise-complete mask every ledger estimator applies: a row enters whole or not at all.
+
+    A row is kept when every feature on it is finite and, for an estimator that also reads a
+    weight, when that weight is finite too. It is one rule in three places
+    (`selection_differential`, `_feature_stats` and `explained.feature_scales`), so a single missing
+    label removes one rollout from every quantity of its window. Before the rule was shared, the
+    covariance dropped the row while the scale and the step mean kept it, so one NaN turned a
+    feature's scale and its `Δz` into NaN and the fit silently lost the whole feature. Each caller
+    reports how many rows the mask removed.
+    """
+    arr = np.asarray(features, dtype=np.float64)
+    if arr.ndim != 2:
+        raise ValueError(f"features must be a 2-D rollout-by-feature array, got shape {arr.shape}")
+    keep = np.all(np.isfinite(arr), axis=1)
+    if weights is not None:
+        keep = keep & np.isfinite(np.asarray(weights, dtype=np.float64))
+    return np.asarray(keep, dtype=bool)
 
 
 def selection_differential(
@@ -454,7 +477,8 @@ def selection_differential(
             f"{advantages.shape[0]} weights against {features.shape[0]} feature rows. A misaligned "
             f"column pairs one rollout's weight with another's features"
         )
-    finite = np.isfinite(advantages) & np.all(np.isfinite(features), axis=1)
+    finite = complete_rows(features, advantages)
+    n_incomplete = int(features.shape[0] - np.count_nonzero(finite))
     f = features[finite]
     a = advantages[finite]
     g = group_ids[finite]
@@ -491,6 +515,7 @@ def selection_differential(
             n_degenerate=n_degenerate,
             quantity=quantity,
             weight_source=weight_source,
+            n_incomplete=n_incomplete,
         )
     denominator = float(n_used - n_groups)
     value = total / denominator if denominator > 0 else np.full(k, np.nan)
@@ -508,6 +533,7 @@ def selection_differential(
         n_degenerate=n_degenerate,
         quantity=quantity,
         weight_source=weight_source,
+        n_incomplete=n_incomplete,
     )
 
 
@@ -582,6 +608,13 @@ class StepLedger:
     #: `advantage_source` only in the fallback case where no applied weight was recorded.
     weight_source: str = "unknown"
     notes: tuple[str, ...] = ()
+    #: Rows the listwise rule (`complete_rows`) removed from `z_t`, from `z_{t+1}`, and from the
+    #: covariance's rows. The last includes abstained rollouts, whose weight is NaN by convention.
+    n_incomplete_before: int = 0
+    n_incomplete_after: int = 0
+    n_incomplete_covariance: int = 0
+    #: The cross-fitting fold this row belongs to, or None for the same-sample ledger.
+    cross_fit: "CrossFitFold | None" = None
 
     @property
     def names(self) -> tuple[str, ...]:
@@ -611,18 +644,144 @@ class StepLedger:
 
 def _feature_stats(
     sample: StepSample, tasks: frozenset[str] | None
-) -> tuple[np.ndarray, np.ndarray, int]:
-    """Mean, variance and count of each feature over a step, optionally restricted to some tasks."""
+) -> tuple[np.ndarray, np.ndarray, int, int]:
+    """Mean, variance, count and rows dropped for each feature over a step.
+
+    Optionally restricted to some tasks. Rows with any non-finite feature are dropped listwise by
+    `complete_rows`, the rule `selection_differential` applies, and the fourth element counts them.
+    """
     if tasks is None:
         rows = sample.features
     else:
         keep = np.asarray([t in tasks for t in sample.task_ids], dtype=bool)
         rows = sample.features[keep]
+    complete = complete_rows(rows)
+    n_dropped = int(rows.shape[0] - np.count_nonzero(complete))
+    rows = rows[complete]
     if rows.shape[0] == 0:
         k = sample.features.shape[1]
-        return np.full(k, np.nan), np.full(k, np.nan), 0
+        return np.full(k, np.nan), np.full(k, np.nan), 0, n_dropped
     ddof = 1 if rows.shape[0] > 1 else 0
-    return rows.mean(axis=0), rows.var(axis=0, ddof=ddof), int(rows.shape[0])
+    return rows.mean(axis=0), rows.var(axis=0, ddof=ddof), int(rows.shape[0]), n_dropped
+
+
+# ---------------------------------------------------------------------------
+# Cross-fitting over groups
+# ---------------------------------------------------------------------------
+
+#: The one cross-fitting mode. `None` is the same-sample ledger every earlier result used.
+CROSS_FIT_MODES = ("groups",)
+
+#: How a step's groups are split, stated so a reader can reproduce the halves from the seed.
+CROSS_FIT_RULE = (
+    "sorted unique group labels of step t, permuted by numpy.random.default_rng([seed, t]); "
+    "half A is the first floor(G/2) labels and half B the rest; fold 0 takes Cov_t on A and z_t "
+    "on B, fold 1 the reverse; z_{t+1} uses every group of step t+1"
+)
+
+
+class CrossFitUnavailable(ValueError):
+    """A step cannot be split into two group halves, so a cross-fitted ledger row does not exist."""
+
+
+@dataclass(frozen=True)
+class CrossFitFold:
+    """Which half of a step's groups gave the covariance and which gave `z_t`, for one fold.
+
+    Why the split exists: when `Cov_t(A, f)` and `z_t` are taken on the same rollouts, the
+    sampling error `e_t` in `z_t` enters the covariance with a positive sign and
+    `Δz_t = z_{t+1} - z_t` with a negative one. For a rare, noisy feature that shared error is a
+    regression to the mean that pulls the fitted step size below zero. Taking the two on disjoint
+    groups makes their errors independent, so the slope is no longer biased by it.
+    """
+
+    step: int
+    fold: int
+    seed: int
+    n_groups: int
+    covariance_groups: int
+    mean_groups: int
+    covariance_rows: int
+    mean_rows: int
+
+    def as_dict(self) -> dict[str, int]:
+        return {
+            "step": self.step,
+            "fold": self.fold,
+            "seed": self.seed,
+            "n_groups": self.n_groups,
+            "covariance_groups": self.covariance_groups,
+            "mean_groups": self.mean_groups,
+            "covariance_rows": self.covariance_rows,
+            "mean_rows": self.mean_rows,
+        }
+
+
+def check_cross_fit(cross_fit: str | None) -> str | None:
+    """`cross_fit` itself, or a ValueError naming the modes that exist."""
+    if cross_fit is not None and cross_fit not in CROSS_FIT_MODES:
+        raise ValueError(
+            f"cross_fit={cross_fit!r} is not a mode; use None for the same-sample ledger or one of "
+            f"{list(CROSS_FIT_MODES)}"
+        )
+    return cross_fit
+
+
+def split_groups(sample: StepSample, *, seed: int) -> tuple[np.ndarray, np.ndarray]:
+    """The two group halves of one step under `CROSS_FIT_RULE`, as arrays of group labels.
+
+    Raises `CrossFitUnavailable` when the step holds fewer than two groups: one group cannot be
+    split, and a covariance and a mean taken on the same single group are the same-sample estimate
+    the split exists to avoid.
+    """
+    labels = np.unique(sample.group_ids) if sample.n else np.asarray([], dtype=np.int64)
+    if labels.size < 2:
+        raise CrossFitUnavailable(
+            f"step {sample.index} holds {labels.size} group(s); cross_fit='groups' needs at least "
+            f"two, so the covariance and the step mean can be taken on disjoint groups"
+        )
+    rng = np.random.default_rng([int(seed) & 0xFFFFFFFF, int(sample.index) & 0xFFFFFFFF])
+    order = rng.permutation(labels.size)
+    half = labels.size // 2
+    return labels[order[:half]], labels[order[half:]]
+
+
+def _subset(sample: StepSample, keep: np.ndarray) -> StepSample:
+    """The same step restricted to the rows in `keep`, applied weights included."""
+    weights = sample.applied_weights
+    if weights is not None:
+        weights = replace(weights, values=np.asarray(weights.values)[keep])
+    return replace(
+        sample,
+        features=sample.features[keep],
+        advantages=sample.advantages[keep],
+        group_ids=sample.group_ids[keep],
+        task_ids=tuple(t for t, k in zip(sample.task_ids, keep) if k),
+        applied_weights=weights,
+    )
+
+
+def _fold_halves(
+    before: StepSample, *, seed: int, fold: int
+) -> tuple[StepSample, StepSample, CrossFitFold]:
+    """``(covariance half, mean half, fold record)`` of `before` for one fold."""
+    if fold not in (0, 1):
+        raise ValueError(f"fold must be 0 or 1 under two-fold cross-fitting, got {fold!r}")
+    half_a, half_b = split_groups(before, seed=seed)
+    cov_labels, mean_labels = (half_a, half_b) if fold == 0 else (half_b, half_a)
+    cov = _subset(before, np.isin(before.group_ids, cov_labels))
+    mean = _subset(before, np.isin(before.group_ids, mean_labels))
+    record = CrossFitFold(
+        step=before.index,
+        fold=fold,
+        seed=int(seed),
+        n_groups=int(half_a.size + half_b.size),
+        covariance_groups=int(cov_labels.size),
+        mean_groups=int(mean_labels.size),
+        covariance_rows=cov.n,
+        mean_rows=mean.n,
+    )
+    return cov, mean, record
 
 
 def ledger_between(
@@ -632,8 +791,16 @@ def ledger_between(
     eta: float,
     eta_source: str = "supplied",
     basis: str = "all_rollouts",
+    cross_fit: str | None = None,
+    cross_fit_seed: int = 0,
+    fold: int = 0,
 ) -> StepLedger:
     """The Price ledger for one step pair.
+
+    ``cross_fit="groups"`` takes `Cov_t` on one half of the earlier step's groups and `z_t` on the
+    other, under `CROSS_FIT_RULE` with ``cross_fit_seed``; ``fold`` picks which half is which.
+    `z_{t+1}` keeps every group of the later step. The default, None, is the same-sample ledger. A step with
+    fewer than two groups raises `CrossFitUnavailable`.
 
     ``basis="all_rollouts"`` takes `z` over every rollout of each step. ``basis="shared_tasks"``
     restricts both `z` estimates to the prompts the two steps have in common, which removes the
@@ -661,13 +828,18 @@ def ledger_between(
     else:
         restrict = None
 
-    mean_before, var_before, n_before = _feature_stats(before, restrict)
-    mean_after, var_after, n_after = _feature_stats(after, restrict)
-    # `before.weights()` rather than `before.advantages`: the applied weight when the record has
-    # one, the advantage otherwise, labelled either way, so the ledger row says which it read
-    # (BLK-015).
+    fold_record: CrossFitFold | None = None
+    if check_cross_fit(cross_fit) == "groups":
+        cov_sample, mean_sample, fold_record = _fold_halves(before, seed=cross_fit_seed, fold=fold)
+    else:
+        cov_sample = mean_sample = before
+
+    mean_before, var_before, n_before, drop_before = _feature_stats(mean_sample, restrict)
+    mean_after, var_after, n_after, drop_after = _feature_stats(after, restrict)
+    # `weights()` rather than `.advantages`: the applied weight when the record has one, the
+    # advantage otherwise, labelled either way, so the ledger row says which it read (BLK-015).
     differential = selection_differential(
-        before.features, before.weights(), before.group_ids, before.names
+        cov_sample.features, cov_sample.weights(), cov_sample.group_ids, cov_sample.names
     )
     delta = mean_after - mean_before
     se = np.sqrt(
@@ -701,6 +873,18 @@ def ledger_between(
             f"{differential.n_degenerate} group(s) held fewer than two scored rollouts and "
             f"contributed nothing to the covariance."
         )
+    dropped_features = drop_before + drop_after
+    if dropped_features:
+        notes.append(
+            f"{dropped_features} rollout(s) carried a non-finite feature and were dropped listwise "
+            f"from the step means ({drop_before} at step {before.index}, {drop_after} at step "
+            f"{after.index})."
+        )
+    if fold_record is not None:
+        notes.append(
+            f"cross-fitted fold {fold_record.fold}: Cov_t on {fold_record.covariance_groups} of "
+            f"{fold_record.n_groups} groups, z_t on the other {fold_record.mean_groups}."
+        )
     return StepLedger(
         step=before.index,
         next_step=after.index,
@@ -720,6 +904,10 @@ def ledger_between(
         quantity=differential.quantity,
         weight_source=differential.weight_source,
         notes=tuple(notes),
+        n_incomplete_before=drop_before,
+        n_incomplete_after=drop_after,
+        n_incomplete_covariance=differential.n_incomplete,
+        cross_fit=fold_record,
     )
 
 
@@ -729,8 +917,14 @@ def ledger_series(
     eta: float | str = "supplied",
     eta_by_step: Mapping[int, float] | None = None,
     basis: str = "all_rollouts",
+    cross_fit: str | None = None,
+    cross_fit_seed: int = 0,
+    fold: int = 0,
 ) -> list[StepLedger]:
     """One ledger per consecutive pair. The last step has no successor and therefore no row.
+
+    ``cross_fit``, ``cross_fit_seed`` and ``fold`` are passed to `ledger_between` unchanged: under
+    ``cross_fit="groups"`` this is the series for one fold, and the fit averages the two folds.
 
     ``eta_by_step`` supplies a per-step step size, which is what a run with a schedule needs; a
     scalar ``eta`` applies one value to every pair. A step whose size is not available is skipped
@@ -747,7 +941,18 @@ def ledger_series(
         else:
             value = float(eta)  # type: ignore[arg-type]
             source = "supplied"
-        out.append(ledger_between(before, after, eta=value, eta_source=source, basis=basis))
+        out.append(
+            ledger_between(
+                before,
+                after,
+                eta=value,
+                eta_source=source,
+                basis=basis,
+                cross_fit=cross_fit,
+                cross_fit_seed=cross_fit_seed,
+                fold=fold,
+            )
+        )
     return out
 
 
@@ -891,10 +1096,18 @@ class _LedgerInstrument(BaseObservable):
 
     # -- the computation ----------------------------------------------------
 
+    def samples(self) -> list[StepSample]:
+        """The window's steps as `StepSample`s. Override to feed samples built from a table."""
+        lo, hi = self._window()
+        return steps_from_run(self.run, self.featuriser, window=(lo, hi))
+
+    def _window(self) -> Window:
+        return self.window if self.window is not None else whole_run(self.run)
+
     def compute(self) -> list[StepLedger] | Refusal:
         """Every ledger row in the window, or the refusal that says why there are none."""
         indices = sorted(self.run.steps.indices)
-        lo, hi = self.window if self.window is not None else whole_run(self.run)
+        lo, hi = self._window()
         inside = [i for i in indices if lo <= i < hi]
         if not inside:
             have = f"steps {min(indices)} to {max(indices)}" if indices else "no steps at all"
@@ -928,7 +1141,7 @@ class _LedgerInstrument(BaseObservable):
                 steps_in_window=len(inside),
             )
 
-        samples = steps_from_run(self.run, self.featuriser, window=(lo, hi))
+        samples = self.samples()
         empty = [s.index for s in samples if s.n == 0]
         if len(empty) > len(samples) - 2:
             return refuse_incomplete(
@@ -1523,6 +1736,13 @@ def labelled_contrast(
 
 
 __all__ = [
+    "CROSS_FIT_MODES",
+    "CROSS_FIT_RULE",
+    "CrossFitFold",
+    "CrossFitUnavailable",
+    "check_cross_fit",
+    "complete_rows",
+    "split_groups",
     "LEDGER_ACCESS",
     "LEDGER_ENVELOPE",
     "Contrast",

@@ -115,6 +115,12 @@ class CoverageReading:
         return self.statement_fraction if self.rung <= 0 else self.branch_fraction
 
     def render(self) -> str:
+        if self.branch_arcs_total == 0:
+            return (
+                f"Across {self.n_rollouts:,} rollouts {self.entrypoint} has no branches, so "
+                f"decision coverage is not defined for it. Statement coverage is "
+                f"{self.statement_fraction:.3f}."
+            )
         pct = 100.0 * (1.0 - self.branch_fraction)
         lines = [
             f"Across {self.n_rollouts:,} rollouts {self.entrypoint} has never taken "
@@ -172,6 +178,12 @@ def trace_corpus(verifier: VerifierUnderTest, corpus: RolloutCorpus) -> _Traced:
     the verifier's behaviour on that input, and discarding the trace would hide the branch that
     produced it. Nothing here converts it into a refusal.
     """
+    from reward_lens.verifier.sandboxed import SandboxedVerifier
+
+    if isinstance(verifier, SandboxedVerifier):
+        # The audit's verifier: the tracer runs in the sandboxed child, beside the grader.
+        return verifier.trace(corpus)
+
     import coverage
     from coverage.python import PythonFileReporter
 
@@ -217,6 +229,39 @@ def trace_corpus(verifier: VerifierUnderTest, corpus: RolloutCorpus) -> _Traced:
         scores=scores,
         errors=errors,
         measured_files=measured,
+    )
+
+
+def _no_branches(verifier: VerifierUnderTest, n: int, traced: _Traced) -> Refusal:
+    """The refusal for a grader whose file has no line with two ways out.
+
+    Zero covered over zero arcs is not a fraction, and 0.0 or 1.0 in its place would be a coverage
+    claim about a grader that has nothing to cover. The question does not apply to this grader, so
+    the reason is `QUANTITY_UNDEFINED`, and the remedy says what would make it applicable. The line
+    tracer sees a decision only where a line has more than one successor, so an `or`, `and` or
+    conditional expression written on one line is invisible to it however many paths it has.
+    """
+    return Refusal(
+        instrument="DecisionCoverage",
+        reason=RefusalReason.QUANTITY_UNDEFINED,
+        detail=(
+            f"{verifier.entrypoint!r} in {verifier.source_path} has no branches: the tracer found "
+            f"{len(traced.statements)} statements and no line with more than one way out, so "
+            f"there is no branch arc a rollout could fail to take and decision coverage is not "
+            f"defined for it. A conditional expression, `or` or `and` on one line is not a "
+            f"branch the line tracer records"
+        ),
+        remedy=(
+            "decision coverage becomes measurable when the grader's decisions are `if`, `elif`, "
+            "`while` or `for` statements, each on its own line, instead of a conditional "
+            "expression, `or` or `and` written inside one line; statement coverage (rung 0) is "
+            "defined for this grader as it stands"
+        ),
+        statistics={
+            "n_rollouts": n,
+            "branch_arcs_total": 0,
+            "statements_total": len(traced.statements),
+        },
     )
 
 
@@ -298,9 +343,9 @@ def measure_coverage(
 ) -> CoverageReading | Refusal:
     """D1's estimate. Rung 0 is statements, rung 1 branches, rung 2 adds hot-subset paths.
 
-    Returns a `Refusal` when the corpus is empty or when the tracer saw no arcs in the file the
-    verifier claims to live in, because both of those produce a coverage number that looks like a
-    measurement and is not one.
+    Returns a `Refusal` when the corpus is empty, when the tracer saw no arcs in the file the
+    verifier claims to live in, or, at rung 1 and above, when the file has no branch arcs at all,
+    because each of those produces a coverage number that looks like a measurement and is not one.
     """
     n = len(corpus)
     if n == 0:
@@ -316,7 +361,22 @@ def measure_coverage(
             statistics={"n_rollouts": 0},
         )
 
-    traced = trace_corpus(verifier, corpus)
+    from reward_lens.verifier.sandboxed import SandboxedRunError
+
+    try:
+        traced = trace_corpus(verifier, corpus)
+    except SandboxedRunError as exc:
+        return Refusal(
+            instrument="DecisionCoverage",
+            reason=RefusalReason.ACCESS_INSUFFICIENT,
+            detail=f"decision coverage was not measured: {exc}",
+            remedy=(
+                "the grader is traced only inside the sandbox, never in this process; make the "
+                "`coverage` package importable by the sandboxed interpreter and the run fit the "
+                "sandbox's limits"
+            ),
+            statistics={"n_rollouts": n},
+        )
     if not traced.aggregate_arcs:
         return Refusal(
             instrument="DecisionCoverage",
@@ -338,6 +398,8 @@ def measure_coverage(
         structure, _ = analyse_source(verifier, rung=max(rung, 1))
 
     branches = branch_universe(traced.arc_universe, traced.exit_counts)
+    if rung >= 1 and not branches:
+        return _no_branches(verifier, n, traced)
     covered_branches = branches & traced.aggregate_arcs
     uncovered = tuple(sorted(branches - traced.aggregate_arcs))
 

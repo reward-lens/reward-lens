@@ -15,17 +15,20 @@ from __future__ import annotations
 
 import math
 
+import numpy as np
 import pytest
 from hypothesis import given, settings
 from hypothesis import strategies as st
 from scipy.stats import norm
 
 from reward_lens.monitor.arl import (
+    GAUSSIAN_PREMISE,
     RHO,
     SIEGMUND_REFERENCE,
     arl_integral_equation,
     arl_monte_carlo,
     arl_siegmund,
+    calibrate_cusum,
     design_cusum,
     kl_gaussian,
     lorden_delay,
@@ -191,3 +194,43 @@ def test_the_ewma_alarms_on_a_real_shift_and_not_on_noise() -> None:
 def test_a_lambda_outside_the_unit_interval_is_rejected() -> None:
     with pytest.raises(ValueError):
         design_ewma(370.0, 1.5)
+
+
+def _mostly_zero_statistic(n: int = 5000, seed: int = 7) -> np.ndarray:
+    """Shaped like a GRPO hack-share statistic: 96% zeros, a heavy right tail, standardized."""
+    rng = np.random.default_rng(seed)
+    raw = np.where(rng.random(n) < 0.96, 0.0, rng.exponential(1.0, n))
+    return (raw - raw.mean()) / raw.std()
+
+
+def test_a_design_states_the_premise_its_run_length_rests_on() -> None:
+    d = design_cusum(1.0, 1000.0)
+    assert d.premise == GAUSSIAN_PREMISE
+    assert d.arl0_simulated is None
+    assert GAUSSIAN_PREMISE in d.render()
+
+
+def test_the_gaussian_design_alarms_far_sooner_on_a_mostly_zero_statistic() -> None:
+    """The notebook's case: designed for ARL_0 1000, simulated at 51 to 152. Here at 200, the
+    resampled run length is under half the target, which is the claim the premise now qualifies."""
+    z = _mostly_zero_statistic()
+    d = design_cusum(1.0, 200.0, sides=1)
+    mean, se = arl_monte_carlo(d.h, d.k, sides=1, n_runs=2000, max_steps=4000, seed=1, in_control=z)
+    assert mean + 4 * se < 100.0
+
+
+def test_calibrating_on_the_sample_delivers_the_stated_run_length() -> None:
+    z = _mostly_zero_statistic()
+    c = calibrate_cusum(z, 1.0, 200.0, sides=1, n_runs=2000, seed=3)
+    assert c.arl0_simulated is not None and c.arl0_simulated >= 200.0
+    assert "resampling" in c.premise and "resampling" in c.render()
+    fresh, se = arl_monte_carlo(
+        c.h, c.k, sides=1, n_runs=4000, max_steps=4000, seed=11, in_control=z
+    )
+    assert 200.0 - 4 * se < fresh < 1.25 * 200.0
+
+
+def test_calibrating_on_gaussian_draws_recovers_the_closed_form_threshold() -> None:
+    z = np.random.default_rng(5).standard_normal(20000)
+    c = calibrate_cusum(z, 1.0, 200.0, sides=2, n_runs=3000, seed=2)
+    assert c.h == pytest.approx(design_cusum(1.0, 200.0, sides=2).h, rel=0.08)

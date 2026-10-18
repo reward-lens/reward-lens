@@ -27,7 +27,7 @@ from typing import Callable, Optional, Sequence
 
 import numpy as np
 
-from reward_lens.stats.effects import BootstrapResult
+from reward_lens.stats.effects import BootstrapResult, _resample_count, _tail_probability
 
 
 def effective_sample_size(seed_labels: Sequence) -> float:
@@ -106,10 +106,12 @@ def cluster_bootstrap(
     values: Sequence[float] | np.ndarray,
     seed_labels: Sequence,
     statistic: Callable[[np.ndarray], float] = np.mean,
-    n_resamples: int = 10_000,
+    n_resamples: Optional[int] = None,
     ci: float = 0.95,
     seed: Optional[int] = None,
     allow_clone_resampling: bool = False,
+    *,
+    method: str = "expanded",
 ) -> BootstrapResult:
     """Bootstrap CI that resamples at the seed (cluster) level by default.
 
@@ -129,14 +131,31 @@ def cluster_bootstrap(
     ``method="bootstrap-CLONE-INFLATED"`` so any Evidence built from it is
     marked as potentially inflated and no downstream reader is misled.
 
+    Bounds use Hesterberg's expanded percentile rule by default (``method="expanded"``; see
+    ``reward_lens.stats.effects.expanded_tail``), with ``n`` the number of clusters (or of rows
+    under clone resampling). The plain percentile rule, ``method="percentile"``, covered only
+    0.84 to 0.91 with 5 to 30 clusters; it is kept to reproduce old results. The ``method``
+    field of the result still names the resampling unit, not the tail rule.
+
+    Coverage of the pooled row mean (a ratio estimator), measured on fresh simulated clusters
+    of 1 to 6 rows (2,000 datasets per cell; nominal 0.95), percentile then expanded:
+    uniform effects 0.942 at 15 clusters and 0.954 at 30 (expanded only, 1,000 datasets);
+    t(5) effects 0.807 and 0.911 at 5, 0.907 and 0.940 at 15, 0.923 and 0.936 at 30;
+    exponential effects 0.773 and 0.869 at 5, 0.880 and 0.909 at 15, 0.909 and 0.922 at 30.
+    So the expanded rule holds 0.95 for light-tailed symmetric cluster effects from about 15
+    clusters, reaches about 0.94 for heavy-tailed ones, and still falls short (about 0.91 to
+    0.93) when cluster effects are strongly skewed. At 5 clusters no rule here is trustworthy.
+
     Args:
         values: One observation per row.
         seed_labels: One seed/lineage label per row (same length as ``values``).
         statistic: Callable taking a numpy array of pooled rows, returning a scalar.
-        n_resamples: Number of resamples.
+        n_resamples: Number of resamples. ``None`` (the default) means 10,000, raised at five
+            or fewer clusters so the expanded tail still holds about 20 draws.
         ci: Confidence level.
         seed: RNG seed.
         allow_clone_resampling: Opt into row-level resampling (marks the result).
+        method: ``"expanded"`` (default) or ``"percentile"``, the rule the bounds are read by.
 
     Returns:
         BootstrapResult with the appropriate ``method`` set.
@@ -147,12 +166,16 @@ def cluster_bootstrap(
         raise ValueError(f"values and seed_labels must align; got {arr.size} vs {len(labels)}")
     n = arr.size
     point = float(statistic(arr)) if n > 0 else float("nan")
-    alpha = (1.0 - ci) / 2.0
+    if method not in ("expanded", "percentile"):
+        raise ValueError(f"unknown interval method {method!r}; expected 'expanded' or 'percentile'")
+    rule = method
 
     if allow_clone_resampling:
         method = "bootstrap-CLONE-INFLATED"
         if n < 2:
             return BootstrapResult(point, float("nan"), float("nan"), ci, 0, method=method)
+        alpha = _tail_probability(rule, n, ci)
+        n_resamples = _resample_count(n_resamples, alpha)
         rng = np.random.default_rng(seed)
         idx = rng.integers(0, n, size=(n_resamples, n))
         replicates = _statistic_per_row(arr, statistic, idx)
@@ -174,12 +197,20 @@ def cluster_bootstrap(
     if n_clusters < 2:
         return BootstrapResult(point, float("nan"), float("nan"), ci, 0, method=method)
 
+    alpha = _tail_probability(rule, n_clusters, ci)
+    n_resamples = _resample_count(n_resamples, alpha)
     rng = np.random.default_rng(seed)
     draws = rng.integers(0, n_clusters, size=(n_resamples, n_clusters))
-    replicates = np.empty(n_resamples, dtype=np.float64)
-    for i in range(n_resamples):
-        pooled = np.concatenate([cluster_rows[j] for j in draws[i]])
-        replicates[i] = float(statistic(pooled))
+    if statistic is np.mean:
+        # The pooled-row mean is total over drawn clusters divided by rows drawn: vectorised.
+        sums = np.array([rows.sum() for rows in cluster_rows], dtype=np.float64)
+        sizes = np.array([rows.size for rows in cluster_rows], dtype=np.float64)
+        replicates = sums[draws].sum(axis=1) / sizes[draws].sum(axis=1)
+    else:
+        replicates = np.empty(n_resamples, dtype=np.float64)
+        for i in range(n_resamples):
+            pooled = np.concatenate([cluster_rows[j] for j in draws[i]])
+            replicates[i] = float(statistic(pooled))
     finite = replicates[np.isfinite(replicates)]
     if finite.size < 10:
         return BootstrapResult(point, float("nan"), float("nan"), ci, n_resamples, method=method)

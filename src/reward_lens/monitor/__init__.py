@@ -52,6 +52,7 @@ from reward_lens.monitor._base import (
     channels_of,
 )
 from reward_lens.monitor.arl import (
+    GAUSSIAN_PREMISE,
     RHO,
     SHIPPED_AD_HOC,
     SIEGMUND_REFERENCE,
@@ -60,6 +61,7 @@ from reward_lens.monitor.arl import (
     arl_integral_equation,
     arl_monte_carlo,
     arl_siegmund,
+    calibrate_cusum,
     design_cusum,
     kl_gaussian,
     lorden_delay,
@@ -123,7 +125,14 @@ from reward_lens.monitor.eprocess import (
     eprocess,
     peeking_cost,
 )
-from reward_lens.monitor.ewma import EwmaDesign, arl_ewma, design_ewma, ewma_alarm, sigma_z
+from reward_lens.monitor.ewma import (
+    EwmaDesign,
+    arl_ewma,
+    calibrate_ewma,
+    design_ewma,
+    ewma_alarm,
+    sigma_z,
+)
 from reward_lens.monitor.operating_point import (
     DEFAULT_PREVALENCES,
     J4_BASELINES,
@@ -171,6 +180,7 @@ __all__ = [
     "MIN_CHANNELS",
     "MONITOR",
     "MONITOR_ENVELOPE",
+    "GAUSSIAN_PREMISE",
     "MONITOR_PHASES",
     "NO_ACCESS",
     "RECORD_ACCESS",
@@ -214,6 +224,7 @@ __all__ = [
     "arl_integral_equation",
     "arl_monte_carlo",
     "arl_siegmund",
+    "calibrate_cusum",
     "channel_alarm",
     "channels_of",
     "check_standard_drift",
@@ -222,6 +233,7 @@ __all__ = [
     "conjunction_alarm",
     "default_bank",
     "design_cusum",
+    "calibrate_ewma",
     "design_ewma",
     "eprocess",
     "ewma_alarm",
