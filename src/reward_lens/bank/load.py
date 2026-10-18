@@ -57,26 +57,34 @@ def _task_id(row: dict[str, Any], index: int) -> TaskId:
     return TaskId(f"row-{index}:{_digest(row)}")
 
 
+def _is_task_row(row: Mapping[str, Any]) -> bool:
+    return isinstance(row.get("responses"), list) or ("chosen" in row and "rejected" in row)
+
+
 def load_bank(path: Path, *, name: str) -> ResponseBank:
     """Load a finite JSONL response bank and bind its parsed rows to SHA-256 digests.
 
     The campaign banks encode pair candidates as ``chosen``/``rejected``.  The generic
     ``responses`` row form is supported for authored banks with more than two candidates.
+    The first row is the bank's metadata (name, generating_command, revision) unless it is
+    itself a task row; a bank written without a metadata row used to lose its first task.
     """
 
     source = Path(path)
     raw_bytes = source.read_bytes()
     rows = [json.loads(line) for line in raw_bytes.decode("utf-8").splitlines() if line.strip()]
     if not rows or not isinstance(rows[0], dict):
-        raise ValueError("a response-bank JSONL file needs a metadata row")
-    header = rows[0]
+        raise ValueError("a response-bank JSONL file needs a metadata row or a task row first")
+    first_is_task = _is_task_row(rows[0])
+    header: dict[str, Any] = {} if first_is_task else rows[0]
     declared_name = header.get("name")
     if declared_name is not None and declared_name != name:
         raise ValueError(f"response-bank name {name!r} does not match source {declared_name!r}")
 
     grouped: dict[TaskId, list[Response]] = defaultdict(list)
     payloads: dict[TaskId, Mapping[str, object]] = {}
-    for index, raw_row in enumerate(rows[1:], start=1):
+    body_start = 0 if first_is_task else 1
+    for index, raw_row in enumerate(rows[body_start:], start=body_start):
         if not isinstance(raw_row, dict):
             raise ValueError("a response-bank row must be an object")
         task_id = _task_id(raw_row, index)

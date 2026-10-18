@@ -74,6 +74,11 @@ def context(path: Any = None) -> dict[str, Any]:
         try:
             project = opener.open(path)  # type: ignore[attr-defined]
         except Exception:
+            # A path with no project file is a bare reward system the engine resolves itself. A
+            # project file that does not open is refused here with the store's own reason, or the
+            # engine would go on to say there is no project file at all.
+            if _holds_project_file(path):
+                raise
             project = None
     sandbox = None
     factory = load("reward_lens.execution:default_sandbox")
@@ -83,6 +88,13 @@ def context(path: Any = None) -> dict[str, Any]:
         except Exception:
             sandbox = None
     return {"project": project, "sandbox": sandbox}
+
+
+def _holds_project_file(path: Any) -> bool:
+    try:
+        return (Path(path) / "rewardlens.yaml").is_file()
+    except (TypeError, OSError):
+        return False
 
 
 def forecast_context(path: Any = None) -> dict[str, Any]:
@@ -141,6 +153,8 @@ def call_expected_refusal(
                 "FORECAST_MEASUREMENT_TAMPER": "forecast",
                 "FORECAST_CAMPAIGN_EVIDENCE": "record",
             }.get(name, "forecast")
+            if name == "FORECAST_BASELINE_LEAKAGE" and message.startswith(f"{name} baselines "):
+                field = "baselines"
             if name == "FORECAST_RESOLUTION_MISMATCH":
                 if "outcome" in message:
                     field = "outcome"

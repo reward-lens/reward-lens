@@ -29,6 +29,7 @@ RESERVED_BY_THE_INTERFACES = (
     "RL0132",
     "RL0133",
     "RL0134",
+    "RL0135",
     "RL0201",
     "RL0202",
     "RL0203",
@@ -48,6 +49,7 @@ RESERVED_BY_THE_INTERFACES = (
     "RL0228",
     "RL0229",
     "RL0231",
+    "RL0232",
     "RL0241",
     "RL0242",
     "RL0243",
@@ -55,6 +57,7 @@ RESERVED_BY_THE_INTERFACES = (
     "RL0245",
     "RL0251",
     "RL0261",
+    "RL0271",
     "RL0301",
     "RL0302",
     "RL0310",
@@ -210,3 +213,19 @@ def test_no_entry_names_an_internal_module_or_a_document_section() -> None:
 def test_every_surface_is_one_of_the_three() -> None:
     for code, spec in CATALOGUE.items():
         assert spec.surface in {"error", "finding", "state"}, (code, spec.surface)
+
+
+def test_every_remedy_names_an_example_the_wheel_ships() -> None:
+    """RL0003's remedy said `init --example code_reward`, which init refuses: the example is
+    code-reward."""
+    import re
+
+    from reward_lens.examples import REGISTRY
+
+    named = {
+        match
+        for spec in CATALOGUE.values()
+        for remedy in spec.remedies
+        for match in re.findall(r"init --example ([A-Za-z0-9_-]+)", remedy)
+    }
+    assert named and named <= set(REGISTRY)

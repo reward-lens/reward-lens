@@ -275,5 +275,8 @@ def absent_record(
         },
     )
     record.holes_from_entries()
+    from reward_lens.core.provenance import stamp_build
+
+    stamp_build(record)
     record.assay_id = contracts.digest(record)
     return record

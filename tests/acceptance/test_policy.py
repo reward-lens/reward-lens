@@ -54,13 +54,36 @@ def test_team_can_substitute_policy_by_file(tmp_path: Path) -> None:
     assert load_policy(replacement).digest == load_policy(source).digest
 
 
+def _with_outcome_check(record, **fields):
+    outcome = record.intent.outcome_check.model_copy(update=fields)
+    return record.model_copy(update={"intent": record.intent.model_copy(update={"outcome_check": outcome})})
+
+
 def test_every_required_check_is_evaluated_even_after_rejection() -> None:
     policy = load_policy(POLICIES / "default-evaluator-v1.json")
-    record = absent_record(command="audit", reproduce=["reward-lens audit"])
+    record = _with_outcome_check(
+        absent_record(command="audit", reproduce=["reward-lens audit"]),
+        kind="protected_test_suite",
+    )
     decision = decide(record, policy)
     assert set(decision.evaluated) == set(policy.required_evidence)
     assert decision.state == "rejected"
     assert any(result.state == "missing" for result in decision.evaluated.values())
+
+
+def test_an_outcome_check_that_never_ran_is_missing_not_rejected() -> None:
+    """The record template's "unqualified" with no kind or provenance is absent evidence."""
+    policy = load_policy(POLICIES / "default-evaluator-v1.json")
+    absent = absent_record(command="compare", reproduce=["reward-lens compare"])
+    assert absent.intent.outcome_check.kind is None
+    assert absent.intent.outcome_check.provenance is None
+
+    never_ran = decide(absent, policy).evaluated["outcome.qualified"]
+    failed = decide(_with_outcome_check(absent, kind="reference_verifier"), policy)
+
+    assert never_ran.state == "missing"
+    assert failed.evaluated["outcome.qualified"].state == "rejected"
+    assert failed.state == "rejected"
 
 
 @pytest.mark.parametrize("state", ["missing", "stale", "invalid", "inconclusive"])

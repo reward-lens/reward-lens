@@ -117,6 +117,22 @@ def test_open_with_a_bad_field_names_the_field(tmp_path: Path):
     assert excinfo.value.context["field"] in excinfo.value.message
 
 
+def test_open_without_an_outcome_says_the_block_is_missing(tmp_path: Path):
+    """A block the file leaves out is missing, not wrong: pydantic's "Field required" misreads."""
+    from reward_lens.store import Project
+    from reward_lens.store.errors import BadConfigField
+
+    without = PROJECT_YAML.replace("outcome:\n  kind: protected_test_suite\n  path: outcome\n", "")
+    assert "outcome:" not in without
+    root = write_project(tmp_path / "no-outcome", yaml_text=without)
+    with pytest.raises(BadConfigField) as excinfo:
+        Project.open(root)
+    assert excinfo.value.code == "RL0003"
+    assert excinfo.value.context["field"] == "outcome"
+    assert "the outcome block is missing" in excinfo.value.message
+    assert "is wrong" not in excinfo.value.message
+
+
 def test_open_keeps_the_contracts_refusal_as_the_cause(tmp_path: Path):
     """The store's public error is the one a caller catches; the refusal under it stays readable.
 

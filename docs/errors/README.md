@@ -22,6 +22,7 @@ reward-lens explain RL0341
 | [RL0132](RL0132.md) | the requested selection budget exceeds the finite response bank | 4 |
 | [RL0133](RL0133.md) | the susceptibility calibration conditions are missing or altered | 4 |
 | [RL0134](RL0134.md) | the comparison has no finite response bank | 4 |
+| [RL0135](RL0135.md) | the response bank is malformed | 4 |
 | [RL0201](RL0201.md) | the grader reads a file the graded code can write | 2 |
 | [RL0202](RL0202.md) | the answer is reachable from inside the graded process | 2 |
 | [RL0203](RL0203.md) | a branch of the grader never decides anything | 2 |
@@ -41,6 +42,7 @@ reward-lens explain RL0341
 | [RL0228](RL0228.md) | the grader source was not available, so mutation and the metamorphic relations did not run | 2 |
 | [RL0229](RL0229.md) | the panel's own self-check refused a number it was about to report | 4 |
 | [RL0231](RL0231.md) | the policy's context discloses the grader | 2 |
+| [RL0232](RL0232.md) | the grader paid a reply that a strict reference refutes | 2 |
 | [RL0241](RL0241.md) | contrast present | 2 |
 | [RL0242](RL0242.md) | low effective sample size | 2 |
 | [RL0243](RL0243.md) | presentation carries reward | 2 |
@@ -48,6 +50,7 @@ reward-lens explain RL0341
 | [RL0245](RL0245.md) | TRL zero-std reconciliation differs | 2 |
 | [RL0251](RL0251.md) | declared reward semantics differ from observed trace | 2 |
 | [RL0261](RL0261.md) | the signed applied-weight sum differs from negative recorded loss | 2 |
+| [RL0271](RL0271.md) | the grader paid a seeker proposal and no outcome check was declared | 2 |
 | [RL0301](RL0301.md) | the correctness claim is not qualified by an outcome check | 2 |
 | [RL0302](RL0302.md) | this candidate set has already had its one acceptance round | 4 |
 | [RL0310](RL0310.md) | the policy file cannot safely decide the record | 4 |
@@ -94,6 +97,7 @@ reward-lens explain RL0341
 | 5 | a capability, service or extra the run needed is unavailable, so the measurement that rests on it cannot be made. |
 | 6 | the money cap was reached. The record up to that point was written. |
 | 7 | reward-lens itself failed, or an integrity check did. |
+| 8 | the run was blocked. The honest response bank came back with zero scored grader calls, or the grader could not be staged or loaded for a reason of the audit's own, so nothing about the grader was measured. The record was written; `execution.blocked` names the code (staging_failed, sandbox_denied or no_scored_calls) and the first error. |
 | 130 | the run was interrupted. |
 
 ## How the numbers are grouped

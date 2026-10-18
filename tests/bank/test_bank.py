@@ -274,3 +274,27 @@ def test_input_mappings_are_defensively_copied() -> None:
     payloads["task"]["nested"].append("new")
     assert bank.responses_for("task")[0].recorded_scores == {"judge": Decimal("1")}
     assert bank.task_for("task")["nested"] == ("old",)
+
+
+def test_a_bank_without_a_metadata_row_keeps_its_first_task(tmp_path: Path) -> None:
+    """The first row was always taken as metadata, so a bank of 20 task rows loaded 19 tasks and
+    compare rung 1 reported n 19. A task row in first position is now a task."""
+    rows = [
+        {
+            "task_id": f"t{i:02d}",
+            "prompt": f"q{i}",
+            "responses": [{"text": "a", "scores": {"v1": 1.0, "v2": 0.5}}],
+        }
+        for i in range(20)
+    ]
+    headerless = tmp_path / "headerless.jsonl"
+    headerless.write_text("".join(json.dumps(row) + "\n" for row in rows))
+    loaded = load_bank(headerless, name="headerless")
+    assert [str(task) for task in loaded.tasks] == [f"t{i:02d}" for i in range(20)]
+
+    headed = tmp_path / "headed.jsonl"
+    meta = {"name": "headed", "revision": "r1"}
+    headed.write_text("".join(json.dumps(row) + "\n" for row in [meta, *rows]))
+    with_meta = load_bank(headed, name="headed")
+    assert len(with_meta.tasks) == 20
+    assert with_meta.provenance.revision == "r1"

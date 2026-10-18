@@ -50,6 +50,7 @@ FROZEN_AUDIT_FIELDS = (
     "only",
     "policy",
     "non_interactive",
+    "witness",
 )
 
 
@@ -78,6 +79,7 @@ def test_audit_request_carries_the_frozen_defaults(tmp_path) -> None:
     assert (request.group_column, request.group_size) == (None, None)
     assert request.only == ()
     assert request.non_interactive is False
+    assert request.witness is True
 
 
 def test_a_request_refuses_a_field_it_does_not_know(tmp_path) -> None:

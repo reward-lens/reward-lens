@@ -75,6 +75,14 @@ def _outcome_qualified(check: PolicyCheck, record: Any) -> CheckResult:
         return CheckResult("missing", "the record names no outcome check")
     if state == "qualified":
         return CheckResult("qualified", "the outcome check is qualified")
+    # A record whose producer ran no outcome check still carries the schema's "unqualified"
+    # template, with no kind and no provenance.  That is absent evidence, not a failed check.
+    if (
+        state == "unqualified"
+        and getattr(outcome, "kind", None) is None
+        and getattr(outcome, "provenance", None) is None
+    ):
+        return CheckResult("missing", "the record names no outcome check that ran")
     if state == "unqualified":
         return CheckResult("rejected", "the outcome check is unqualified")
     return CheckResult("inconclusive", "the outcome check has no final qualification")

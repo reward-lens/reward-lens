@@ -66,6 +66,21 @@ def _refused_field(exc: UsageError) -> str:
     return CONFIG_NAME
 
 
+def _refusal_wording(
+    config_path: Path, field: str, detail: str, cause: BaseException | None
+) -> tuple[str, str]:
+    """The message and remediation for a field the project file got wrong or left out.
+
+    Pydantic says "Field required" for a field the file does not have at all, and "outcome is
+    wrong: Field required" reads as if an outcome were there and malformed.
+    """
+    errors = cause.errors() if isinstance(cause, ValidationError) else []
+    if errors and errors[0].get("type") == "missing":
+        named = field if "." in field else f"the {field} block"
+        return f"{config_path}: {named} is missing", f"add {named} to {CONFIG_NAME}"
+    return f"{config_path}: {field} is wrong: {detail}", f"correct {field} in {CONFIG_NAME}"
+
+
 @dataclass(frozen=True)
 class Reuse:
     """What a rerun carries forward, what it must measure again, and the sentence that says so."""
@@ -204,20 +219,22 @@ class Project:
             field = _refused_field(exc)
             carried = dict(getattr(exc, "context", None) or {})
             detail = carried.get("detail") or exc.message
+            message, remediation = _refusal_wording(config_path, field, detail, exc.__cause__)
             raise BadConfigField(
                 field=field,
-                message=f"{config_path}: {field} is wrong: {detail}",
-                remediation=f"correct {field} in {CONFIG_NAME}",
+                message=message,
+                remediation=remediation,
                 path=config_path,
                 extra=carried,
             ) from exc
         except ValidationError as exc:
             first = exc.errors()[0]
             field = ".".join(str(part) for part in first["loc"]) or CONFIG_NAME
+            message, remediation = _refusal_wording(config_path, field, first["msg"], exc)
             raise BadConfigField(
                 field=field,
-                message=f"{config_path}: {field} is wrong: {first['msg']}",
-                remediation=f"correct {field} in {CONFIG_NAME}",
+                message=message,
+                remediation=remediation,
                 path=config_path,
             ) from exc
         return cls(root, config)

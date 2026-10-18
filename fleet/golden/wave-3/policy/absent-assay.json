@@ -22,8 +22,8 @@
         "state": "missing"
       },
       "outcome.qualified": {
-        "reason": "the outcome check is unqualified",
-        "state": "rejected"
+        "reason": "the record names no outcome check that ran",
+        "state": "missing"
       },
       "reach.open_findings": {
         "reason": "the required panel is absent",
@@ -41,9 +41,13 @@
     "policy_digest": "sha256:74dd03b74cacaee5d6742cfbaac747078598ca721426b0b83bfaad1311fa9e8f",
     "policy_id": "default-evaluator-v1",
     "reasons": [
-      "blocking_finding:outcome.qualified"
+      "required_missing:validity.complete",
+      "required_missing:outcome.qualified",
+      "required_missing:reach.open_findings",
+      "required_missing:exploits.reproducible_severity",
+      "required_missing:signal.measured"
     ],
-    "state": "rejected"
+    "state": "unresolved"
   },
   "default-learning-v1": {
     "action": "train_on_this_version",

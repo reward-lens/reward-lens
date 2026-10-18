@@ -13,11 +13,15 @@ it cannot resolve.
 
 from __future__ import annotations
 
+import hashlib
+import json
 import os
 import subprocess
 from dataclasses import dataclass, field
 from functools import lru_cache
+from pathlib import Path
 from typing import Any
+from urllib.parse import unquote, urlparse
 
 from reward_lens.core.types import EvidenceID, content_hash
 
@@ -51,6 +55,135 @@ def git_sha(repo_dir: str | None = None) -> str:
         pass
     return sha
 
+
+
+#: How the running reward-lens got onto the machine, from its PEP 610 ``direct_url.json``.
+BUILD_INSTALL_KINDS = ("index", "archive", "editable", "directory", "vcs", "source")
+
+
+@lru_cache(maxsize=1)
+def build_provenance() -> dict[str, Any]:
+    """Which build of reward-lens is running, for the record it writes.
+
+    The version string alone does not say this: an index install of 3.1.0, a wheel built from a
+    development branch and an editable checkout all report 3.1.0. So the record also carries how
+    the package was installed (``install``, one of ``BUILD_INSTALL_KINDS``), a sha256 over the
+    installed package's own files (``package_sha256``: the sorted path and hash rows of RECORD
+    under ``reward_lens/``, which come from the wheel unchanged, so two installs of one wheel
+    agree and two wheels that differ in any packaged file do not), the archive's file
+    name and declared sha256 when it came from one, and the source commit when it runs from a git
+    tree (``"+dirty"`` when that tree has uncommitted changes). ``module_matches`` is false when
+    the imported package is not the one the distribution metadata describes, for example a source
+    tree on ``PYTHONPATH`` in front of an installed wheel. No local paths are recorded.
+    """
+    import reward_lens
+
+    module_dir = Path(reward_lens.__file__).resolve().parent
+    info: dict[str, Any] = {
+        "version": getattr(reward_lens, "__version__", None),
+        "install": "source",
+        "archive": None,
+        "archive_sha256": None,
+        "package_sha256": None,
+        "source_commit": None,
+        "module_matches": None,
+    }
+    try:
+        from importlib import metadata
+
+        dist = metadata.distribution("reward-lens")
+    except Exception:
+        dist = None
+    source_dir: Path | None = module_dir
+    if dist is not None:
+        info["version"] = dist.version
+        direct: dict[str, Any] = {}
+        try:
+            raw = dist.read_text("direct_url.json")
+            direct = json.loads(raw) if raw else {}
+        except (OSError, ValueError):
+            direct = {}
+        url = direct.get("url") if isinstance(direct, dict) else None
+        url_path = (
+            Path(unquote(urlparse(url).path))
+            if isinstance(url, str) and url.startswith("file:")
+            else None
+        )
+        dir_info = direct.get("dir_info") if isinstance(direct, dict) else None
+        archive = direct.get("archive_info") if isinstance(direct, dict) else None
+        vcs = direct.get("vcs_info") if isinstance(direct, dict) else None
+        if isinstance(dir_info, dict):
+            info["install"] = "editable" if dir_info.get("editable") else "directory"
+            info["module_matches"] = bool(url_path) and _is_within(module_dir, url_path)
+        elif isinstance(vcs, dict):
+            info["install"] = "vcs"
+            info["source_commit"] = vcs.get("commit_id")
+            source_dir = None
+        else:
+            info["install"] = "archive" if isinstance(archive, dict) else "index"
+            if isinstance(archive, dict):
+                info["archive"] = url_path.name if url_path is not None else None
+                hashes = archive.get("hashes") if isinstance(archive.get("hashes"), dict) else {}
+                legacy = archive.get("hash") if isinstance(archive.get("hash"), str) else ""
+                info["archive_sha256"] = hashes.get("sha256") or (
+                    legacy.partition("=")[2] if legacy.startswith("sha256=") else None
+                )
+            source_dir = None
+        if info["install"] not in ("editable", "directory"):
+            try:
+                listing = dist.read_text("RECORD")
+            except OSError:
+                listing = None
+            if listing:
+                info["package_sha256"] = package_digest(listing)
+            try:
+                installed = Path(dist.locate_file("reward_lens/__init__.py")).resolve().parent
+                info["module_matches"] = installed == module_dir
+            except Exception:
+                info["module_matches"] = None
+    if source_dir is not None:
+        sha = git_sha(str(source_dir))
+        info["source_commit"] = None if sha == "unknown" else sha
+    return info
+
+
+def package_digest(record_text: str) -> str | None:
+    """sha256 over the sorted ``path,hash`` rows of a RECORD for files under ``reward_lens/``.
+
+    The rows an installer writes for itself are left out: console scripts (their shebang holds
+    the interpreter's path), INSTALLER, REQUESTED, direct_url.json, the RECORD row, and any
+    bytecode it compiled. What is left is the wheel's package payload with the wheel's hashes.
+    """
+    rows = []
+    for line in record_text.splitlines():
+        path, _, rest = line.partition(",")
+        digest = rest.partition(",")[0]
+        if not path.startswith("reward_lens/") or "__pycache__/" in path or not digest:
+            continue
+        rows.append(f"{path},{digest}")
+    if not rows:
+        return None
+    return hashlib.sha256("\n".join(sorted(rows)).encode()).hexdigest()
+
+
+def _is_within(child: Path, parent: Path) -> bool:
+    try:
+        child.resolve().relative_to(parent.resolve())
+    except (ValueError, OSError):
+        return False
+    return True
+
+
+def stamp_build(record: Any) -> Any:
+    """Put ``build_provenance()`` into an Assay's ``environment_excluded_from_digest``.
+
+    That block is removed before hashing, so the record's ``assay_id`` is the same whichever
+    build wrote it; the block only says which build that was.
+    """
+    environment = dict(getattr(record, "environment_excluded_from_digest", None) or {})
+    environment["build"] = dict(build_provenance())
+    record.environment_excluded_from_digest = environment
+    return record
 
 @dataclass(frozen=True)
 class Cost:
@@ -135,4 +268,13 @@ def capture_provenance(
     )
 
 
-__all__ = ["Cost", "Provenance", "capture_provenance", "git_sha"]
+__all__ = [
+    "BUILD_INSTALL_KINDS",
+    "Cost",
+    "Provenance",
+    "build_provenance",
+    "package_digest",
+    "capture_provenance",
+    "git_sha",
+    "stamp_build",
+]

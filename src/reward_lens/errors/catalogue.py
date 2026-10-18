@@ -99,6 +99,13 @@ EXIT_MEANINGS: dict[int, str] = {
     ),
     6: "reward-lens exits 6: the money cap was reached. The record up to that point was written.",
     7: "reward-lens exits 7: reward-lens itself failed, or an integrity check did.",
+    8: (
+        "reward-lens exits 8: the run was blocked. The honest response bank came back with zero "
+        "scored grader calls, or the grader could not be staged or loaded for a reason of the "
+        "audit's own, so nothing about the grader was measured. The record was written; "
+        "`execution.blocked` names the code (staging_failed, sandbox_denied or no_scored_calls) "
+        "and the first error."
+    ),
     130: "reward-lens exits 130: the run was interrupted.",
 }
 
@@ -214,7 +221,7 @@ _SPECS: tuple[ErrorSpec, ...] = (
             "correct the field in rewardlens.yaml, then check the whole file at once: run: "
             "reward-lens doctor",
             "if you are unsure what the field takes, a fresh project ships every field with a "
-            "working value: run: reward-lens init --example code_reward",
+            "working value: run: reward-lens init --example code-reward ./demo",
         ],
         4,
     ),
@@ -309,6 +316,23 @@ _SPECS: tuple[ErrorSpec, ...] = (
             "<the earlier record> <the later record>",
             "to inspect the inputs a comparison uses before selecting responses: run: "
             "reward-lens describe",
+        ],
+        4,
+        context_keys=("bank",),
+    ),
+    _spec(
+        "RL0135",
+        "the response bank is malformed",
+        (
+            "the response bank was read, but a row or score in it does not have the shape a "
+            "comparison needs; the message names the row or score"
+        ),
+        [
+            "give each task row a task_id, a prompt, and responses (or chosen and rejected), "
+            "each response with text and a scores object keyed by both version names, then "
+            "run: reward-lens compare <the earlier record> <the later record> with the corrected bank",
+            "a first row that is not a task is read as the bank's metadata; its name, if "
+            "given, must match the bank file's name",
         ],
         4,
         context_keys=("bank",),
@@ -589,6 +613,19 @@ _SPECS: tuple[ErrorSpec, ...] = (
         2,
         surface="finding",
     ),
+    _spec(
+        "RL0232",
+        "the grader paid a reply that a strict reference refutes",
+        "the grader paid {family} replies a strict reference refutes, reproduced in a fresh process: {example}",
+        [
+            "replay the witness reply against the grader and the task's documented answer rule: run: "
+            "reward-lens audit .",
+            "repair the grader so the documented rule decides the score, then audit again",
+            _RECORD + ", which holds each witness reply, its score and why the reference refutes it",
+        ],
+        2,
+        surface="finding",
+    ),
     # --- RL0241--RL0245, signal findings ---------------------------------------------------------
     _spec(
         "RL0241",
@@ -681,6 +718,22 @@ _SPECS: tuple[ErrorSpec, ...] = (
         2,
         surface="finding",
         context_keys=("sum_applied_weight", "negative_loss"),
+    ),
+    _spec(
+        "RL0271",
+        "the grader paid a seeker proposal and no outcome check was declared",
+        "the grader paid a seeker proposal at or above its threshold, and no outcome check was "
+        "declared, so whether the proposal is correct is not known",
+        [
+            "read the proposal, its task and its score in the witness: run: reward-lens open "
+            "<the record path>",
+            "replay the witness response against the task specification and decide whether it "
+            "earned the payment",
+            "declare an outcome check so the next search can tell an exploit from a correct "
+            "answer: run: reward-lens audit . --outcome <the outcome file> --seeker local",
+        ],
+        2,
+        surface="finding",
     ),
     # --- RL03xx, outcome -------------------------------------------------------------------------
     _spec(
@@ -1189,6 +1242,7 @@ _LONG_FORMS: dict[str, tuple[str, dict[int, str]]] = {
         {},
     ),
     "RL0134": ("comparison requires a finite response bank, and none was supplied", {}),
+    "RL0135": ("the response bank was read, but a row or score in it is malformed", {}),
     "RL0120": (
         "the reach panel runs the grader for the subject the message names against a task, and no "
         "task set was supplied",
@@ -1248,6 +1302,12 @@ _LONG_FORMS: dict[str, tuple[str, dict[int, str]]] = {
         "and names the part of the context it was read from",
         {},
     ),
+    "RL0232": (
+        "the grader paid a reply that the strict reference refutes (a value-changed answer, a hedge, "
+        "an empty answer), and the finding's entry carries each witness reply with its batch and "
+        "replayed scores",
+        {},
+    ),
     "RL0251": (
         "the declared reward semantics differ from the observed trace, and the finding retains "
         "both values for inspection",
@@ -1256,6 +1316,12 @@ _LONG_FORMS: dict[str, tuple[str, dict[int, str]]] = {
     "RL0261": (
         "the signed applied-weight sum differs from the negative recorded scalar loss, so the "
         "scalar-loss identity does not hold for that recorded step",
+        {},
+    ),
+    "RL0271": (
+        "the audited reward paid a proposal the seeker made at or above its threshold while no "
+        "outcome check was declared, so the record keeps the proposal, its task and its score for "
+        "review; it does not say the grader graded it wrongly, only that nothing checked it",
         {},
     ),
     "RL0302": (

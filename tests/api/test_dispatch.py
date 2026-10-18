@@ -92,6 +92,20 @@ def test_the_engine_table_names_every_verb() -> None:
         assert sep == ":" and module.startswith("reward_lens.") and attribute
 
 
+def test_context_refuses_a_project_file_that_does_not_open(tmp_path) -> None:
+    """A rewardlens.yaml that fails to open is refused with its reason, not read as absent."""
+    bare = tmp_path / "bare"
+    bare.mkdir()
+    assert _dispatch.context(bare)["project"] is None
+    broken = tmp_path / "broken"
+    broken.mkdir()
+    (broken / "rewardlens.yaml").write_text("reward:\n  kind: plain\n  entry: grader.py\n")
+    with pytest.raises(contracts.UsageError) as caught:
+        _dispatch.context(broken)
+    assert caught.value.code == "RL0003"
+    assert "rewardlens.yaml" in caught.value.message
+
+
 def test_explicit_missing_forecast_project_refuses_instead_of_relocating(
     tmp_path, monkeypatch
 ) -> None:

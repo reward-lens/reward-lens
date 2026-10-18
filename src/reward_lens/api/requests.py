@@ -255,6 +255,7 @@ class AuditRequest(Request):
     only: tuple[str, ...] = ()
     policy: PathField | str | None = None
     non_interactive: bool = False
+    witness: bool = True
 
     _weight_declarations_are_finite_named_pairs = field_validator("weights")(
         lambda declarations: _validate_weight_declarations(declarations)
