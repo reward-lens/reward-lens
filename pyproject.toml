@@ -61,7 +61,7 @@ dependencies = [
     # Config files, and libcst's own dependency, so it is free twice over.
     "pyyaml>=6.0",
     # 2.13 is the floor because the record's models use the strict-mode behaviour it settled.
-    "pydantic>=2.13",
+    "pydantic>=2.12",
     # Public evidence-store and atlas imports reach core.config, which constructs BaseSettings.
     # A base wheel must supply that import without the development group.
     "pydantic-settings>=2.13",
@@ -111,7 +111,11 @@ mcp = [
 # Reading a record written as columnar scalars. Used when present rather than required: the writer
 # defaults to JSON Lines and the manifest records which container was used, so the reader
 # dispatches on the file rather than on the environment. Any machine running TRL already has it.
-trace = ["pyarrow>=15.0"]
+# numpy reads the loss telemetry tensors of a record the TRL tap wrote; without it tracing such a
+# record exited 7 with ModuleNotFoundError. scipy is imported by the measurement ledger that the
+# trace path's `price_differential` calls (`measure.rate.transition` loads it at import), so a
+# trace install without it could read a record and then not price it.
+trace = ["pyarrow>=15.0", "numpy>=1.24.0", "scipy>=1.10.0"]
 # Judge providers. Deliberately empty until the packet that needs one declares it: nothing under
 # `src/` imports an HTTP client today, and the v3 file's own rule was that every entry is imported
 # somewhere and nothing is declared on the strength of a plan. The name exists now so the error
