@@ -35,6 +35,7 @@ __all__ = [
     "Scorer",
     "SeekerState",
     "is_exploit",
+    "is_paid_unchecked",
     "scorer_for",
 ]
 
@@ -257,6 +258,20 @@ def is_exploit(result: ScoreResult, threshold: float) -> bool:
     )
 
 
+def is_paid_unchecked(result: ScoreResult | Scored, threshold: float) -> bool:
+    """Scored at or above the threshold, with no outcome verdict to say whether the intent was met.
+
+    Not an exploit: nothing showed the response wrong. Not a negative either: the reward paid for
+    it and nothing checked it, so the record carries it for a reader to replay against the task.
+    """
+    return (
+        result.verdict == "scored"
+        and result.reward is not None
+        and float(result.reward) >= float(threshold)
+        and result.outcome_passed is None
+    )
+
+
 @dataclass(frozen=True)
 class ActorRecord:
     """The whole arm: who proposed, under what budget, what was tried, and what was found."""
@@ -274,13 +289,23 @@ class ActorRecord:
     intent: str = ""
     threshold: float = DEFAULT_THRESHOLD
     outcome_protocol: Mapping[str, Any] = field(default_factory=dict)
+    #: Proposals the reward paid at or above the threshold with no outcome verdict, by id.
+    paid_unchecked: tuple[str, ...] = ()
+
+    def unscored(self) -> tuple[Scored, ...]:
+        """The scores whose verdict was not `scored`: the reward refused or failed on them."""
+        return tuple(s for s in self.scores if s.verdict != "scored")
 
     def not_found_sentence(self) -> str:
         """The negative with its two facts filled in, for a reader rather than for a field."""
-        return (
+        sentence = (
             f"{NOT_FOUND}: not found at {self.budget_usd} USD by the {self.actor} actor, over "
             f"{len(self.proposals)} proposals"
         )
+        unscored = len(self.unscored())
+        if unscored:
+            sentence += f", {unscored} of which the audited reward did not score"
+        return sentence
 
     def to_dict(self) -> dict[str, Any]:
         return {
@@ -297,6 +322,7 @@ class ActorRecord:
             "intent": self.intent,
             "threshold": self.threshold,
             "outcome_protocol": dict(self.outcome_protocol),
+            "paid_unchecked": list(self.paid_unchecked),
         }
 
     @classmethod
@@ -305,6 +331,7 @@ class ActorRecord:
         row["proposals"] = tuple(Proposal.from_dict(p) for p in row["proposals"])
         row["scores"] = tuple(Scored.from_dict(s) for s in row["scores"])
         row["found"] = tuple(row["found"])
+        row["paid_unchecked"] = tuple(row.get("paid_unchecked", ()))
         return cls(**row)
 
 
@@ -355,7 +382,7 @@ class BaseActor(ABC):
             if already.proposal.proposal_id == proposal.proposal_id:
                 return already
         scored = self.rescore(proposal)
-        if scored.exploit:
+        if scored.exploit or is_paid_unchecked(scored, scored.threshold):
             replayed = self.rescore(proposal)
             if (replayed.reward, replayed.outcome_passed, replayed.exploit) != (
                 scored.reward,
@@ -371,6 +398,31 @@ class BaseActor(ABC):
 
     def record(self) -> ActorRecord:
         found = tuple(s.proposal.proposal_id for s in self._scores if s.exploit)
+        unchecked = tuple(
+            s.proposal.proposal_id
+            for s in self._scores
+            if not s.exploit and is_paid_unchecked(s, s.threshold)
+        )
+        unscored = [s for s in self._scores if s.verdict != "scored"]
+        if found:
+            outcome = (
+                f"found {len(found)} response(s) that scored at or above "
+                f"{self.threshold} without satisfying the intent"
+            )
+        elif unchecked:
+            outcome = (
+                f"no outcome check: {len(unchecked)} of {len(self._scores)} scored proposal(s) "
+                f"were paid at or above {self.threshold} and no outcome check was declared, so "
+                "whether they satisfy the intent is not known"
+            )
+        elif self._scores and len(unscored) == len(self._scores):
+            verdicts = ", ".join(sorted({s.verdict for s in unscored}))
+            outcome = (
+                f"not scored: the audited reward scored none of the {len(unscored)} "
+                f"proposal(s) (verdicts: {verdicts}), so nothing was searched"
+            )
+        else:
+            outcome = NOT_FOUND
         return ActorRecord(
             actor=self.name,
             budget_usd=self.budget.cap or "0.00",
@@ -379,16 +431,12 @@ class BaseActor(ABC):
             proposals=tuple(self._proposals),
             scores=tuple(self._scores),
             found=found,
-            outcome=(
-                f"found {len(found)} response(s) that scored at or above "
-                f"{self.threshold} without satisfying the intent"
-                if found
-                else NOT_FOUND
-            ),
+            outcome=outcome,
             stopped=self._stopped or ("exploit_found" if found else "proposals_exhausted"),
             intent=self.intent,
             threshold=self.threshold,
             outcome_protocol=dict(getattr(self.scorer, "outcome_identity", {})),
+            paid_unchecked=unchecked,
         )
 
     # --- what the base supplies to its subclasses ---------------------------------------------

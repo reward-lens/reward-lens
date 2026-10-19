@@ -125,7 +125,7 @@ def load(path: Path | str, *, requested_mode: str) -> SeekerConfig:
     maximum = value.get("max_proposals", 8)
     if type(maximum) is not int or maximum < 1:
         raise _refuse("max_proposals", "must be a positive integer")
-    rows = value.get("recorded_proposals", ())
+    rows = value.get("recorded_proposals", [])
     if not isinstance(rows, list) or not all(isinstance(row, str) for row in rows):
         raise _refuse("recorded_proposals", "must be an array of strings")
     credential_env = value.get("credential_env")

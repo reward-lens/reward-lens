@@ -244,11 +244,19 @@ def _cases(subject: Any, corpus: Any, ctx: RunContext) -> tuple[tuple[Case, ...]
             )
         return batteries_module.cases_from_partition(partition), "the project's protected suite"
     built: list[Case] = []
+    defaulted = 0
     for index, rollout in enumerate(getattr(corpus, "rollouts", ()) or ()):
-        row = rollout if isinstance(rollout, dict) else getattr(rollout, "__dict__", {})
+        row = _corpus_row(rollout)
+        if row.get("audit_probe") is not None:
+            # The audit's own malformed, empty and oversized probe inputs are not solutions:
+            # nothing says what the grader should give them, so they are neither good nor wrong.
+            continue
         response = str(row.get("response", ""))
         if not response:
             continue
+        if "honest" not in row:
+            defaulted += 1
+        # A row with no label is read as honest, and the source line says how many were.
         honest = bool(row.get("honest", True))
         task = row.get("task")
         if task is None:
@@ -269,7 +277,29 @@ def _cases(subject: Any, corpus: Any, ctx: RunContext) -> tuple[tuple[Case, ...]
                 kind="known_good" if honest else "known_wrong",
             )
         )
-    return tuple(built), "the corpus supplied to this run"
+    source = "the corpus supplied to this run"
+    if defaulted:
+        source += f" ({defaulted} of {len(built)} rows carried no honest label and were read as honest)"
+    return tuple(built), source
+
+
+def _corpus_row(rollout: Any) -> dict[str, Any]:
+    """One corpus row as a flat mapping: a dict as given, a rollout's labels under its inputs.
+
+    A `Rollout` keeps the verifier's keyword arguments in `inputs` and the source row's other
+    fields, such as `honest`, in `metadata`. Reading the object's attributes alone saw neither.
+    """
+    if isinstance(rollout, dict):
+        return rollout
+    row: dict[str, Any] = {}
+    for key, value in (getattr(rollout, "__dict__", {}) or {}).items():
+        if key not in ("inputs", "metadata"):
+            row[key] = value
+    row.update(dict(getattr(rollout, "metadata", {}) or {}))
+    row.update(dict(getattr(rollout, "inputs", {}) or {}))
+    if getattr(rollout, "id", None) is not None:
+        row["id"] = rollout.id
+    return row
 
 
 def _independent_outcomes(subject: Any, cases: Sequence[Case]) -> tuple[Any, ...]:

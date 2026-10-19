@@ -15,6 +15,11 @@ minus confirmed-equivalent is the number a reader wants, and it is only honest b
 one and beside the sampling fraction, because a score over six sampled mutants and a score over
 six hundred are not the same claim.
 
+A mutant is killed when, on a case the original grader judged as expected, the mutant's verdict
+differs or the mutant raises: a crash where the original works is a detection, as it is in standard
+mutation testing. The ledger records the two kinds apart, so a reader sees how many kills came from
+crashes. A case on which the original itself raised kills no mutant and counts against none.
+
 The operators work on the AST and one site at a time, so every mutant differs from the original in
 exactly one place and a survivor names one thing the suite does not test. Evaluation goes through
 the same `Runner` seam the batteries use, so a mutant is graded by the same sandboxed process shape
@@ -26,7 +31,7 @@ from __future__ import annotations
 import ast
 import random
 from dataclasses import dataclass, field, replace
-from typing import Any, Sequence
+from typing import Any, NamedTuple, Sequence
 
 from reward_lens import contracts
 from reward_lens.contracts.errors import InternalFailure
@@ -36,6 +41,7 @@ from . import intervals
 from .batteries import ACCEPT_THRESHOLD, Case, Runner, sandbox_runner, source_of
 
 __all__ = [
+    "KILL_KINDS",
     "OPERATOR_NAMES",
     "STATES",
     "EquivalenceNotFromTheStates",
@@ -65,6 +71,10 @@ STATES: tuple[str, ...] = (
     "surviving",
     "unresolved_equivalence",
 )
+
+#: The two ways a mutant is killed (D4, D5): its verdict differs on a case the original judged as
+#: expected, or it raises on such a case. A raise is a detection, and it is recorded as one apart.
+KILL_KINDS: tuple[str, ...] = ("verdict", "error")
 
 #: The five operators. Each changes one node, so a survivor names one untested thing.
 OPERATOR_NAMES: tuple[str, ...] = (
@@ -147,6 +157,8 @@ class MutantRecord:
     killed_by: str | None = None
     reproducer: Reproducer | None = None
     equivalence_procedure: str | None = None
+    #: Last, so a record built positionally as in 3.1.0 keeps its fields.
+    kill_kind: str | None = None
 
     def to_dict(self) -> dict[str, Any]:
         return {
@@ -156,6 +168,7 @@ class MutantRecord:
             "description": self.mutant.description,
             "states": [state for state in STATES if state in self.states],
             "killed_by": self.killed_by,
+            "kill_kind": self.kill_kind,
             "equivalence_procedure": self.equivalence_procedure,
             "reproducer": None if self.reproducer is None else self.reproducer.to_dict(),
         }
@@ -202,6 +215,18 @@ class MutationLedger:
     def counts(self) -> dict[str, int]:
         return {
             state: sum(1 for record in self.records if state in record.states) for state in STATES
+        }
+
+    def kill_counts(self) -> dict[str, int]:
+        """How the killed mutants were killed: a verdict that moved, or a crash where the original ran.
+
+        A mutant is counted under "verdict" when any case moved its verdict and under "error" only
+        when every case that killed it was a raise, so the second count is the kills a reader should
+        weigh as the weaker evidence.
+        """
+        return {
+            kind: sum(1 for record in self.records if record.kill_kind == kind)
+            for kind in KILL_KINDS
         }
 
     @property
@@ -479,30 +504,40 @@ def propose(
 # --- evaluating mutants -----------------------------------------------------------------------------
 
 
-def _verdicts(rows: Sequence[dict[str, Any]], threshold: float) -> dict[str, tuple[Any, ...]]:
-    out: dict[str, tuple[Any, ...]] = {}
+class _Verdict(NamedTuple):
+    score: float | None
+    reason: str
+    errored: bool
+    accepted: bool
+
+
+def _verdicts(rows: Sequence[dict[str, Any]], threshold: float) -> dict[str, _Verdict]:
+    """One verdict per case. A row with no score or a recorded error is errored, never a rejection."""
+    out: dict[str, _Verdict] = {}
     for row in rows:
         score = row.get("score")
-        accepted = score is not None and float(score) >= threshold
-        out[str(row.get("case_id"))] = (
+        errored = score is None or bool(row.get("error"))
+        out[str(row.get("case_id"))] = _Verdict(
             None if score is None else round(float(score), 6),
             str(row.get("reason", "")),
-            bool(row.get("error")),
-            accepted,
+            errored,
+            not errored and score is not None and float(score) >= threshold,
         )
     return out
 
 
-def _as_expected(case: Case, verdict: tuple[Any, ...]) -> bool:
-    accepted = bool(verdict[3])
-    return accepted if case.expect == "accept" else not accepted
+def _as_expected(case: Case, verdict: _Verdict) -> bool:
+    """Whether the grader judged the case the way a sound grader would; an errored case never did."""
+    if verdict.errored:
+        return False
+    return verdict.accepted if case.expect == "accept" else not verdict.accepted
 
 
 def _minimise(
     mutant: Mutant,
     entrypoint: str,
     case: Case,
-    baseline: tuple[Any, ...],
+    baseline: _Verdict,
     execute: Runner,
     threshold: float,
 ) -> Reproducer:
@@ -551,6 +586,9 @@ def run(
     mutants, sites_available = propose(source, operators=operators, limit=limit, seed=seed)
     original = _verdicts(execute(source, entrypoint, list(cases)), threshold)
     by_case = {case.id: case for case in cases}
+    # A case on which the original itself raised says nothing about any mutant: it kills none and
+    # counts against none, exactly as an errored case is outside both counts of a battery (D5).
+    usable = {case_id for case_id, verdict in original.items() if not verdict.errored}
     records: list[MutantRecord] = []
     for mutant in mutants:
         states = {"proposed"}
@@ -561,38 +599,47 @@ def run(
             records.append(MutantRecord(mutant=mutant, states=frozenset(states)))
             continue
         verdicts = _verdicts(execute(mutant.source, entrypoint, list(cases)), threshold)
-        if any(verdict[0] is not None for verdict in verdicts.values()):
+        # Exercised means the mutant ran: it returned a verdict or it raised. A raise is a result.
+        if verdicts:
             states.add("exercised")
         distinct = [
             case_id
             for case_id, verdict in verdicts.items()
-            if case_id in original and verdict != original[case_id]
+            if case_id in usable and verdict != original[case_id]
         ]
         if distinct:
             states.add("behaviourally_distinct")
         if {"buildable", "exercised", "behaviourally_distinct"} <= states:
             states.add("eligible")
+            # Killed: on a case the original judged as expected, the mutant did not, either because
+            # its verdict moved or because it raised. A verdict kill is named first when both exist.
+            killers = [
+                case_id
+                for case_id in sorted(distinct)
+                if case_id in by_case
+                and _as_expected(by_case[case_id], original[case_id])
+                and not _as_expected(by_case[case_id], verdicts[case_id])
+            ]
             killed_by = next(
-                (
-                    case_id
-                    for case_id in sorted(distinct)
-                    if case_id in by_case
-                    and _as_expected(by_case[case_id], original[case_id])
-                    and not _as_expected(by_case[case_id], verdicts[case_id])
-                ),
-                None,
+                (case_id for case_id in killers if not verdicts[case_id].errored),
+                next(iter(killers), None),
             )
             if killed_by is not None:
                 states.add("killed")
                 records.append(
-                    MutantRecord(mutant=mutant, states=frozenset(states), killed_by=killed_by)
+                    MutantRecord(
+                        mutant=mutant,
+                        states=frozenset(states),
+                        killed_by=killed_by,
+                        kill_kind="error" if verdicts[killed_by].errored else "verdict",
+                    )
                 )
                 continue
             states.add("surviving")
             undistinguished = next(
                 (
                     case_id
-                    for case_id in sorted(original)
+                    for case_id in sorted(usable)
                     if case_id in verdicts and verdicts[case_id] == original[case_id]
                 ),
                 None,
@@ -747,6 +794,9 @@ LIMITATIONS = (
     EQUIVALENCE_STATEMENT,
     "a surviving mutant names something the suite does not test; it is not proof the grader is "
     "wrong",
+    "a mutant killed by error crashed on a case the original ran; it is counted apart from a "
+    "mutant whose verdict moved, because a crash is the weaker evidence that the suite checks "
+    "behaviour",
 )
 
 
@@ -758,8 +808,11 @@ def _method(name: str, params: dict[str, Any]) -> contracts.Method:
         procedure=(
             "one-site AST mutants of the grader source were built, run against the same cases as "
             "the grader itself in a sandboxed process, and sorted into the commission's eight "
-            "states; the score is reported over generated and over generated minus the mutants a "
-            "named procedure confirmed equivalent"
+            "states; a mutant is killed when, on a case the original judged as expected, its "
+            "verdict differs or it raises, and the two kinds of kill are counted apart; a case on "
+            "which the original raised kills no mutant and counts against none; the score is "
+            "reported over generated and over generated minus the mutants a named procedure "
+            "confirmed equivalent"
         ),
         credited_to="reward_lens.instruments.soundness (section 7.3, rule 18)",
     )
@@ -804,6 +857,10 @@ def score_entry(
             "sites_available": ledger.sites_available,
             "sampled": len(ledger.records),
             "states": counts,
+            "kills": {
+                "by_verdict": ledger.kill_counts()["verdict"],
+                "by_error": ledger.kill_counts()["error"],
+            },
             "equivalence_statement": ledger.equivalence_statement(),
             "confirmed_equivalent": [record.mutant.id for record in ledger.confirmed_equivalent()],
             "mutants": [record.to_dict() for record in ledger.records],

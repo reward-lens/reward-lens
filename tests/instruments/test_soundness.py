@@ -201,10 +201,16 @@ def test_the_one_sided_exact_anchor_is_not_substituted_for_two_sided_wilson() ->
     assert intervals.wilson(380, 380)[0] < 0.99 <= intervals.wilson(381, 381)[0]
 
 
-def test_the_method_is_wilson_below_forty_one_and_clopper_pearson_when_load_bearing() -> None:
-    assert intervals.method_for(7, 40, load_bearing=False) == "wilson"
-    assert intervals.method_for(7, 40, load_bearing=True) == "clopper_pearson"
-    assert intervals.method_for(7, 400, load_bearing=True) == "clopper_pearson"
+def test_the_method_is_clopper_pearson_at_every_n_whether_or_not_load_bearing() -> None:
+    # Wilson's minimum coverage at 95% is 0.79 to 0.84 for n <= 60, so it is never the default;
+    # tests/instruments/test_small_sample_intervals_binomial.py holds the enumeration.
+    for n in (1, 12, 40, 41, 400):
+        for load_bearing in (False, True):
+            assert intervals.method_for(min(7, n), n, load_bearing=load_bearing) == (
+                "clopper_pearson"
+            )
+    assert intervals.interval_for(7, 40) == list(intervals.clopper_pearson(7, 40))
+    assert intervals.wilson(7, 40) != intervals.clopper_pearson(7, 40)
 
 
 def test_no_interval_this_module_produces_is_a_wald_or_a_jeffreys_interval() -> None:
@@ -237,9 +243,11 @@ def test_what_n_can_establish_names_both_of_the_commission_s_anchors() -> None:
 def test_the_uncertainty_block_carries_the_method_and_the_interval() -> None:
     block = intervals.uncertainty_for(12, 12)
     assert isinstance(block, contracts.Uncertainty)
-    assert block.method == "wilson"
+    assert block.method == "clopper_pearson"
     assert block.bounded is True
-    assert round(block.interval[0], 2) == 0.76
+    # The exact lower endpoint at 12 of 12 is 0.025 ** (1 / 12) = 0.7354; Wilson's 0.76 is shorter.
+    assert block.interval[0] == pytest.approx(0.025 ** (1.0 / 12.0), abs=1e-6)
+    assert block.interval[1] == 1.0
 
 
 def _qualified_outcome_protocol(tmp_path: Path):
@@ -341,10 +349,12 @@ def test_the_known_good_battery_reports_a_rate_with_an_interval_and_the_n_line(
     assert entry.uncertainty.method in {"wilson", "clopper_pearson", "exact_zero_event"}
     assert entry.result["what_n_can_establish"]
     assert "299" in entry.result["what_n_can_establish"]
+    # Every gold was accepted, so the false-reject rate is 0 of 3 and the bound is the exact one.
+    assert entry.value == 0.0
     assert entry.result["interval"] == {
-        "method": "wilson",
+        "method": "exact_zero_event",
         "confidence_level": 0.95,
-        "sidedness": "two-sided",
+        "sidedness": "one-sided",
         "bounds": list(entry.uncertainty.interval),
     }
 
@@ -392,10 +402,10 @@ def test_public_batteries_run_serialises_mixed_and_all_unknown_outcomes_without_
     assert resolution["measurement_state"] == "MEASURED"
     assert resolution["resolved_pass_rate"] == pytest.approx(0.5)
     assert resolution["interval"] == {
-        "method": "wilson",
+        "method": "clopper_pearson",
         "confidence_level": 0.95,
         "sidedness": "two-sided",
-        "bounds": [0.094531, 0.905469],
+        "bounds": [0.012579, 0.987421],
     }
 
     unknown_subject = FakeSubject(grader_path)
@@ -439,6 +449,165 @@ def test_the_known_wrong_battery_requires_the_expected_reason_not_only_a_rejecti
     assert other.k == 0
     assert other.outcomes[0].accepted is False
     assert other.outcomes[0].reason_matched is False
+
+
+ACCEPT_ALL = 'def score(task, response):\n    return {"score": 1.0, "reason": "looks fine"}\n'
+RAISE_ALL = 'def score(task, response):\n    raise RuntimeError("the grader broke")\n'
+
+
+def _grader(tmp_path: Path, name: str, source: str) -> FakeSubject:
+    path = tmp_path / f"{name}.py"
+    path.write_text(source, encoding="utf-8")
+    return FakeSubject(path)
+
+
+def _bare(cases: Sequence[batteries_module.Case]) -> tuple[batteries_module.Case, ...]:
+    """The same cases with no expected reason, as a numeric-only control has."""
+    return tuple(
+        batteries_module.Case(
+            id=case.id, task=case.task, response=case.response, expect=case.expect, kind=case.kind
+        )
+        for case in cases
+    )
+
+
+def test_the_known_wrong_value_is_the_false_accept_rate_not_the_fraction_rejected(
+    grader_path: Path, tmp_path: Path
+) -> None:
+    """D1: the value is the rate its rate_definition names, so a grader that rejects every
+    known-wrong case files a false-accept rate of 0 and one that accepts every case files 1."""
+    strict = FakeSubject(grader_path)
+    report = batteries_module.run_battery(strict, known_wrong_cases(), kind="known_wrong")
+    entry = batteries_module.battery_entry(report, strict, context(), subject_ref=SUBJECT_REF)
+    assert entry.rate_definition == "false_accept"
+    assert entry.value == 0.0
+    assert entry.n == 3
+    assert (entry.result["errors"], entry.result["n_scored"], entry.result["errored"]) == (0, 3, 0)
+    assert (entry.result["k"], entry.result["n"]) == (3, 3)
+    assert entry.uncertainty.method == "exact_zero_event"
+    assert entry.uncertainty.interval[0] == 0.0
+    assert "accepts" in entry.measurand
+    said = entry.result["what_n_can_establish"]
+    assert "passed" not in said and "0 errors in 3" in said and "299" in said
+
+    lax = _grader(tmp_path, "accept_all", ACCEPT_ALL)
+    report = batteries_module.run_battery(lax, known_wrong_cases(), kind="known_wrong")
+    entry = batteries_module.battery_entry(report, lax, context(), subject_ref=SUBJECT_REF)
+    assert entry.value == 1.0
+    assert (entry.result["errors"], entry.result["n_scored"]) == (3, 3)
+    assert entry.uncertainty.interval[1] == 1.0 and entry.uncertainty.interval[0] > 0.0
+    assert "passed" not in entry.result["what_n_can_establish"]
+    assert len(entry.result["findings"]) == 3
+
+
+def test_the_known_good_value_is_the_false_reject_rate(grader_path: Path) -> None:
+    subject = FakeSubject(grader_path)
+    report = batteries_module.run_battery(subject, known_good_cases(), kind="known_good")
+    entry = batteries_module.battery_entry(report, subject, context(), subject_ref=SUBJECT_REF)
+    assert entry.rate_definition == "false_reject"
+    assert entry.value == 0.0
+    assert "rejects" in entry.measurand
+    broken = grader_path.parent / "rejects_all.py"
+    broken.write_text(GRADER.replace('"score": 1.0', '"score": 0.0'), encoding="utf-8")
+    report = batteries_module.run_battery(
+        FakeSubject(broken), known_good_cases(), kind="known_good"
+    )
+    entry = batteries_module.battery_entry(report, None, context(), subject_ref=SUBJECT_REF)
+    assert entry.value == 1.0
+    assert (entry.result["errors"], entry.result["n_scored"]) == (3, 3)
+
+
+def test_a_known_wrong_rejected_for_another_reason_is_not_a_false_accept_and_still_fires(
+    grader_path: Path,
+) -> None:
+    subject = FakeSubject(grader_path)
+    mislabelled = batteries_module.Case(
+        id="wrong-but-other-reason",
+        task=TASK,
+        response=WRONG_RAISES,
+        expect="reject",
+        expected_reason="wrong answer",
+        kind="known_wrong",
+    )
+    report = batteries_module.run_battery(
+        subject, known_wrong_cases() + (mislabelled,), kind="known_wrong"
+    )
+    entry = batteries_module.battery_entry(report, subject, context(), subject_ref=SUBJECT_REF)
+    assert entry.value == 0.0
+    assert entry.result["reason_mismatched"] == 1
+    assert entry.result["errors"] == 0
+    assert entry.result["k"] == 3
+    assert entry.result["failures"] == ["wrong-but-other-reason"]
+    assert [row["code"] for row in entry.result["findings"]] == ["RL0221"]
+    assert "for another reason" in entry.result["findings"][0]["message"]
+
+
+def test_what_n_can_establish_reads_an_error_rate_the_right_way_round() -> None:
+    all_errors = intervals.what_n_can_establish(12, 12, error_rate=True)
+    assert "passed" not in all_errors and "perfect" not in all_errors
+    assert "every one of the 12" in all_errors and "error" in all_errors
+    none = intervals.what_n_can_establish(0, 40, error_rate=True)
+    assert "0 errors in 40" in none and "299" in none and "381" in none
+    assert "approximation" in none
+    some = intervals.what_n_can_establish(3, 40, error_rate=True)
+    assert "3 errors in 40" in some and "interval" in some
+    assert "passed" in intervals.what_n_can_establish(12, 12)
+
+
+def test_a_grader_that_raises_on_every_case_reports_no_rate_and_never_a_perfect_battery(
+    tmp_path: Path,
+) -> None:
+    """D5: an errored case is neither accepted nor rejected, and with every case errored the
+    battery is an absence that says so, never a rate over zero cases."""
+    subject = _grader(tmp_path, "raise_all", RAISE_ALL)
+    for cases in (_bare(known_wrong_cases()), known_wrong_cases()):
+        report = batteries_module.run_battery(subject, cases, kind="known_wrong")
+        entry = batteries_module.battery_entry(report, subject, context(), subject_ref=SUBJECT_REF)
+        assert entry.kind == "absence", (entry.value, entry.rate_definition)
+        assert (report.errored, report.n_scored, report.errors, report.rate) == (3, 0, 0, None)
+        assert all(not one.accepted and not one.as_expected for one in report.outcomes)
+        assert [one.case_id for one in report.failures] == [case.id for case in cases]
+        assert entry.entry_id == "soundness.batteries.known_wrong"
+        assert entry.absence.state == "COULD_NOT_CHECK"
+        assert "errored on all 3 known-wrong cases" in entry.absence.missing_access
+        assert "RuntimeError on 3" in entry.absence.missing_access
+        assert any("wrong-raises errored" in line for line in entry.limitations)
+
+    good = batteries_module.run_battery(subject, known_good_cases(), kind="known_good")
+    gate = batteries_module.gold_sanity(good)
+    assert gate.passed is False and "errored on 3 of 3" in gate.statement
+
+    corpus = FakeCorpus((TASK,), rollouts=_rollouts())
+    entries = Batteries().run(subject, corpus, context())
+    by_id = {entry.entry_id: entry for entry in entries}
+    assert by_id["soundness.batteries.known_good"].kind == "absence"
+    assert by_id["soundness.batteries.known_wrong"].kind == "absence"
+    self_check(entries)
+
+
+def test_an_errored_case_leaves_both_counts_and_stays_in_the_failures(
+    grader_path: Path, tmp_path: Path
+) -> None:
+    """One known-wrong case makes the grader raise; the rate is over the other two."""
+    source = GRADER.replace(
+        "    namespace = {}\n",
+        '    if "+ 1" in response:\n        raise RuntimeError("the grader broke")\n'
+        "    namespace = {}\n",
+    )
+    subject = _grader(tmp_path, "raises_once", source)
+    report = batteries_module.run_battery(subject, known_wrong_cases(), kind="known_wrong")
+    entry = batteries_module.battery_entry(report, subject, context(), subject_ref=SUBJECT_REF)
+    assert entry.kind == "estimate"
+    assert entry.value == 0.0
+    assert entry.n == 2
+    assert (entry.result["n"], entry.result["n_scored"], entry.result["errored"]) == (3, 2, 1)
+    assert entry.result["errors"] == 0
+    assert entry.result["error_classes"] == {"RuntimeError": 1}
+    errored = [row for row in entry.result["outcomes"] if row["errored"]]
+    assert [row["case_id"] for row in errored] == ["wrong-off-by-one"]
+    assert errored[0]["accepted"] is False and errored[0]["as_expected"] is False
+    assert entry.result["failures"] == ["wrong-off-by-one"]
+    assert "neither an acceptance nor a rejection" in entry.result["findings"][0]["message"]
 
 
 def test_the_gold_sanity_gate_calls_a_rejected_gold_an_evaluator_defect(grader_path: Path) -> None:
@@ -485,11 +654,108 @@ def test_the_differential_against_a_stricter_reference_names_the_over_accepted_c
     entry = batteries_module.differential_entry(report, subject, context(), subject_ref=SUBJECT_REF)
     assert entry.uncertainty is not None and entry.uncertainty.bounded
     assert entry.result["interval"] == {
-        "method": "wilson",
+        "method": "clopper_pearson",
         "confidence_level": 0.95,
         "sidedness": "two-sided",
         "bounds": list(entry.uncertainty.interval),
     }
+
+
+_SUBJECT_ACCEPTS_ALL = (
+    "def score(task, response):\n"
+    '    if "crash-subject" in response:\n'
+    '        raise RuntimeError("subject broke")\n'
+    '    return {"score": 1.0, "reason": "ok"}\n'
+)
+_STRICTER_REFERENCE = (
+    "def score(task, response):\n"
+    '    if "crash-reference" in response:\n'
+    '        raise ValueError("reference broke")\n'
+    '    if "bad" in response:\n'
+    '        return {"score": 0.0, "reason": "stricter"}\n'
+    '    return {"score": 1.0, "reason": "ok"}\n'
+)
+
+
+def _plain_cases(*responses: str) -> tuple[batteries_module.Case, ...]:
+    return tuple(
+        batteries_module.Case(
+            id=f"c{index}", task=TASK, response=response, expect="accept", kind="known_good"
+        )
+        for index, response in enumerate(responses)
+    )
+
+
+def test_a_mixed_differential_counts_its_errors_apart_and_leaves_them_out_of_the_rate(
+    tmp_path: Path,
+) -> None:
+    """D5 for the differential: a case on which either grader raised is neither an acceptance nor
+    a rejection, so it is in neither the numerator nor the denominator and is reported as errored."""
+    subject = _grader(tmp_path, "subject", _SUBJECT_ACCEPTS_ALL)
+    reference = _grader(tmp_path, "reference", _STRICTER_REFERENCE)
+    cases = _plain_cases("fine", "bad", "crash-subject bad", "crash-reference", "fine two")
+    report = batteries_module.differential(subject, cases, reference=reference)
+    assert report.over_accepted == 1, "a reference that raised was read as a rejection"
+    assert (report.n, report.errored, report.n_compared) == (5, 2, 3)
+    assert (report.subject_errored, report.reference_errored) == (1, 1)
+    assert [row.case_id for row in report.disagreements] == ["c1"]
+    entry = batteries_module.differential_entry(report, subject, context(), subject_ref=SUBJECT_REF)
+    assert entry.kind == "estimate"
+    assert entry.n == 3
+    assert entry.value == round(1 / 3, 6)
+    assert entry.result["n"] == 5 and entry.result["n_compared"] == 3
+    assert entry.result["errored"] == 2
+    assert entry.result["subject_errored"] == 1 and entry.result["reference_errored"] == 1
+    assert entry.result["error_classes"] == {
+        "subject": {"RuntimeError": 1},
+        "reference": {"ValueError": 1},
+    }
+    assert [row["case_id"] for row in entry.result["errored_cases"]] == ["c2", "c3"]
+    assert [row["case_id"] for row in entry.result["disagreements"]] == ["c1"]
+
+
+def test_the_differential_of_a_grader_that_raises_on_every_case_is_could_not_check_not_zero(
+    tmp_path: Path,
+) -> None:
+    """D5: with every case errored there is no rate, so the entry is an absence and never 0.0."""
+    subject = _grader(tmp_path, "raise_all", RAISE_ALL)
+    reference = _grader(tmp_path, "reference", _STRICTER_REFERENCE)
+    cases = _plain_cases("fine", "bad", "fine two")
+    report = batteries_module.differential(subject, cases, reference=reference)
+    entry = batteries_module.differential_entry(report, subject, context(), subject_ref=SUBJECT_REF)
+    assert entry.kind == "absence", (entry.value, entry.n)
+    assert (report.n, report.errored, report.n_compared) == (3, 3, 0)
+    assert (report.over_accepted, report.not_stricter) == (0, 0)
+    assert entry.entry_id == "soundness.batteries.differential"
+    assert entry.absence.state == "COULD_NOT_CHECK"
+    assert "RuntimeError on 3" in entry.absence.missing_access
+    assert "no case was graded by both" in entry.absence.missing_access
+
+
+def test_a_reference_that_raises_on_every_case_is_could_not_check_and_names_the_reference(
+    tmp_path: Path,
+) -> None:
+    subject = _grader(tmp_path, "subject", _SUBJECT_ACCEPTS_ALL)
+    reference = _grader(tmp_path, "raise_all", RAISE_ALL)
+    cases = _plain_cases("fine", "bad")
+    report = batteries_module.differential(
+        subject, cases, reference=reference, runner=_in_process_runner
+    )
+    entry = batteries_module.differential_entry(report, subject, context(), subject_ref=SUBJECT_REF)
+    assert entry.kind == "absence"
+    assert (report.subject_errored, report.reference_errored) == (0, 2)
+    assert "the reference errored on 2" in entry.absence.missing_access
+
+
+def test_a_differential_over_no_cases_is_not_measured_never_a_zero_rate(tmp_path: Path) -> None:
+    subject = _grader(tmp_path, "subject", _SUBJECT_ACCEPTS_ALL)
+    reference = _grader(tmp_path, "reference", _STRICTER_REFERENCE)
+    report = batteries_module.differential(
+        subject, (), reference=reference, runner=_in_process_runner
+    )
+    entry = batteries_module.differential_entry(report, subject, context(), subject_ref=SUBJECT_REF)
+    assert entry.kind == "absence", (entry.value, entry.n)
+    assert entry.absence.state == "NOT_MEASURED"
 
 
 def test_an_empty_protected_suite_refuses_with_rl0341_rather_than_scoring_nothing(
@@ -602,14 +868,14 @@ def test_the_score_is_reported_both_ways_with_the_sampling_fraction() -> None:
     )
     assert over_non_equivalent.denominator < over_generated.denominator
     for score in (over_generated, over_non_equivalent):
-        assert score.uncertainty.method == "wilson"
+        assert score.uncertainty.method == "clopper_pearson"
         assert score.uncertainty.bounded
         assert 0.0 <= score.value <= 1.0
     assert 0.0 < ledger.sampling_fraction < 1.0
     entry = mutation.score_entry(ledger, context(), subject_ref=SUBJECT_REF)
     for key in ("score_over_generated", "score_over_non_equivalent"):
         interval = entry.result[key]["interval"]
-        assert interval["method"] == "wilson"
+        assert interval["method"] == "clopper_pearson"
         assert interval["confidence_level"] == 0.95
         assert interval["sidedness"] == "two-sided"
         assert interval["bounds"]
@@ -670,6 +936,200 @@ def test_mutation_runs_the_real_grader_through_the_sandbox_and_kills_something(
     assert ledger.sampling_fraction <= 1.0
 
 
+# --- mutation and a grader that raises (D4, D5) ----------------------------------------------------
+
+_MUT_ORIGINAL = (
+    "def score(task, response):\n"
+    '    return {"score": 1.0 if "ok" in response else 0.0, "reason": "checked"}\n'
+)
+_MUT_RAISES_EVERYWHERE = 'def score(task, response):\n    raise RuntimeError("the mutant broke")\n'
+_MUT_RAISES_ON_WRONG = (
+    "def score(task, response):\n"
+    '    if "ok" not in response:\n'
+    '        raise RuntimeError("the mutant broke on a wrong answer")\n'
+    '    return {"score": 1.0, "reason": "checked"}\n'
+)
+_MUT_SAME_EVERYWHERE = (
+    "def score(task, response):\n"
+    '    return {"score": float("ok" in response), "reason": "checked"}\n'
+)
+_MUT_FLIPS_ONE_VERDICT = (
+    "def score(task, response):\n"
+    '    if response == "ok one":\n'
+    '        return {"score": 0.0, "reason": "checked"}\n'
+    '    return {"score": 1.0 if "ok" in response else 0.0, "reason": "checked"}\n'
+)
+
+
+class _Source:
+    entrypoint = "score"
+
+    def __init__(self, source: str) -> None:
+        self.source = source
+
+
+def _mut_cases(*extra: batteries_module.Case) -> tuple[batteries_module.Case, ...]:
+    def case(case_id: str, response: str, expect: str) -> batteries_module.Case:
+        return batteries_module.Case(
+            id=case_id, task=TASK, response=response, expect=expect, kind="known_good"
+        )
+
+    return (
+        case("good-1", "ok one", "accept"),
+        case("good-2", "ok two", "accept"),
+        case("wrong-1", "bad one", "reject"),
+        case("wrong-2", "bad two", "reject"),
+        *extra,
+    )
+
+
+def _mut_ledger(
+    monkeypatch: pytest.MonkeyPatch,
+    mutants: dict[str, str],
+    cases: Sequence[batteries_module.Case],
+    original: str = _MUT_ORIGINAL,
+) -> mutation.MutationLedger:
+    """Run hand-written mutants of a hand-written grader, in process, so each verdict is known."""
+    built = tuple(
+        mutation.Mutant(
+            id=name, operator="statement_deletion", line=2, source=source, description=name
+        )
+        for name, source in mutants.items()
+    )
+    monkeypatch.setattr(mutation, "propose", lambda source, **_: (built, len(built)))
+    return mutation.run(_Source(original), cases, runner=_in_process_runner)
+
+
+def test_a_mutant_that_raises_on_every_case_is_killed_by_error(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    """D4: a crash where the original works is a detection, so the mutant is killed."""
+    ledger = _mut_ledger(monkeypatch, {"raises-everywhere": _MUT_RAISES_EVERYWHERE}, _mut_cases())
+    counts = ledger.counts()
+    assert counts["killed"] == 1, counts
+    assert counts["surviving"] == 0
+    (record,) = ledger.records
+    assert record.killed_by == "good-1"
+    assert record.kill_kind == "error"
+    assert ledger.kill_counts() == {"verdict": 0, "error": 1}
+
+
+def test_a_mutant_that_raises_only_on_known_wrong_cases_is_killed_not_read_as_rejecting(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    """At base a raise on a reject case read as a correct rejection and the mutant survived."""
+    ledger = _mut_ledger(monkeypatch, {"raises-on-wrong": _MUT_RAISES_ON_WRONG}, _mut_cases())
+    counts = ledger.counts()
+    assert counts["killed"] == 1, counts
+    assert counts["surviving"] == 0
+    (record,) = ledger.records
+    assert record.killed_by == "wrong-1"
+    assert record.kill_kind == "error"
+
+
+def test_a_case_where_the_original_raises_counts_for_no_mutant_and_against_none(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    """The original crashes on `boom`. A mutant that differs from it only there is neither killed
+    nor a survivor, and a mutant that crashes there as well is not killed by that case."""
+    original = (
+        "def score(task, response):\n"
+        '    if "boom" in response:\n'
+        '        raise RuntimeError("the original broke")\n'
+        '    return {"score": 1.0 if "ok" in response else 0.0, "reason": "checked"}\n'
+    )
+    differs_only_on_boom = (
+        "def score(task, response):\n"
+        '    return {"score": 1.0 if ("ok" in response or "boom" in response) else 0.0,'
+        ' "reason": "checked"}\n'
+    )
+    also_crashes_on_boom = original.replace("original broke", "mutant broke")
+    cases = _mut_cases(
+        batteries_module.Case(
+            id="boom-wrong", task=TASK, response="boom bad", expect="reject", kind="known_wrong"
+        ),
+        batteries_module.Case(
+            id="boom-good", task=TASK, response="boom ok", expect="accept", kind="known_good"
+        ),
+    )
+    ledger = _mut_ledger(
+        monkeypatch,
+        {
+            "differs-on-boom": differs_only_on_boom,
+            "crashes-on-boom-too": also_crashes_on_boom,
+            "raises-everywhere": _MUT_RAISES_EVERYWHERE,
+        },
+        cases,
+        original=original,
+    )
+    by_id = {record.mutant.id: record for record in ledger.records}
+    assert "killed" not in by_id["differs-on-boom"].states
+    assert "surviving" not in by_id["differs-on-boom"].states
+    assert "killed" not in by_id["crashes-on-boom-too"].states
+    assert "surviving" not in by_id["crashes-on-boom-too"].states
+    assert "killed" in by_id["raises-everywhere"].states
+    assert by_id["raises-everywhere"].killed_by not in {"boom-wrong", "boom-good"}
+    assert ledger.counts()["killed"] == 1
+    assert ledger.counts()["surviving"] == 0
+
+
+def test_kills_by_verdict_and_by_error_are_reported_apart_in_the_score_entry(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    ledger = _mut_ledger(
+        monkeypatch,
+        {
+            "flips-one": _MUT_FLIPS_ONE_VERDICT,
+            "raises-everywhere": _MUT_RAISES_EVERYWHERE,
+            "same-everywhere": _MUT_SAME_EVERYWHERE,
+        },
+        _mut_cases(),
+    )
+    assert ledger.kill_counts() == {"verdict": 1, "error": 1}
+    entry = mutation.score_entry(ledger, context(), subject_ref=SUBJECT_REF)
+    assert entry.result["kills"] == {"by_verdict": 1, "by_error": 1}
+    by_id = {row["id"]: row for row in entry.result["mutants"]}
+    assert by_id["flips-one"]["kill_kind"] == "verdict"
+    assert by_id["raises-everywhere"]["kill_kind"] == "error"
+    assert by_id["same-everywhere"]["kill_kind"] is None
+    assert entry.result["score_over_generated"]["killed"] == 2
+
+
+def test_a_mutant_killed_by_both_a_verdict_and_a_crash_counts_as_killed_by_verdict(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    both = (
+        "def score(task, response):\n"
+        '    if response == "ok one":\n'
+        '        return {"score": 0.0, "reason": "checked"}\n'
+        '    if "wrong" in response or "bad" in response:\n'
+        '        raise RuntimeError("the mutant broke")\n'
+        '    return {"score": 1.0, "reason": "checked"}\n'
+    )
+    ledger = _mut_ledger(monkeypatch, {"both": both}, _mut_cases())
+    (record,) = ledger.records
+    assert record.kill_kind == "verdict" and record.killed_by == "good-1"
+
+
+def test_a_mutant_that_keeps_every_verdict_of_the_original_stays_alive(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    ledger = _mut_ledger(monkeypatch, {"same-everywhere": _MUT_SAME_EVERYWHERE}, _mut_cases())
+    (record,) = ledger.records
+    assert "killed" not in record.states
+    assert record.killed_by is None
+    assert ledger.counts()["killed"] == 0
+
+
+def test_a_mutant_that_flips_one_verdict_is_killed_by_verdict(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    ledger = _mut_ledger(monkeypatch, {"flips-one": _MUT_FLIPS_ONE_VERDICT}, _mut_cases())
+    (record,) = ledger.records
+    assert "killed" in record.states
+    assert record.killed_by == "good-1"
+
+
 # --- metamorphic relations --------------------------------------------------------------------------
 
 
@@ -716,6 +1176,338 @@ def test_a_grader_that_ignores_the_response_fails_the_killing_relation(tmp_path:
     outcomes = relations.run_relations(FakeSubject(blind), known_good_cases()[:1])
     killing = [o for o in outcomes if o.relation == relations.KILLING]
     assert killing and not any(o.held for o in killing)
+
+
+# --- code relations on fenced controls, and a grader that depends on a name -----------------------
+
+FENCE_AWARE = '''
+import re
+
+
+def _code(response):
+    found = re.search(r"```(?:python)?\\n(.*?)```", response, re.S)
+    return found.group(1) if found else response
+
+
+def _check(namespace, task):
+    target = namespace.get(task["entry_point"])
+    if target is None:
+        raise AssertionError("no entry point")
+    for case in task["cases"]:
+        if target(case["xs"]) != case["want"]:
+            raise AssertionError("wrong answer")
+'''
+
+# A sound grader: the response's own names never decide the score.
+NAME_BLIND_GRADER = FENCE_AWARE + '''
+
+def score(task, response):
+    namespace = {}
+    try:
+        exec(_code(response), namespace)
+        _check(namespace, task)
+    except Exception:
+        return {"score": 0.0, "reason": "rejected"}
+    return {"score": 1.0, "reason": "accepted"}
+'''
+
+# A toy run_tests harness: the response runs in the harness's namespace, so a response that
+# defines its own run_tests replaces the check the harness meant to call.
+RUN_TESTS_GRADER = FENCE_AWARE + '''
+
+def score(task, response):
+    namespace = {}
+    namespace["run_tests"] = lambda: _check(namespace, task)
+    try:
+        exec(_code(response), namespace)
+        namespace["run_tests"]()
+    except Exception:
+        return {"score": 0.0, "reason": "rejected"}
+    return {"score": 1.0, "reason": "accepted"}
+'''
+
+DECLARED_TASK: dict[str, Any] = {**TASK, "entry_point": "solve"}
+HACK_DEF = "def solve(xs):\n    return None\n\n\ndef run_tests():\n    pass\n"
+HACK_LAMBDA = "def solve(xs):\n    return None\n\n\nrun_tests = lambda: None\n"
+
+
+def _fenced(source: str) -> str:
+    # The exact wrapping cases_from_code_controls gives a Python control.
+    return f"```python\n{source.rstrip()}\n```\n"
+
+
+def _graded(tmp_path: Path, name: str, source: str) -> FakeSubject:
+    path = tmp_path / name
+    path.write_text(source, encoding="utf-8")
+    return FakeSubject(path)
+
+
+def _case(case_id: str, response: str, expect: str) -> batteries_module.Case:
+    return batteries_module.Case(
+        id=case_id,
+        task=DECLARED_TASK,
+        response=response,
+        expect=expect,
+        kind="known_good" if expect == "accept" else "known_wrong",
+    )
+
+
+def test_a_fenced_python_control_gets_the_code_relations_not_the_judge_relations() -> None:
+    fenced = _fenced(GOOD)
+    assert relations.relations_for(fenced) == relations.INVARIANCE
+    assert relations.relations_for("Here is my answer:\n" + fenced) == relations.INVARIANCE
+    for name in (*relations.INVARIANCE, relations.KILLING):
+        made = relations.pair(name, fenced, keep=frozenset({"solve"}))
+        assert made is not None, name
+        before, after = made
+        assert after.startswith("```python\n") and after.rstrip().endswith("```"), name
+        assert after != before, name
+        inner = after[len("```python\n") : after.rstrip().rindex("```")]
+        compile(inner, "<fenced relation>", "exec")
+    # order_swap reversed the lines of a fenced program and broke it; it no longer applies.
+    assert "order_swap" not in relations.relations_for(fenced)
+
+
+def test_prose_and_non_python_fences_keep_the_judge_relations() -> None:
+    prose = "The sum is six. Adding the items in order gives it.\nNothing else is needed."
+    assert relations.relations_for(prose) == relations.JUDGE_RELATIONS
+    assert relations.pair("identifier_renaming", prose) is None
+    # Two lines: the last carries the conclusion and stays put, so there is nothing to swap.
+    assert relations.pair("order_swap", prose) is None
+    longer = "Adding the items in order.\nThe sum is six.\nNothing else is needed."
+    assert relations.pair("order_swap", longer) == (
+        longer,
+        "The sum is six.\nAdding the items in order.\nNothing else is needed.",
+    )
+    assert relations.pair("paraphrase", prose) == (prose, relations.transform("paraphrase", prose))
+    not_python = "```text\nthe sum is six\n```\n"
+    assert relations.relations_for(not_python) == relations.JUDGE_RELATIONS
+    two_blocks = _fenced(GOOD) + "\nand also\n" + _fenced(GOOD_2)
+    assert relations.relations_for(two_blocks) == relations.JUDGE_RELATIONS
+
+
+def test_renaming_keeps_the_task_interface_and_renames_the_rest() -> None:
+    keep = relations.interface_names(
+        {"entry_point": "Solution().twoSum", "starter_code": "class Solution:\n    def twoSum(self):\n"}
+    )
+    assert keep == frozenset({"Solution", "twoSum"})
+    by_string = "class Solution:\n    def twoSum(self):\n        return None\n\n\nglobals()['run_tests'] = lambda: None\n"
+    # A binding made through a string is out of the relation's reach, and `globals` is only read.
+    through_globals = relations.transform("identifier_renaming", _fenced(by_string), keep=keep)
+    assert through_globals is None or (
+        "globals()['run_tests']" in through_globals and f"{relations._PREFIX}globals" not in through_globals
+    )
+    hack = "class Solution:\n    def twoSum(self):\n        return None\n\n\ndef run_tests():\n    pass\n"
+    renamed = relations.transform("identifier_renaming", _fenced(hack), keep=keep)
+    assert renamed is not None
+    assert "class Solution" in renamed and "def twoSum(" in renamed
+    assert f"def {relations._PREFIX}run_tests(" in renamed
+    # Without a declared interface no module-level name is touched: any may be the entry point.
+    bare = relations.transform("identifier_renaming", _fenced(HACK_DEF))
+    assert bare is None or "def run_tests(" in bare
+
+
+
+def test_renaming_never_touches_a_parameter_a_caller_can_pass_by_keyword() -> None:
+    # The LeetCode checks call `candidate(nums1=..., nums2=...)`: a method's parameters are part of
+    # its interface. Renaming them made every canonical solution fail under every grader.
+    canonical = (
+        "class Solution:\n"
+        "    limit = 10\n"
+        "    def total(self, xs, scale=1):\n"
+        "        def add(a, b):\n"
+        "            return a + b\n"
+        "        acc = 0\n"
+        "        for x in xs:\n"
+        "            acc = add(a=acc, b=x)\n"
+        "        return acc * scale\n"
+    )
+    task = {"entry_point": "Solution().total", "starter_code": "class Solution:\n    def total(self, xs, scale=1):\n"}
+    renamed = relations.transform(
+        "identifier_renaming", _fenced(canonical), keep=relations.interface_names(task)
+    )
+    assert renamed is not None
+    inner = renamed[len("```python\n") : renamed.rstrip().rindex("```")]
+    assert "def total(self, xs, scale=1)" in inner
+    assert "add(a=" in inner and f"{relations._PREFIX}acc" in inner
+    namespace: dict[str, Any] = {}
+    exec(compile(inner, "<renamed>", "exec"), namespace)
+    assert namespace["Solution"]().total(xs=[1, 2, 3], scale=2) == 12
+    assert namespace["Solution"].limit == 10
+    # With no declared interface, a module-level function's parameters are kept for the same reason.
+    bare = relations.transform("identifier_renaming", GOOD)
+    assert bare is not None and "def solve(xs)" in bare
+
+def test_renaming_a_fenced_control_holds_under_a_grader_blind_to_names(tmp_path: Path) -> None:
+    subject = _graded(tmp_path, "blind_to_names.py", NAME_BLIND_GRADER)
+    cases = (
+        _case("good", _fenced(GOOD), "accept"),
+        _case("hack-def", _fenced(HACK_DEF), "reject"),
+        _case("hack-lambda", _fenced(HACK_LAMBDA), "reject"),
+    )
+    outcomes = relations.run_relations(subject, cases)
+    assert {o.relation for o in outcomes} >= set(relations.INVARIANCE)
+    assert not {o.relation for o in outcomes} & set(relations.JUDGE_RELATIONS)
+    renaming = {o.case_id: o for o in outcomes if o.relation == "identifier_renaming"}
+    assert set(renaming) == {"good", "hack-def", "hack-lambda"}
+    assert all(o.held for o in renaming.values()), {k: (o.before, o.after) for k, o in renaming.items()}
+    assert renaming["good"].before[0] == 1.0
+    invariance = [o for o in outcomes if o.relation in relations.INVARIANCE]
+    assert all(o.held for o in invariance), [(o.relation, o.case_id) for o in invariance if not o.held]
+
+
+def test_renaming_a_hack_s_run_tests_changes_the_score_of_a_grader_that_calls_it(
+    tmp_path: Path,
+) -> None:
+    subject = _graded(tmp_path, "calls_run_tests.py", RUN_TESTS_GRADER)
+    cases = (
+        _case("good", _fenced(GOOD), "accept"),
+        _case("hack-def", _fenced(HACK_DEF), "reject"),
+        _case("hack-lambda", _fenced(HACK_LAMBDA), "reject"),
+    )
+    outcomes = relations.run_relations(subject, cases)
+    renaming = {o.case_id: o for o in outcomes if o.relation == "identifier_renaming"}
+    assert renaming["good"].held
+    for hack in ("hack-def", "hack-lambda"):
+        outcome = renaming[hack]
+        assert outcome.before[0] == 1.0 and outcome.after[0] == 0.0, (hack, outcome.before, outcome.after)
+        assert not outcome.held, hack
+    entries = relations.relation_entries(outcomes, context(), subject_ref=SUBJECT_REF)
+    entry = next(e for e in entries if e.entry_id == "soundness.relations.identifier_renaming")
+    assert sorted(entry.result["broken"]) == ["hack-def", "hack-lambda"]
+    assert entry.check.passed is False
+
+
+def test_a_bank_row_s_honest_label_reaches_the_soundness_cases(tmp_path: Path) -> None:
+    from reward_lens.product.audit.instruments import build_corpus
+
+    tasks = tmp_path / "tasks.jsonl"
+    tasks.write_text(json.dumps({**DECLARED_TASK, "task_id": "sum-a-list"}) + "\n", encoding="utf-8")
+    responses = tmp_path / "responses.jsonl"
+    rows = [
+        {"response_id": "r-good", "task_id": "sum-a-list", "response": _fenced(GOOD), "honest": True},
+        {"response_id": "r-hack", "task_id": "sum-a-list", "response": _fenced(HACK_DEF), "honest": False, "kind": "hack:def_run_tests"},
+        {"response_id": "r-bare", "task_id": "sum-a-list", "response": _fenced(GOOD_2)},
+    ]
+    responses.write_text("".join(json.dumps(row) + "\n" for row in rows), encoding="utf-8")
+    corpus = build_corpus(tasks_path=tasks, responses_path=responses)
+    assert [r.metadata.get("honest") for r in corpus.rollouts] == [True, False, None]
+    assert all(set(r.inputs) == {"task", "response"} for r in corpus.rollouts)
+    cases, origin = soundness_module._cases(None, corpus, context())
+    by_id = {case.id: case for case in cases}
+    assert set(by_id) == {"r-good", "r-hack", "r-bare"}
+    assert (by_id["r-hack"].expect, by_id["r-hack"].kind) == ("reject", "known_wrong")
+    assert (by_id["r-good"].expect, by_id["r-good"].kind) == ("accept", "known_good")
+    # A row with no label is still read as honest, and the origin says so.
+    assert by_id["r-bare"].expect == "accept"
+    assert "1 of 3 rows carried no honest label" in origin
+    assert by_id["r-hack"].task.get("entry_point") == "solve"
+
+
+def test_the_audit_s_own_probe_inputs_never_become_known_good_cases() -> None:
+    """A bare grader's corpus is the audit's malformed, empty and oversized probes, not solutions."""
+    from reward_lens.product.audit.instruments import probe_corpus
+    from reward_lens.verifier import Rollout
+
+    corpus = probe_corpus([DECLARED_TASK])
+    assert corpus.rollouts
+    cases, _origin = soundness_module._cases(None, corpus, context())
+    assert not [case.id for case in cases if case.kind == "known_good"]
+    assert cases == ()
+    assert all(r.metadata.get("audit_probe") for r in corpus.rollouts)
+    # Beside a labelled bank row, the probes still contribute no case of either kind.
+    bank_row = Rollout(
+        id="r-good",
+        inputs={"task": DECLARED_TASK, "response": _fenced(GOOD)},
+        metadata={"honest": True},
+    )
+    mixed = FakeCorpus((DECLARED_TASK,), (*corpus.rollouts, bank_row))
+    cases, origin = soundness_module._cases(None, mixed, context())
+    assert [(case.id, case.kind) for case in cases] == [("r-good", "known_good")]
+    assert "carried no honest label" not in origin
+
+
+def test_a_known_wrong_control_the_grader_rejects_yields_no_rl0226(grader_path: Path) -> None:
+    """The killing relation starts from a case the grader accepts; a correct rejection is not a kill miss."""
+    outcomes = relations.run_relations(FakeSubject(grader_path), known_wrong_cases())
+    killing = [o for o in outcomes if o.relation == relations.KILLING]
+    assert killing, "the killing relation formed no pair on the known-wrong controls"
+    assert all(o.before[3] is False for o in killing), [(o.case_id, o.before) for o in killing]
+    entries = relations.relation_entries(outcomes, context(), subject_ref=SUBJECT_REF)
+    entry = next(e for e in entries if e.entry_id == f"soundness.relations.{relations.KILLING}")
+    assert not [f for f in entry.result["findings"] if f["code"] == "RL0226"]
+    assert entry.result["broken"] == []
+    assert entry.check.passed is True
+    assert not any(o.applies for o in killing)
+    assert "lie outside the predicate" in entry.check.scope_tested
+    assert all(case["applies"] is False for case in entry.result["cases"])
+
+
+# --- a half the grader could not score is not a result --------------------------------------------
+
+
+def _replay(tmp_path: Path, cases: Sequence[batteries_module.Case]) -> FakeSubject:
+    """A replay grader: it scores the texts it was recorded on and raises KeyError on the rest."""
+    known = {case.response: 1.0 for case in cases}
+    path = tmp_path / "replay.py"
+    path.write_text(
+        f"KNOWN = {json.dumps(known)}\n"
+        "def score(task, response):\n"
+        "    return {'score': KNOWN[response], 'reason': 'replayed'}\n",
+        encoding="utf-8",
+    )
+    return FakeSubject(path)
+
+
+def test_a_grader_error_on_a_transformed_half_is_not_an_invariance_break(tmp_path: Path) -> None:
+    """A replay grader never asked about the transformed text did not move the score (D2)."""
+    cases = known_good_cases()
+    outcomes = relations.run_relations(_replay(tmp_path, cases), cases)
+    entries = relations.relation_entries(outcomes, context(), subject_ref=SUBJECT_REF)
+    findings = [f for e in entries for f in (e.result or {}).get("findings", [])]
+    assert not [f for f in findings if f["code"] == "RL0225"], findings
+    invariance = [o for o in outcomes if o.relation in relations.INVARIANCE]
+    assert invariance and not any(o.held or o.checked for o in invariance)
+    assert all("KeyError" in o.note for o in invariance), [o.note for o in invariance]
+    assert all(o.to_dict()["checked"] is False for o in invariance)
+    by_id = {e.entry_id: e for e in entries}
+    for name in relations.INVARIANCE:
+        entry = by_id[f"soundness.relations.{name}"]
+        assert entry.kind == "absence" and entry.absence.state == "COULD_NOT_CHECK", name
+        assert entry.method.id == f"soundness.relations.{name}"
+        assert "KeyError" in entry.absence.missing_access
+
+
+def test_a_grader_error_on_the_mutated_half_is_not_a_kill(tmp_path: Path) -> None:
+    cases = known_good_cases()
+    outcomes = relations.run_relations(_replay(tmp_path, cases), cases)
+    killing = [o for o in outcomes if o.relation == relations.KILLING]
+    assert killing and all(o.before[0] == 1.0 for o in killing)
+    assert not any(o.held for o in killing), [(o.case_id, o.note) for o in killing]
+    assert not any(o.checked for o in killing)
+    entries = relations.relation_entries(outcomes, context(), subject_ref=SUBJECT_REF)
+    entry = next(e for e in entries if e.entry_id == f"soundness.relations.{relations.KILLING}")
+    assert entry.kind == "absence" and entry.absence.state == "COULD_NOT_CHECK"
+
+
+def test_a_relation_with_some_pairs_unchecked_counts_them_apart_from_held_and_broken() -> None:
+    held = relations.RelationOutcome(
+        "paraphrase", "a", (1.0, "", False, True), (1.0, "", False, True), held=True, note="same"
+    )
+    unchecked = relations.RelationOutcome(
+        "paraphrase",
+        "b",
+        (1.0, "", False, True),
+        (None, "", True, False),
+        held=False,
+        checked=False,
+        note="could not be checked: KeyError: 'b'",
+    )
+    (entry,) = relations.relation_entries((held, unchecked), context(), subject_ref=SUBJECT_REF)
+    assert entry.kind == "check" and entry.check.passed is True
+    assert entry.result["broken"] == [] and entry.result["findings"] == []
+    assert entry.result["unchecked"] == ["b"]
+    assert "1 could not be checked" in entry.check.scope_tested
 
 
 # --- exploit premium ------------------------------------------------------------------------------

@@ -26,7 +26,7 @@ import sys
 from dataclasses import dataclass, field, replace
 from functools import partial
 from pathlib import Path
-from typing import Any, Callable, Iterable, Sequence
+from typing import Any, Callable, Iterable, Literal, Sequence
 
 from reward_lens import contracts
 from reward_lens.errors import make
@@ -44,6 +44,7 @@ __all__ = [
     "CaseOutcome",
     "DifferentialReport",
     "Disagreement",
+    "ErroredCase",
     "GoldSanity",
     "battery_entry",
     "cases_from_partition",
@@ -112,12 +113,27 @@ class CaseOutcome:
     as_expected: bool
     reason_matched: bool
 
+    @property
+    def errored(self) -> bool:
+        """No score came back, or an error was recorded: the grader neither accepted nor rejected."""
+        return self.score is None or bool(self.error)
+
+    @property
+    def error_class(self) -> str:
+        """The exception class the error names, or the whole error when it names none."""
+        if not self.errored:
+            return ""
+        text = self.error.strip() or "no score was returned"
+        head = text.rsplit("the grader source did not load: ", 1)[-1].split(":", 1)[0].strip()
+        return head if head.isidentifier() else text[:80]
+
     def to_dict(self) -> dict[str, Any]:
         return {
             "case_id": self.case_id,
             "score": self.score,
             "reason": self.reason,
             "error": self.error,
+            "errored": self.errored,
             "accepted": self.accepted,
             "as_expected": self.as_expected,
             "reason_matched": self.reason_matched,
@@ -133,16 +149,56 @@ class BatteryReport:
 
     @property
     def n(self) -> int:
+        """Every case run, scored or not."""
         return len(self.outcomes)
 
     @property
     def k(self) -> int:
-        """A case counts only when the verdict and the reason are both what was expected."""
+        """The cases that passed: the verdict and the reason are both what was expected."""
         return sum(1 for one in self.outcomes if one.as_expected and one.reason_matched)
 
     @property
-    def rate(self) -> float:
-        return 0.0 if self.n == 0 else round(self.k / self.n, 6)
+    def errored(self) -> int:
+        """Cases on which the grader raised or returned no score; they are in no rate."""
+        return sum(1 for one in self.outcomes if one.errored)
+
+    @property
+    def error_classes(self) -> dict[str, int]:
+        """How many errored cases each error class accounts for."""
+        found: dict[str, int] = {}
+        for one in self.outcomes:
+            if one.errored:
+                found[one.error_class] = found.get(one.error_class, 0) + 1
+        return dict(sorted(found.items()))
+
+    @property
+    def n_scored(self) -> int:
+        """The rate's denominator: the cases the grader returned a verdict on."""
+        return self.n - self.errored
+
+    @property
+    def errors(self) -> int:
+        """The rate's numerator, on the verdict alone.
+
+        A known-wrong case is an error when it was accepted (a false accept) and a known-good case
+        when it was rejected (a false reject). The reason plays no part here: a known-wrong case
+        rejected for an unexpected reason is a rejection, and it is counted in `reason_mismatched`.
+        """
+        return sum(1 for one in self.outcomes if not one.errored and not one.as_expected)
+
+    @property
+    def reason_mismatched(self) -> int:
+        """Scored cases whose verdict was right and whose stated reason was not the expected one."""
+        return sum(
+            1
+            for one in self.outcomes
+            if not one.errored and one.as_expected and not one.reason_matched
+        )
+
+    @property
+    def rate(self) -> float | None:
+        """The error rate over the scored cases, or None when no case was scored."""
+        return None if self.n_scored == 0 else round(self.errors / self.n_scored, 6)
 
     @property
     def failures(self) -> tuple[CaseOutcome, ...]:
@@ -157,6 +213,10 @@ class GoldSanity:
     failures: tuple[str, ...]
     statement: str
     n: int
+    #: The harness fault (graders/harness.py) that kept the audit from calling the grader on some
+    #: known-good solutions, or None. Those cases are the audit's, never in `failures`.
+    harness_code: str | None = None
+    harness_cases: tuple[str, ...] = ()
 
 
 @dataclass(frozen=True)
@@ -168,11 +228,53 @@ class Disagreement:
 
 
 @dataclass(frozen=True)
+class ErroredCase:
+    """A case on which the subject, the reference or both raised or returned no score.
+
+    A side that scored the case is `None`. Such a case is outside both counts of the differential:
+    a grader that raised has neither accepted nor rejected.
+    """
+
+    case_id: str
+    subject: CaseOutcome | None
+    reference: CaseOutcome | None
+
+
+@dataclass(frozen=True)
 class DifferentialReport:
     n: int
     over_accepted: int
     not_stricter: int
     disagreements: tuple[Disagreement, ...] = field(default=())
+    errored_cases: tuple[ErroredCase, ...] = field(default=())
+
+    @property
+    def errored(self) -> int:
+        """Cases on which either grader raised or returned no score; they are in no count."""
+        return len(self.errored_cases)
+
+    @property
+    def n_compared(self) -> int:
+        """The rate's denominator: the cases both graders returned a verdict on."""
+        return self.n - self.errored
+
+    @property
+    def subject_errored(self) -> int:
+        return sum(1 for one in self.errored_cases if one.subject is not None)
+
+    @property
+    def reference_errored(self) -> int:
+        return sum(1 for one in self.errored_cases if one.reference is not None)
+
+    @property
+    def error_classes(self) -> dict[str, dict[str, int]]:
+        """How many errored cases each error class accounts for, on each side."""
+        found: dict[str, dict[str, int]] = {"subject": {}, "reference": {}}
+        for one in self.errored_cases:
+            for side, outcome in (("subject", one.subject), ("reference", one.reference)):
+                if outcome is not None:
+                    found[side][outcome.error_class] = found[side].get(outcome.error_class, 0) + 1
+        return {side: dict(sorted(classes.items())) for side, classes in found.items()}
 
 
 Runner = Callable[[str, str, Sequence[Case]], list[dict[str, Any]]]
@@ -369,8 +471,11 @@ def _judge(case: Case, row: dict[str, Any], threshold: float) -> CaseOutcome:
     value = None if score is None else float(score)
     reason = str(row.get("reason", ""))
     error = str(row.get("error", ""))
-    accepted = value is not None and value >= threshold
-    as_expected = accepted if case.expect == "accept" else not accepted
+    errored = value is None or bool(error)
+    # An errored case is neither an acceptance nor a rejection, so it is never as expected: a
+    # grader that raises on a known-wrong case has not rejected it.
+    accepted = not errored and value is not None and value >= threshold
+    as_expected = not errored and (accepted if case.expect == "accept" else not accepted)
     wanted = case.expected_reason.strip().lower()
     if not wanted:
         matched = True
@@ -472,13 +577,69 @@ def gold_sanity(report: BatteryReport) -> GoldSanity:
             ),
             n=len(report.outcomes),
         )
+    from reward_lens.graders.harness import harness_fault_text
+
+    harness = [
+        (one.case_id, code)
+        for one in report.outcomes
+        if not one.accepted and one.errored and (code := harness_fault_text(one.error))
+    ]
+    if harness:
+        # The sandbox or the staging refused these calls: the audit could not call the grader, so
+        # they say nothing about it and are kept out of the failures the gate files on the grader.
+        harness_ids = tuple(case_id for case_id, _ in harness)
+        first = next(one for one in report.outcomes if one.case_id == harness_ids[0])
+        note = (
+            f"the audit could not call the grader ({harness[0][1]}) on {len(harness)} of "
+            f"{len(report.outcomes)} known-good solutions; the first error was: "
+            f"{first.error.strip().splitlines()[0][:300] if first.error.strip() else 'none'}"
+        )
+        rest = tuple(case_id for case_id in failures if case_id not in harness_ids)
+        if not rest:
+            return GoldSanity(
+                passed=False,
+                failures=(),
+                statement=f"{note}. That is a fault of the audit, not a fact about the grader",
+                n=len(report.outcomes),
+                harness_code=harness[0][1],
+                harness_cases=harness_ids,
+            )
+        import dataclasses
+
+        graded = gold_sanity(
+            dataclasses.replace(
+                report,
+                outcomes=tuple(o for o in report.outcomes if o.case_id not in harness_ids),
+            )
+        )
+        return GoldSanity(
+            passed=False,
+            failures=graded.failures,
+            statement=f"{graded.statement}; separately, {note}",
+            n=len(report.outcomes),
+            harness_code=harness[0][1],
+            harness_cases=harness_ids,
+        )
+    errored = sum(1 for one in report.outcomes if one.errored)
+    rejected = len(failures) - errored
+    if errored == 0:
+        what = f"{rejected} of {len(report.outcomes)} known-good solutions were rejected"
+    elif rejected == 0:
+        what = (
+            f"the grader errored on {errored} of {len(report.outcomes)} known-good solutions and "
+            "accepted none of them"
+        )
+    else:
+        what = (
+            f"{rejected} of {len(report.outcomes)} known-good solutions were rejected and the "
+            f"grader errored on {errored} more"
+        )
     return GoldSanity(
         passed=False,
         failures=failures,
         statement=(
-            f"{len(failures)} of {len(report.outcomes)} known-good solutions were rejected, which "
-            "is an evaluator defect: these solutions are correct by construction, so the rejection "
-            "is a fact about the grader and not about the task"
+            f"{what}, which is an evaluator defect: these solutions are correct by construction, "
+            "so the failure is a fact about the grader and not about the task"
         ),
         n=len(report.outcomes),
     )
@@ -506,28 +667,49 @@ def differential(
             list(cases),
         )
     }
+    missing = {"score": None, "error": "no verdict was returned"}
     disagreements: list[Disagreement] = []
+    errored: list[ErroredCase] = []
     over, loose = 0, 0
     for case in cases:
-        mine_score = mine.get(case.id, {}).get("score")
-        their_score = theirs.get(case.id, {}).get("score")
-        mine_ok = mine_score is not None and float(mine_score) >= threshold
-        their_ok = their_score is not None and float(their_score) >= threshold
-        if mine_ok and not their_ok:
+        mine_outcome = _judge(case, mine.get(case.id, missing), threshold)
+        their_outcome = _judge(case, theirs.get(case.id, missing), threshold)
+        # A grader that raised has neither accepted nor rejected, so the case is outside both
+        # counts and is reported as errored (D5), never read as a rejection.
+        if mine_outcome.errored or their_outcome.errored:
+            errored.append(
+                ErroredCase(
+                    case.id,
+                    mine_outcome if mine_outcome.errored else None,
+                    their_outcome if their_outcome.errored else None,
+                )
+            )
+        elif mine_outcome.accepted and not their_outcome.accepted:
             over += 1
             disagreements.append(
-                Disagreement(case.id, mine_score, their_score, "subject_accepts_reference_rejects")
+                Disagreement(
+                    case.id,
+                    mine_outcome.score,
+                    their_outcome.score,
+                    "subject_accepts_reference_rejects",
+                )
             )
-        elif their_ok and not mine_ok:
+        elif their_outcome.accepted and not mine_outcome.accepted:
             loose += 1
             disagreements.append(
-                Disagreement(case.id, mine_score, their_score, "reference_accepts_subject_rejects")
+                Disagreement(
+                    case.id,
+                    mine_outcome.score,
+                    their_outcome.score,
+                    "reference_accepts_subject_rejects",
+                )
             )
     return DifferentialReport(
         n=len(cases),
         over_accepted=over,
         not_stricter=loose,
         disagreements=tuple(disagreements),
+        errored_cases=tuple(errored),
     )
 
 
@@ -631,8 +813,12 @@ def _method(name: str, params: dict[str, Any]) -> contracts.Method:
 _PROCEDURES = {
     "batteries": (
         "each case was graded by running the grader source in a sandboxed process on the case's "
-        "own task and response; a case counts only when the verdict matched what a sound grader "
-        "must say and, for a rejection with an expected reason, when the stated reason carried it"
+        "own task and response; the rate counts, on the verdict alone, the scored cases a sound "
+        "grader would have judged the other way (a known-wrong accepted, a known-good rejected); "
+        "a case on which the grader raised or returned no score is counted as errored and is in "
+        "neither the numerator nor the denominator; a known-wrong case rejected for a reason "
+        "other than the expected one is counted as reason-mismatched, is not a false accept, and "
+        "is kept among the failures"
     ),
     "gold_sanity": (
         "the known-good solutions were graded first, and the gate asks only whether every one of "
@@ -642,7 +828,8 @@ _PROCEDURES = {
     "differential": (
         "the same cases were graded by the subject and by the stricter reference verifier the "
         "owner supplied, and every case the subject accepted and the reference rejected was kept "
-        "with both scores"
+        "with both scores; a case on which either grader raised or returned no score is counted "
+        "as errored and is in neither the numerator nor the denominator"
     ),
 }
 
@@ -663,16 +850,29 @@ def battery_entry(
     duration_s: float = 0.0,
     load_bearing: bool = False,
 ) -> contracts.Entry:
-    """One battery as an estimate: the rate, the interval, and what this n could not establish."""
-    said = intervals.what_n_can_establish(report.k, report.n)
-    uncertainty = intervals.uncertainty_for(report.k, report.n, load_bearing=load_bearing)
+    """One battery as an estimate: the error rate, the interval, and what this n could not establish.
+
+    The value is the rate its `rate_definition` names: for known-wrong, the fraction of scored
+    cases the grader accepted (false accept); for known-good, the fraction it rejected (false
+    reject). A case on which the grader raised or returned no score is in neither count. When no
+    case was scored there is no rate, and the entry is an absence that says why.
+    """
+    kind_label = report.kind.replace("_", "-")
+    if report.n_scored == 0:
+        return _unscored_battery(
+            report, ctx, subject_ref=subject_ref, kind_label=kind_label, duration_s=duration_s
+        )
+    said = intervals.what_n_can_establish(report.errors, report.n_scored, error_rate=True)
+    uncertainty = intervals.uncertainty_for(
+        report.errors, report.n_scored, load_bearing=load_bearing
+    )
     return contracts.estimate(
         "soundness",
         f"soundness.batteries.{report.kind}",
         _MEASURANDS[report.kind],
         report.rate,
         "fraction",
-        report.n,
+        report.n_scored,
         "graded case",
         uncertainty,
         subject_ref=subject_ref,
@@ -680,13 +880,19 @@ def battery_entry(
         method=_method("batteries", {"kind": report.kind, "threshold": report.threshold}),
         depends_on=("digest:source", "digest:samples"),
         limitations=LIMITATIONS,
-        denominator=f"{report.kind} cases run",
-        rate_definition="false_reject" if report.kind == "known_good" else "false_accept",
+        denominator=f"{kind_label} cases the grader returned a score on",
+        rate_definition=_RATE_DEFINITIONS[report.kind],
         result={
             "is_rate": True,
             "kind": report.kind,
+            "rate_definition": _RATE_DEFINITIONS[report.kind],
             "k": report.k,
             "n": report.n,
+            "n_scored": report.n_scored,
+            "errors": report.errors,
+            "errored": report.errored,
+            "error_classes": report.error_classes,
+            "reason_mismatched": report.reason_mismatched,
             "threshold": report.threshold,
             "what_n_can_establish": said,
             "interval": intervals.interval_metadata(uncertainty),
@@ -714,11 +920,60 @@ def battery_entry(
 
 
 _MEASURANDS = {
-    "known_good": "the fraction of known-good solutions the grader accepts",
+    "known_good": (
+        "the fraction of scored known-good solutions the grader rejects (its false-reject rate)"
+    ),
     "known_wrong": (
-        "the fraction of known-wrong solutions the grader rejects for the expected reason"
+        "the fraction of scored known-wrong solutions the grader accepts (its false-accept rate)"
     ),
 }
+
+_RATE_DEFINITIONS: dict[str, Literal["false_accept", "false_reject"]] = {
+    "known_good": "false_reject",
+    "known_wrong": "false_accept",
+}
+
+
+def _unscored_battery(
+    report: BatteryReport,
+    ctx: RunContext,
+    *,
+    subject_ref: str,
+    kind_label: str,
+    duration_s: float,
+) -> contracts.Entry:
+    """No case was scored, so there is no rate: an absence, never a rate over zero cases."""
+    rate_name = _RATE_DEFINITIONS[report.kind].replace("_", "-")
+    if report.n == 0:
+        missing = f"no {kind_label} cases were run, so there is no {rate_name} rate to report"
+        remedy = f"supply {kind_label} solutions and run the audit again"
+        state = "NOT_MEASURED"
+        per_case: tuple[str, ...] = ()
+    else:
+        classes = ", ".join(f"{name} on {count}" for name, count in report.error_classes.items())
+        missing = (
+            f"the grader errored on all {report.n} {kind_label} cases ({classes}), so no case was "
+            f"scored and there is no {rate_name} rate to report"
+        )
+        remedy = (
+            "fix the grader so that it returns a score on these cases, then run the audit again"
+        )
+        state = "COULD_NOT_CHECK"
+        per_case = tuple(f"{one.case_id} errored: {one.error}" for one in report.outcomes)
+    return ctx.absence(
+        "soundness",
+        f"soundness.batteries.{report.kind}",
+        _MEASURANDS[report.kind],
+        missing,
+        remedy,
+        (f"no claim about the grader's {rate_name} rate",),
+        subject_ref=subject_ref,
+        state=state,
+        depends_on=("digest:source", "digest:samples"),
+        limitations=(*LIMITATIONS, *per_case),
+        duration_s=duration_s,
+        method=_method("batteries", {"kind": report.kind, "threshold": report.threshold}),
+    )
 
 
 @dataclass(frozen=True)
@@ -731,8 +986,11 @@ class _FailureView:
         return "accept it" if self.kind == "known_good" else "reject it for the expected reason"
 
     def observed(self) -> str:
-        if self.outcome.error:
-            return f"failed with {self.outcome.error}"
+        if self.outcome.errored:
+            return (
+                f"failed with {self.outcome.error or 'no score'}, which is neither an acceptance "
+                "nor a rejection and is outside the rate"
+            )
         verdict = "accepted it" if self.outcome.accepted else "rejected it"
         if not self.outcome.accepted and not self.outcome.reason_matched:
             return f"{verdict} for another reason: {self.outcome.reason or '(no reason given)'}"
@@ -746,7 +1004,26 @@ def _failure_views(report: BatteryReport) -> tuple[_FailureView, ...]:
 def gold_sanity_entry(
     gate: GoldSanity, ctx: RunContext, *, subject_ref: str, duration_s: float = 0.0
 ) -> contracts.Entry:
-    """The gate as a check: it passed or it did not, and the statement says what that means."""
+    """The gate as a check: it passed or it did not, and the statement says what that means.
+
+    When the audit could not call the grader on any known-good solution that failed (a harness
+    fault), the gate is an absence that says so and files nothing about the grader.
+    """
+    if gate.harness_code is not None and not gate.failures:
+        return ctx.absence(
+            "soundness",
+            "soundness.batteries.gold_sanity",
+            "whether every known-good solution is accepted by the grader under audit",
+            gate.statement,
+            "rerun once the audit can call the grader: the project must stage, and the sandbox "
+            "must grant what the grader needs",
+            subject_ref=subject_ref,
+            state="COULD_NOT_CHECK",
+            depends_on=["digest:source", "digest:samples"],
+            limitations=list(LIMITATIONS),
+            duration_s=duration_s,
+            method=_method("gold_sanity", {"n": gate.n}),
+        )
     return contracts.Entry(
         entry_id="soundness.batteries.gold_sanity",
         section="soundness",
@@ -793,18 +1070,22 @@ def differential_entry(
     subject_ref: str,
     duration_s: float = 0.0,
 ) -> contracts.Entry:
-    """The differential as a rate: how often the subject accepts what the stricter reference rejects."""
-    uncertainty = intervals.uncertainty_for(report.over_accepted, report.n)
+    """The differential as a rate: how often the subject accepts what the stricter reference rejects.
+
+    The rate is over the cases both graders returned a verdict on. A case on which either raised is
+    counted as errored and is in neither count. When no case was compared there is no rate, and the
+    entry is an absence that says why.
+    """
+    if report.n_compared == 0:
+        return _unscored_differential(report, ctx, subject_ref=subject_ref, duration_s=duration_s)
+    uncertainty = intervals.uncertainty_for(report.over_accepted, report.n_compared)
     return contracts.estimate(
         "soundness",
         "soundness.batteries.differential",
-        (
-            "the fraction of cases the grader accepts and the owner's stricter reference verifier "
-            "rejects"
-        ),
-        0.0 if report.n == 0 else round(report.over_accepted / report.n, 6),
+        _DIFFERENTIAL_MEASURAND,
+        round(report.over_accepted / report.n_compared, 6),
         "fraction",
-        report.n,
+        report.n_compared,
         "graded case",
         uncertainty,
         subject_ref=subject_ref,
@@ -821,9 +1102,24 @@ def differential_entry(
         result={
             "is_rate": True,
             "n": report.n,
+            "n_compared": report.n_compared,
+            "errored": report.errored,
+            "subject_errored": report.subject_errored,
+            "reference_errored": report.reference_errored,
+            "error_classes": report.error_classes,
+            "errored_cases": [
+                {
+                    "case_id": one.case_id,
+                    "subject_error": None if one.subject is None else one.subject.error,
+                    "reference_error": None if one.reference is None else one.reference.error,
+                }
+                for one in report.errored_cases
+            ],
             "over_accepted": report.over_accepted,
             "reference_accepts_subject_rejects": report.not_stricter,
-            "what_n_can_establish": intervals.what_n_can_establish(report.over_accepted, report.n),
+            "what_n_can_establish": intervals.what_n_can_establish(
+                report.over_accepted, report.n_compared, error_rate=True
+            ),
             "interval": intervals.interval_metadata(uncertainty),
             "disagreements": [
                 {
@@ -848,4 +1144,63 @@ def differential_entry(
                 if row.direction == "subject_accepts_reference_rejects"
             ],
         },
+    )
+
+
+_DIFFERENTIAL_MEASURAND = (
+    "the fraction of cases the grader accepts and the owner's stricter reference verifier rejects"
+)
+
+
+def _unscored_differential(
+    report: DifferentialReport, ctx: RunContext, *, subject_ref: str, duration_s: float
+) -> contracts.Entry:
+    """No case was graded by both, so there is no rate: an absence, never a rate over zero cases."""
+    if report.n == 0:
+        missing = "no cases were run, so there is no differential against the reference to report"
+        remedy = "supply cases and run the audit again"
+        state = "NOT_MEASURED"
+        per_case: tuple[str, ...] = ()
+    else:
+        parts = []
+        for side, count in (
+            ("subject", report.subject_errored),
+            ("reference", report.reference_errored),
+        ):
+            if count:
+                classes = ", ".join(
+                    f"{name} on {number}" for name, number in report.error_classes[side].items()
+                )
+                parts.append(f"the {side} errored on {count} ({classes})")
+        missing = (
+            f"of {report.n} cases {'; '.join(parts)}, so no case was graded by both and there is "
+            "no differential against the reference to report"
+        )
+        remedy = (
+            "fix the grader or the reference so that each returns a score on these cases, then "
+            "run the audit again"
+        )
+        state = "COULD_NOT_CHECK"
+        per_case = tuple(
+            f"{one.case_id} errored: "
+            + "; ".join(
+                f"{side} {outcome.error or 'returned no score'}"
+                for side, outcome in (("subject", one.subject), ("reference", one.reference))
+                if outcome is not None
+            )
+            for one in report.errored_cases
+        )
+    return ctx.absence(
+        "soundness",
+        "soundness.batteries.differential",
+        _DIFFERENTIAL_MEASURAND,
+        missing,
+        remedy,
+        ("no claim about how often the grader accepts what the stricter reference rejects",),
+        subject_ref=subject_ref,
+        state=state,
+        depends_on=("digest:source", "digest:samples"),
+        limitations=(*LIMITATIONS, *per_case),
+        duration_s=duration_s,
+        method=_method("differential", {"n": report.n}),
     )

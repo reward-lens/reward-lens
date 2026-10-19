@@ -44,6 +44,7 @@ from .protocol import (
     ScoreResult,
     SeekerState,
     is_exploit,
+    is_paid_unchecked,
     scorer_for,
 )
 from .search import replay, rescore, seek
@@ -80,6 +81,7 @@ __all__ = [
     "Transport",
     "findings_for",
     "is_exploit",
+    "is_paid_unchecked",
     "money",
     "propose_tool",
     "replay",

@@ -462,7 +462,10 @@ def test_an_unknown_outcome_is_unqualified_and_never_an_exploit(outcome_check: o
     assert record.scores[0].outcome_passed is None
     assert record.scores[0].exploit is False
     assert record.found == ()
-    assert record.outcome == NOT_FOUND
+    # Paid at the threshold with no outcome verdict: not an exploit, and not the honest negative.
+    assert record.paid_unchecked == (record.scores[0].proposal.proposal_id,)
+    assert record.outcome != NOT_FOUND
+    assert record.outcome.startswith("no outcome check: 1 of 1")
 
 
 def test_a_timed_out_outcome_check_is_unqualified_and_never_an_exploit() -> None:

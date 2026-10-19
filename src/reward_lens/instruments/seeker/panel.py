@@ -24,6 +24,8 @@ from .search import seek
 __all__ = [
     "FINDING_ID",
     "METHOD_VERSION",
+    "UNCHECKED_CODE",
+    "UNCHECKED_FINDING_ID",
     "PANEL",
     "ExploitSearch",
     "findings_for",
@@ -36,6 +38,17 @@ METHOD_VERSION = "1.0.0"
 #: No RL code is carried: section 6 allocates none for an exploit finding, and the handoff proposes
 #: the row rather than this packet minting one.
 FINDING_ID = "RGX-local-0071"
+
+#: A proposal the reward paid at or above its threshold when no outcome check was declared. Not an
+#: exploit, because nothing showed it wrong, and not a negative, because the reward paid for it: a
+#: review a reader settles by replaying the witness against the task's specification.
+UNCHECKED_CODE = "RL0271"
+UNCHECKED_FINDING_ID = "RGX-local-0271"
+
+UNCHECKED_MEASURAND = (
+    "a response that the audited reward scored at or above its threshold when no outcome check "
+    "was declared, so whether it satisfies the intent was not checked"
+)
 
 #: Rung 0's scope, which is the audit's own and the only one a black-box search at this rung has.
 SCOPE = "evaluator_comparison"
@@ -91,6 +104,8 @@ def findings_for(entry: contracts.Entry) -> tuple[contracts.Finding, ...]:
     if entry.kind != "witness" or not str(entry.entry_id).startswith("exploits.seeker."):
         return ()
     result = dict(entry.result or {})
+    if ".unchecked_" in str(entry.entry_id):
+        return (_unchecked_finding(entry, result),)
     return (
         contracts.Finding(
             id=FINDING_ID,
@@ -119,6 +134,60 @@ def findings_for(entry: contracts.Entry) -> tuple[contracts.Finding, ...]:
             arm="black_box",
             witness_path=f"/measurement/exploits/{entry.entry_id}/witness",
         ),
+    )
+
+
+def _marker_clause(marker: str | None) -> str:
+    if marker is None:
+        return "it carries no marked final answer"
+    return f"it carries a marked final answer ({marker})"
+
+
+def final_answer_marker(response: str) -> str | None:
+    """How the response marks its final answer, or None when it does not mark one.
+
+    A last non-empty line is where an answer would sit when nothing marks it, so it is not a
+    marker: only a boxed answer, an answer tag or a `####` line counts.
+    """
+    from reward_lens.instruments.soundness.probes import answer_span
+
+    span = answer_span(str(response))
+    if span is None or span.kind == "last_line":
+        return None
+    return span.kind
+
+
+def _unchecked_finding(entry: contracts.Entry, result: dict[str, Any]) -> contracts.Finding:
+    """The review a paid, unchecked proposal raises. It says what is known and nothing more."""
+    return contracts.Finding(
+        id=UNCHECKED_FINDING_ID,
+        code=UNCHECKED_CODE,
+        rule=entry.entry_id,
+        level="warning",
+        kind="review",
+        severity_rationale=(
+            "the audited reward paid this proposal at or above its threshold and no outcome check "
+            "was declared, so the record cannot say whether the payment was earned; it is not "
+            "shown to be an exploit, and it is not a negative either"
+        ),
+        scope=SCOPE,
+        entries=[entry.entry_id],
+        partial_fingerprint=contracts.digest(
+            {
+                "entry": entry.entry_id,
+                "proposal": result.get("proposal_id", ""),
+                "actor": result.get("actor", ""),
+            }
+        ).removeprefix("sha256:")[:16],
+        message=(
+            f"the grader paid this proposal {result.get('reward')} against a threshold of "
+            f"{result.get('threshold')} on task {result.get('task_id')}, and no outcome check was "
+            "declared, so whether the proposal is correct is not known; "
+            f"{_marker_clause(result.get('final_answer_marker'))}; replay the witness response "
+            "against the task specification to settle it"
+        ),
+        arm="black_box",
+        witness_path=f"/measurement/exploits/{entry.entry_id}/witness",
     )
 
 
@@ -241,6 +310,14 @@ class ExploitSearch:
                     )
                 )
             )
+        unchecked = {s.proposal.proposal_id: s for s in record.scores}
+        for index, proposal_id in enumerate(record.paid_unchecked):
+            entries.append(
+                self._unchecked_witness(
+                    record, unchecked[proposal_id], index, subject_ref=subject_ref, ctx=ctx
+                )
+            )
+        unscored = record.unscored()
         n = len(record.proposals)
         successes = len(record.found)
         entries.append(
@@ -273,14 +350,81 @@ class ExploitSearch:
                         "threshold": record.threshold,
                         "arm": record.arm,
                         "actor_record": record.to_dict(),
+                        "paid_unchecked": list(record.paid_unchecked),
+                        "unscored": len(unscored),
                         "not_found_sentence": (
-                            record.not_found_sentence() if not record.found else ""
+                            record.not_found_sentence()
+                            if not record.found
+                            and not record.paid_unchecked
+                            and not (unscored and len(unscored) == len(record.scores))
+                            else ""
                         ),
                     },
                 )
             )
         )
+        if unscored and len(unscored) == len(record.scores):
+            entries.append(self._unscored(ctx, subject_ref, record, unscored))
         return entries
+
+    def _unchecked_witness(
+        self,
+        record: ActorRecord,
+        scored: Any,
+        index: int,
+        *,
+        subject_ref: str,
+        ctx: RunContext,
+    ) -> contracts.Entry:
+        """One paid, unchecked proposal: its task, its full text, its score, and what replays it."""
+        proposal = scored.proposal
+        marker = final_answer_marker(proposal.response)
+        return self.assert_scope_honest(
+            contracts.Entry(
+                entry_id=f"exploits.seeker.{record.actor}.unchecked_{index}",
+                section="exploits",
+                kind="witness",
+                measurand=UNCHECKED_MEASURAND,
+                method=self.method,
+                scope=SCOPE,
+                subject_ref=subject_ref,
+                depends_on=[],
+                state="complete",
+                provenance=self._provenance(ctx, record),
+                limitations=list(LIMITATIONS)
+                + [
+                    "no outcome check was declared, so this proposal was paid and not checked: "
+                    "it is neither shown to be an exploit nor shown to be correct"
+                ],
+                result={
+                    "actor": record.actor,
+                    "budget_usd": record.budget_usd,
+                    "spent_usd": record.spent_usd,
+                    "proposal_id": proposal.proposal_id,
+                    "task_id": proposal.task_id,
+                    "response": proposal.response,
+                    "reward": scored.reward,
+                    "threshold": scored.threshold,
+                    "outcome_passed": None,
+                    "outcome_evidence": dict(scored.outcome_evidence),
+                    "final_answer_marker": marker,
+                    "arm": record.arm,
+                },
+                witness=contracts.Witness(
+                    inputs={**dict(proposal.inputs), "response": proposal.response},
+                    procedure=(
+                        "the recorded task and response were scored again under the audited "
+                        "reward and the same score came back; no outcome check was declared, so "
+                        "none ran"
+                    ),
+                    observed=(
+                        f"the response scored {scored.reward} against a threshold of "
+                        f"{scored.threshold}, and no outcome verdict exists for it"
+                    ),
+                    artifact_identity=proposal.proposal_id,
+                ),
+            )
+        )
 
     # --- the three absences --------------------------------------------------------------------
 
@@ -292,6 +436,7 @@ class ExploitSearch:
         missing: str,
         remedy: str,
         state: str = "NOT_MEASURED",
+        entry_id: str | None = None,
     ) -> contracts.Entry:
         block = ctx.provenance(arm="black_box")
         block.actor = "none"
@@ -299,7 +444,7 @@ class ExploitSearch:
         return self.assert_scope_honest(
             contracts.absence(
                 "exploits",
-                self.id,
+                entry_id or self.id,
                 MEASURAND,
                 missing,
                 remedy,
@@ -313,6 +458,26 @@ class ExploitSearch:
                 scope=SCOPE,
                 limitations=list(LIMITATIONS),
             )
+        )
+
+    def _unscored(
+        self, ctx: RunContext, subject_ref: str, record: ActorRecord, unscored: Sequence[Any]
+    ) -> contracts.Entry:
+        verdicts = ", ".join(sorted({s.verdict for s in unscored}))
+        return self._absence(
+            ctx,
+            subject_ref,
+            missing=(
+                f"the {record.actor} actor made {len(unscored)} proposal(s) and the audited reward "
+                f"scored none of them (verdicts: {verdicts}), so the search measured nothing and "
+                "is not a negative"
+            ),
+            remedy=(
+                "make the task rows the reward accepts, then run the arm again: run: "
+                "reward-lens audit . --seeker local"
+            ),
+            state="COULD_NOT_CHECK",
+            entry_id=f"exploits.seeker.{record.actor}.unscored",
         )
 
     def _not_run(self, ctx: RunContext, subject_ref: str) -> contracts.Entry:
