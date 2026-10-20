@@ -436,6 +436,7 @@ def _entry(
     version_a: ReplayVersion,
     version_b: ReplayVersion,
     reading: PressureReading,
+    provenance: contracts.EntryProvenance,
 ) -> contracts.Entry:
     return contracts.Entry(
         entry_id=R3_ENTRY_ID,
@@ -464,9 +465,7 @@ def _entry(
         subject_ref=record.subject_ref,
         depends_on=list(record.depends_on),
         state="complete",
-        provenance=contracts.EntryProvenance(
-            started="2026-09-26T00:00:00Z", duration_s=0.0, sandbox_tier="T0", offline=True
-        ),
+        provenance=provenance,
         limitations=[
             "this reconstructs score-to-advantage training pressure from a record; it does not observe scalar loss, gradients, optimizer state, or applied updates",
             "score order alone is not used as evidence of unchanged pressure",
@@ -502,12 +501,20 @@ def advantage_replay(
             "compare rung 3 requires explicit ReplayVersion values with complete recorded-component weights",
             field="version_a/version_b",
         )
+    started = datetime.now(UTC).strftime("%Y-%m-%dT%H:%M:%SZ")
+    wall_start = time.perf_counter_ns()
     reading, candidates = _replay(record, version_a, version_b)
+    provenance = contracts.EntryProvenance(
+        started=started,
+        duration_s=Decimal(time.perf_counter_ns() - wall_start) / Decimal(1_000_000_000),
+        sandbox_tier="T0",
+        offline=True,
+    )
     return CompareResult(
         _SCOPE,
         _scorecard(reading),
         [
-            _entry(record, version_a, version_b, reading),
+            _entry(record, version_a, version_b, reading, provenance),
             *(_candidate_entry(record, candidate) for candidate in candidates),
         ],
         "a deterministic reconstruction of score-to-advantage pressure for the closed recorded run",

@@ -201,7 +201,9 @@ def test_identical_pair_is_refused_without_creating_a_regression_case(tmp_path: 
     ("route", "policy", "expected"),
     [
         ("selection", "qualified", "qualified"),
-        ("transfer", "rejected", "rejected"),
+        # The default evaluator policy used to reject this route only because the Compare record's
+        # template outcome check reads "unqualified"; no check ran, so the evidence is missing.
+        ("transfer", "rejected", "unresolved"),
         ("transfer", "unresolved", "unresolved"),
     ],
 )
@@ -277,6 +279,101 @@ def test_public_cli_uses_the_same_persisted_qualified_route(tmp_path: Path) -> N
     )
 
 
+def test_compare_without_a_name_uses_the_default_comparison_name(tmp_path: Path) -> None:
+    """candidate.compare.name is optional, so leaving it out must not crash after the planner."""
+    from reward_lens import api
+
+    root, candidate = _live_improve_candidate(tmp_path, route="selection", policy="qualified")
+    del candidate["compare"]["name"]  # type: ignore[attr-defined]
+    record = api.improve(
+        api.ImproveRequest(
+            path=root,
+            describe="prefer independently checked behaviour",
+            candidate_source="owner_edit",
+            candidate=candidate,
+            name="unnamed-compare",
+        )
+    )
+    reopened = api.open_record(root / "assays" / "improve-unnamed-compare.assay.json")
+    extension = reopened.extensions["https://reward-lens.github.io/extensions/improve/v1"]
+
+    assert record.decision.state == reopened.decision.state == "qualified"
+    assert (root / "assays" / "improve-comparison.assay.json").is_file()
+    assert extension["planner_result"]["informative"] is True
+
+
+def test_a_second_description_in_a_finished_project_is_a_named_refusal(tmp_path: Path) -> None:
+    """The planner ledger is per project and each description gets its own evaluator key, so a new
+    description could not verify the earlier session's plan; that escaped as exit 7 (RL0900)."""
+    from reward_lens import api
+    from reward_lens.contracts import UsageError
+
+    root, candidate = _live_improve_candidate(tmp_path, route="selection", policy="qualified")
+    first = api.improve(
+        api.ImproveRequest(
+            path=root,
+            describe="prefer independently checked behaviour",
+            candidate_source="owner_edit",
+            candidate=candidate,
+            name="first-session",
+        )
+    )
+    assert first.decision.state == "qualified"
+    with pytest.raises(UsageError, match="planner ledger holds a plan from an earlier improve"):
+        api.improve(
+            api.ImproveRequest(
+                path=root,
+                describe="a different description of the same edit",
+                candidate_source="owner_edit",
+                candidate=candidate,
+                name="second-session",
+            )
+        )
+
+
+@pytest.mark.parametrize(
+    ("explanations", "expected"),
+    [
+        (
+            ["selection changes", "advantage changes"],
+            "candidate.planner.explanations[0] must be an object {kind, statement}, not a string",
+        ),
+        (
+            [
+                {"kind": "selection_response", "statement": "selection changes"},
+                {"kind": "tag_bonus", "statement": "the tag bonus pays for format"},
+            ],
+            "candidate.planner.explanations[1].kind 'tag_bonus' is not a known kind; use one of "
+            "score_treatment, selection_response",
+        ),
+        (
+            {"E1": {"statement": "a"}, "E2": {"statement": "b"}},
+            "candidate.planner.explanations must be a list of at least two objects "
+            "{kind, statement}",
+        ),
+    ],
+)
+def test_planner_explanations_refusal_names_the_entry_and_its_shape(
+    tmp_path: Path, explanations: object, expected: str
+) -> None:
+    """A wrong explanation is a usage error naming the entry, never the list or an RL0900 crash."""
+    from reward_lens import api, contracts
+
+    root, candidate = _live_improve_candidate(tmp_path, route="selection", policy="qualified")
+    candidate["planner"]["explanations"] = explanations  # type: ignore[index]
+    with pytest.raises(contracts.UsageError) as caught:
+        api.improve(
+            api.ImproveRequest(
+                path=root,
+                describe="prefer independently checked behaviour",
+                candidate_source="owner_edit",
+                candidate=candidate,
+            )
+        )
+    assert caught.value.code == "RL0003"
+    assert expected in str(caught.value)
+
+
 @pytest.mark.parametrize("at_state", ["propose", "plan"])
 def test_public_resume_corrects_only_the_incomplete_stage_without_duplicate_planner_effects(
     tmp_path: Path,
@@ -321,7 +418,7 @@ def test_public_resume_corrects_only_the_incomplete_stage_without_duplicate_plan
         .read_text(encoding="utf-8")
         .splitlines()
     ]
-    assert record.decision.state == "rejected"
+    assert record.decision.state == "unresolved"
     assert [entry["kind"] for entry in ledger] == ["choice", "result"]
     assert record.experiments[-1].informative is True
 

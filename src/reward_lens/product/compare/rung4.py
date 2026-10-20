@@ -883,10 +883,32 @@ class ControlledUpdateEvidence:
         if actual != dict(self.identities):
             raise ValueError("controlled update execution identities do not match the retained run")
         if self.execution_profile:
-            _validate_coding_execution(result, self.execution_profile)
+            _validate_profile_execution(result, self.execution_profile)
         _validate_execution_source(
             result, actual, self.trace, self.source_binding, self.execution_profile
         )
+
+
+def _execution_profile_key(execution_profile: Mapping[str, Any]) -> str:
+    """The serialised key under which a producer profile's execution facts are retained."""
+    from .rung4_trl116 import PEFT_UPDATE_PROFILE
+
+    return (
+        "peft_execution"
+        if execution_profile.get("profile") == PEFT_UPDATE_PROFILE
+        else "coding_execution"
+    )
+
+
+def _validate_profile_execution(
+    result: ControlledUpdateResult, execution_profile: Mapping[str, Any]
+) -> None:
+    from .rung4_trl116 import PEFT_UPDATE_PROFILE, validate_peft_execution
+
+    if execution_profile.get("profile") == PEFT_UPDATE_PROFILE:
+        validate_peft_execution(result, execution_profile)
+    else:
+        _validate_coding_execution(result, execution_profile)
 
 
 def build_cpu_controlled_update(
@@ -1046,10 +1068,12 @@ class ControlledUpdateRecord:
 
 
 def _profile(result: ControlledUpdateResult) -> dict[str, Any]:
+    # The adapter key is written only off the 1.10.0 default so existing identities hold.
     return {
         "version": result.profile.version,
         "mutable_objects": list(result.profile.mutable_objects),
         "fingerprint": result.profile.fingerprint,
+        **({"adapter": result.profile.adapter} if result.profile.adapter != "trl110" else {}),
     }
 
 
@@ -1156,7 +1180,11 @@ def _execution_artifact_payload(
 ) -> dict[str, Any]:
     """The retained JCS artifact: actual update facts plus the executing module bytes."""
     return {
-        **({"coding_execution": dict(execution_profile)} if execution_profile else {}),
+        **(
+            {_execution_profile_key(execution_profile): dict(execution_profile)}
+            if execution_profile
+            else {}
+        ),
         "schema": "reward-lens.controlled-update-execution/v1",
         "config_digest": config_digest,
         "declared_subject_ref": subject_ref,
@@ -1381,7 +1409,7 @@ def _execution_trace(
             )
         ),
         framework="trl",
-        framework_version="1.10.0",
+        framework_version=result.profile.version,
         limitations=("mechanism conformance only; not a behavioural result",),
     )
 
@@ -1593,7 +1621,8 @@ def _entry(record: ControlledUpdateRecord) -> contracts.Entry:
         "claim_boundary": record.claim_boundary,
     }
     if record.evidence.execution_profile:
-        result["coding_execution"] = dict(record.evidence.execution_profile)
+        key = _execution_profile_key(record.evidence.execution_profile)
+        result[key] = dict(record.evidence.execution_profile)
     return contracts.Entry(
         entry_id=_ENTRY_ID,
         section="reward_statistics",
@@ -1608,11 +1637,11 @@ def _entry(record: ControlledUpdateRecord) -> contracts.Entry:
                     "trace_execution_identities": dict(record.evidence.identities),
                     "controlled_result": result["controlled_result"],
                     "arm_results": arms,
-                    **(
-                        {"coding_execution": result["coding_execution"]}
-                        if "coding_execution" in result
-                        else {}
-                    ),
+                    **{
+                        key: result[key]
+                        for key in ("coding_execution", "peft_execution")
+                        if key in result
+                    },
                 }
             ),
             procedure="freeze one actual scored replay, restore the declared state before each null, candidate, and placebo update, then retain strict product ArmResults",

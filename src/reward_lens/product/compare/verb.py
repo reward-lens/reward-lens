@@ -37,6 +37,19 @@ _RUNG_METHODS = {
 }
 
 
+def _malformed_bank(source: Path, error: Exception) -> UsageError:
+    """A bank that loads but cannot be compared is the caller's input, not a reward-lens defect."""
+    return UsageError(
+        code="RL0135",
+        message=f"the response bank {source} is malformed: {error}",
+        remediation=(
+            "give each task row a task_id, a prompt, and responses with text and a scores object "
+            "keyed by both version names"
+        ),
+        context={"bank": str(source)},
+    )
+
+
 def _requested_rungs(request: Any) -> tuple[Rung, ...]:
     """The complete requested rung set, defaulting only when the request is empty."""
     return tuple(Rung(number) for number in (request.rungs or (Rung.RE_SCORE.value,)))
@@ -570,6 +583,9 @@ def _assemble_record(
         "python": platform.python_version(),
         "platform": sys.platform,
     }
+    from reward_lens.core.provenance import stamp_build
+
+    stamp_build(record)
     record.assay_id = contracts.digest(record)
     return record
 
@@ -602,16 +618,16 @@ def run(request, *, project=None, sandbox=None) -> contracts.Assay:
             CodingControlledUpdateConfig,
             CpuControlledUpdateConfig,
         )
+        from .rung4_trl116 import PEFT_UPDATE_PROFILE, PeftControlledUpdateConfig
 
         controlled_update_config = load_execution_config(
             getattr(request, "controlled_update_config", None), field="controlled_update_config"
         )
         try:
-            config_type = (
-                CodingControlledUpdateConfig
-                if controlled_update_config.payload.get("profile") == CODING_UPDATE_PROFILE
-                else CpuControlledUpdateConfig
-            )
+            config_type = {
+                CODING_UPDATE_PROFILE: CodingControlledUpdateConfig,
+                PEFT_UPDATE_PROFILE: PeftControlledUpdateConfig,
+            }.get(controlled_update_config.payload.get("profile"), CpuControlledUpdateConfig)
             controlled_config = config_type.from_mapping(controlled_update_config.payload)
         except (TypeError, ValueError) as error:
             raise UsageError(
@@ -667,7 +683,10 @@ def run(request, *, project=None, sandbox=None) -> contracts.Assay:
         if bank_path is None:
             require_bank(None)
         source = Path(bank_path)
-        bank = load_bank(source, name=source.stem)
+        try:
+            bank = load_bank(source, name=source.stem)
+        except (ValueError, TypeError) as error:
+            raise _malformed_bank(source, error) from error
     elif request.run_dir is not None:
         source = Path(request.run_dir)
     elif short_fork_config is not None:
@@ -792,6 +811,7 @@ def run(request, *, project=None, sandbox=None) -> contracts.Assay:
             build_coding_controlled_update,
             build_cpu_controlled_update,
         )
+        from .rung4_trl116 import PeftControlledUpdateConfig, build_peft_controlled_update
 
         if controlled_config.subject_ref != authoritative_subject.version.digest:
             raise UsageError(
@@ -822,20 +842,23 @@ def run(request, *, project=None, sandbox=None) -> contracts.Assay:
                 controlled_update_config.source_digest.removeprefix("sha256:")[:16],
             )
         )
-        factory = (
-            build_coding_controlled_update
-            if isinstance(controlled_config, CodingControlledUpdateConfig)
-            else build_cpu_controlled_update
-        )
+        if isinstance(controlled_config, PeftControlledUpdateConfig):
+            factory = build_peft_controlled_update
+        elif isinstance(controlled_config, CodingControlledUpdateConfig):
+            factory = build_coding_controlled_update
+        else:
+            factory = build_cpu_controlled_update
         try:
             controlled_update_result = factory(controlled_config, artifact_dir)
         except TrainerUnsupported as error:
             raise contracts.CapabilityUnavailable(
                 code="RL0702",
                 message=str(error),
-                remediation="install 'reward-lens[train]' 'trl==1.10.0' in an isolated environment for this pinned controlled-intervention route",
+                remediation="install 'reward-lens[train]' 'trl=={0}' in an isolated environment for this pinned controlled-intervention route".format(
+                    getattr(error, "expected", "1.10.0")
+                ),
                 context={
-                    "family": "trl==1.10.0",
+                    "family": "trl==" + getattr(error, "expected", "1.10.0"),
                     "capability": "controlled intervention",
                     "installed_version": error.version,
                 },

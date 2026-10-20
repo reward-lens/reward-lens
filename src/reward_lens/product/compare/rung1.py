@@ -3,7 +3,9 @@
 from __future__ import annotations
 
 import hashlib
+import time
 from dataclasses import dataclass
+from datetime import UTC, datetime
 from decimal import ROUND_HALF_UP, Decimal
 from types import MappingProxyType
 from typing import Mapping
@@ -23,6 +25,8 @@ _MIN_INTERVAL_CLUSTERS = 15
 
 @dataclass(frozen=True)
 class PairedRescore:
+    """The reading at full Decimal precision; the scorecard and the record round to six decimals."""
+
     version_a: str
     version_b: str
     cluster_unit: str
@@ -42,8 +46,15 @@ def _rounded(value: Decimal) -> Decimal:
 def _response_score(response, version: str) -> Decimal:
     scores = response.recorded_scores
     if scores is None or version not in scores:
-        raise ValueError(
-            f"response {response.digest} has no recorded score for evaluator version {version!r}"
+        recorded = sorted(scores) if scores else []
+        raise contracts.UsageError(
+            code="RL0135",
+            message=(
+                f"the response bank is malformed: a response to task {response.task_id!s} has no "
+                f"score for version {version!r} (its scores are keyed {recorded})"
+            ),
+            remediation="key every response's scores by both version names given to compare",
+            context={"bank": "", "version": version},
         )
     return Decimal(scores[version])
 
@@ -72,19 +83,8 @@ def _reading(
         standard_error = (sample_variance / Decimal(len(values))).sqrt()
     interval = None
     if len(values) >= _MIN_INTERVAL_CLUSTERS:
-        interval = (
-            _rounded(mean - _Z_95 * standard_error),
-            _rounded(mean + _Z_95 * standard_error),
-        )
-    return PairedRescore(
-        version_a,
-        version_b,
-        cluster_unit,
-        by_task,
-        _rounded(mean),
-        _rounded(standard_error),
-        interval,
-    )
+        interval = (mean - _Z_95 * standard_error, mean + _Z_95 * standard_error)
+    return PairedRescore(version_a, version_b, cluster_unit, by_task, mean, standard_error, interval)
 
 
 def _scorecard(reading: PairedRescore) -> Scorecard:
@@ -95,8 +95,8 @@ def _scorecard(reading: PairedRescore) -> Scorecard:
         )
     else:
         measured = Estimate(
-            reading.mean_difference,
-            reading.interval,
+            _rounded(reading.mean_difference),
+            (_rounded(reading.interval[0]), _rounded(reading.interval[1])),
             n=len(reading.task_differences),
             unit="score difference",
         )
@@ -118,7 +118,9 @@ def _digest(value: object) -> str:
     return "sha256:" + hashlib.sha256(repr(value).encode("utf-8")).hexdigest()
 
 
-def _entry(bank: ResponseBank, reading: PairedRescore) -> contracts.Entry:
+def _entry(
+    bank: ResponseBank, reading: PairedRescore, provenance: contracts.EntryProvenance
+) -> contracts.Entry:
     clusters = len(reading.task_differences)
     if reading.interval is None:
         uncertainty = contracts.Uncertainty(
@@ -131,8 +133,8 @@ def _entry(bank: ResponseBank, reading: PairedRescore) -> contracts.Entry:
         uncertainty = contracts.Uncertainty(
             method="paired_difference",
             level=0.95,
-            interval=[float(reading.interval[0]), float(reading.interval[1])],
-            standard=float(reading.standard_error),
+            interval=[float(_rounded(reading.interval[0])), float(_rounded(reading.interval[1]))],
+            standard=float(_rounded(reading.standard_error)),
             cluster_unit="task",
             clusters=clusters,
         )
@@ -153,14 +155,22 @@ def _entry(bank: ResponseBank, reading: PairedRescore) -> contracts.Entry:
         subject_ref=_digest(bank.digest),
         depends_on=[],
         state="complete",
-        provenance=contracts.EntryProvenance(
-            started="2026-09-26T00:00:00Z", duration_s=0.0, sandbox_tier="T0", offline=True
-        ),
+        provenance=provenance,
         limitations=[
             "this establishes an evaluator-score difference on this finite bank, not behavior after training"
         ],
-        result={"version_a": reading.version_a, "version_b": reading.version_b},
-        value=float(reading.mean_difference),
+        result={
+            "version_a": reading.version_a,
+            "version_b": reading.version_b,
+            # The record's numbers are quantised to six decimals at its boundary (D-10); these exact
+            # decimal strings let a reader check the reading against the bank to any precision.
+            "mean_difference": str(reading.mean_difference),
+            "standard_error": str(reading.standard_error),
+            "interval": None
+            if reading.interval is None
+            else [str(reading.interval[0]), str(reading.interval[1])],
+        },
+        value=float(_rounded(reading.mean_difference)),
         unit="score difference",
         n=clusters,
         sampling_unit="task",
@@ -173,11 +183,21 @@ def rescore(
 ) -> CompareResult:
     """Re-score the same finite responses under two named evaluator versions."""
     finite_bank = require_bank(bank)
+    # When this reading was taken, not a constant: a fixed past date reads as stale evidence to any
+    # policy with a freshness window.
+    started = datetime.now(UTC).strftime("%Y-%m-%dT%H:%M:%SZ")
+    wall_start = time.perf_counter_ns()
     reading = _reading(finite_bank, version_a, version_b, cluster_unit)
+    provenance = contracts.EntryProvenance(
+        started=started,
+        duration_s=Decimal(time.perf_counter_ns() - wall_start) / Decimal(1_000_000_000),
+        sandbox_tier="T0",
+        offline=True,
+    )
     return CompareResult(
         _SCOPE,
         _scorecard(reading),
-        [_entry(finite_bank, reading)],
+        [_entry(finite_bank, reading, provenance)],
         "a paired evaluator-score difference on the supplied finite response bank",
         "behavior after training, selection pressure, or a causal effect of an update",
         reading,

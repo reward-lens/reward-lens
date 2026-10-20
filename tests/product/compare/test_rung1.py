@@ -5,10 +5,12 @@ from __future__ import annotations
 import hashlib
 import importlib
 import json
+import math
 import shutil
 import subprocess
 import sys
 from decimal import Decimal
+from fractions import Fraction
 from pathlib import Path
 
 import pytest
@@ -668,3 +670,190 @@ def test_package_reexports_remain_public_without_polluting_root_help_imports() -
     )
 
     assert result.stdout.rsplit("PYDANTIC=", 1)[1].strip() == "False"
+
+
+def test_rung_one_and_three_entries_record_when_they_were_measured(tmp_path: Path) -> None:
+    """Both entries carried started 2026-09-26T00:00:00Z whatever the date, which any policy with a
+    freshness window reads as stale evidence."""
+    from datetime import UTC, datetime, timedelta
+
+    from reward_lens import api
+
+    root = _project(tmp_path / "fresh-project")
+    before = datetime.now(UTC).replace(microsecond=0)
+    record = api.compare(
+        api.CompareRequest(
+            baseline="v1",
+            candidate="v2",
+            bank=_write_bank(root / "known-pairs.jsonl"),
+            project=root,
+            rungs=(1, 3),
+            run_dir=_replay_run(tmp_path / "fresh-run"),
+            baseline_config=_replay_config(root / "v1.json", "v1", offset="0"),
+            candidate_config=_replay_config(root / "v2.json", "v2", offset="-3"),
+            name="fresh-provenance",
+        )
+    )
+    after = datetime.now(UTC) + timedelta(seconds=1)
+    entries = {entry.entry_id: entry for entry in record.measurement.reward_statistics}
+    for entry_id in ("reward_statistics.evaluator_rescore", "reward_statistics.advantage_replay"):
+        started = entries[entry_id].provenance.started
+        stamp = (
+            started
+            if isinstance(started, datetime)
+            else datetime.fromisoformat(str(started).replace("Z", "+00:00"))
+        )
+        assert before <= stamp <= after, (entry_id, started)
+
+
+@pytest.mark.parametrize(
+    ("rows", "expected"),
+    [
+        (
+            [{"task_id": "t0", "prompt": "p", "responses": [{"text": "a", "scores": {"v1": 1}}]}],
+            "has no score for version 'v2'",
+        ),
+        ([{"name": "another-bank"}], "does not match source"),
+        ([{"name": "bad"}, {"task_id": "t0", "prompt": "p"}], "needs responses or chosen"),
+    ],
+)
+def test_a_malformed_bank_is_a_usage_refusal_not_a_defect(
+    tmp_path: Path, rows: list, expected: str
+) -> None:
+    """A missing per-version score, a metadata name that does not match, or a row with no
+    responses each exited 7 as RL0900, a reward-lens defect; they are the caller's input."""
+    from reward_lens import api
+
+    root = _project(tmp_path / "bad-bank-project")
+    bank = root / "bad.jsonl"
+    bank.write_text("".join(json.dumps(row) + "\n" for row in rows))
+    with pytest.raises(UsageError, match=expected) as caught:
+        api.compare(
+            api.CompareRequest(
+                baseline="v1", candidate="v2", bank=bank, project=root, rungs=(1,), name="bad"
+            )
+        )
+    assert caught.value.code == "RL0135"
+
+
+def _difference_bank(differences: list[Decimal]) -> ResponseBank:
+    """One response per task, scored 0 under v1 and its difference under v2."""
+    tasks = tuple(TaskId(f"t{index:02d}") for index in range(len(differences)))
+    return ResponseBank(
+        id="differences",
+        digest="differences-digest",
+        provenance=BankProvenance("differences.jsonl", None, None, "source-digest"),
+        tasks=tasks,
+        responses={
+            task: (Response(f"r{task}", task, "x", {"v1": Decimal(0), "v2": difference}),)
+            for task, difference in zip(tasks, differences, strict=True)
+        },
+    )
+
+
+def _exact_reading(task_means: list[Fraction]) -> tuple[Fraction, float]:
+    mean = sum(task_means, Fraction(0)) / len(task_means)
+    variance = sum(((value - mean) ** 2 for value in task_means), Fraction(0)) / (
+        len(task_means) - 1
+    )
+    return mean, math.sqrt(variance / len(task_means))
+
+
+def test_rescore_reports_exact_values_beside_the_six_decimal_record_numbers() -> None:
+    """Rung 1 quantized its reading to 1e-6, so a mean of 1/3 read 0.333333 everywhere and could
+    not be checked against the bank beyond six decimals. The record's numbers keep the schema's six
+    decimals; the reading and the entry's result carry the exact values."""
+    differences = [Decimal(1)] * 7 + [Decimal(0)] * 14
+    mean, standard_error = _exact_reading([Fraction(value) for value in differences])
+    low, high = float(mean) - 1.959964 * standard_error, float(mean) + 1.959964 * standard_error
+
+    result = rescore(_difference_bank(differences), "v1", "v2")
+    entry = result.entries[0]
+
+    assert abs(Fraction(result.reading.mean_difference) - mean) < Fraction(1, 10**25)
+    assert abs(Fraction(Decimal(entry.result["mean_difference"])) - mean) < Fraction(1, 10**25)
+    assert float(Decimal(entry.result["standard_error"])) == pytest.approx(standard_error, abs=1e-15)
+    assert [float(Decimal(end)) for end in entry.result["interval"]] == pytest.approx(
+        [low, high], abs=1e-12
+    )
+    assert entry.n == entry.uncertainty.clusters == 21
+    assert entry.value == 0.333333
+    assert entry.uncertainty.standard == round(standard_error, 6)
+    assert entry.uncertainty.interval == [round(low, 6), round(high, 6)]
+
+    shown = result.scorecard.rows[0].value
+    assert shown.value == Decimal("0.333333")
+    assert shown.interval == (
+        Decimal(str(low)).quantize(Decimal("0.000001")),
+        Decimal(str(high)).quantize(Decimal("0.000001")),
+    )
+
+
+def test_rescore_keeps_a_half_quantum_mean_exact_beside_its_rounded_record_value() -> None:
+    result = rescore(_difference_bank([Decimal("0.0000005")] * 15), "v1", "v2")
+    entry = result.entries[0]
+
+    assert result.reading.mean_difference == Decimal("0.0000005")
+    assert Decimal(entry.result["mean_difference"]) == Decimal("0.0000005")
+    assert [Decimal(end) for end in entry.result["interval"]] == [Decimal("0.0000005")] * 2
+    assert entry.value == 0.000001
+    assert result.scorecard.rows[0].value.value == Decimal("0.000001")
+
+
+def test_a_below_floor_rescore_keeps_its_full_precision_value_without_an_interval() -> None:
+    result = rescore(_difference_bank([Decimal(1), Decimal(0), Decimal(0)]), "v1", "v2")
+    entry = result.entries[0]
+
+    assert abs(float(Decimal(entry.result["mean_difference"])) - 1 / 3) < 1e-15
+    assert entry.value == 0.333333
+    assert entry.uncertainty.interval is None
+    assert entry.result["interval"] is None
+
+
+def test_a_persisted_compare_record_reopens_with_the_full_precision_rung_one_value(
+    tmp_path: Path,
+) -> None:
+    root = _project(tmp_path / "precision-project")
+    rows = [{"name": "ninths"}]
+    for index in range(21):
+        paid = 1 if index < 7 else 0
+        rows.append(
+            {
+                "task_id": f"t{index:02d}",
+                "responses": [
+                    {"text": "a", "scores": {"v1": 0, "v2": paid}},
+                    {"text": "b", "scores": {"v1": 0, "v2": 0}},
+                    {"text": "c", "scores": {"v1": 1, "v2": 1}},
+                ],
+            }
+        )
+    bank = root / "ninths.jsonl"
+    bank.write_text("".join(json.dumps(row) + "\n" for row in rows), encoding="utf-8")
+    task_means = [Fraction(1, 3)] * 7 + [Fraction(0)] * 14
+    mean, standard_error = _exact_reading(task_means)
+
+    from reward_lens import api
+    from reward_lens.store import Project
+
+    record = api.compare(
+        api.CompareRequest(
+            baseline="v1", candidate="v2", bank=bank, project=root, rungs=(1,), name="ninths"
+        )
+    )
+    reopened = Project.open(root).open_record("ninths")
+    for assay in (record, reopened):
+        entry = next(
+            entry
+            for entry in assay.measurement.reward_statistics
+            if entry.entry_id == "reward_statistics.evaluator_rescore"
+        )
+        assert mean == Fraction(1, 9)
+        assert abs(Fraction(Decimal(entry.result["mean_difference"])) - mean) < Fraction(1, 10**25)
+        assert float(Decimal(entry.result["standard_error"])) == pytest.approx(
+            standard_error, abs=1e-15
+        )
+        assert entry.value == 0.111111
+        assert entry.n == 21
+        scorecard = assay.extensions["https://reward-lens.github.io/extensions/compare-scorecard/1"]
+        row = scorecard["scorecards"][0]["rows"][0]
+        assert row["value"]["value"] == "0.111111"

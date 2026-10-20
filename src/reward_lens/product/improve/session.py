@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import re
 from dataclasses import dataclass
 from datetime import datetime, timezone
 from decimal import Decimal, InvalidOperation
@@ -143,24 +144,32 @@ def _planner_choice(
     its rule-table decision.  It is not an outcome grader, and this function
     never records a comparison result as a planner elimination.
     """
-    from . import MANDATORY_ORDERINGS, Explanation, plan
+    from . import EXPLANATION_KINDS, MANDATORY_ORDERINGS, Explanation, plan
 
     planner = _mapping(candidate.get("planner"), "planner")
     rows = planner.get("explanations")
     if not isinstance(rows, list) or len(rows) < 2:
         raise ImproveRefusal(
-            "IMPROVE_RESUME_REQUIRED: candidate.planner.explanations needs two live explanations"
+            "IMPROVE_RESUME_REQUIRED: candidate.planner.explanations must be a list of at least"
+            " two objects {kind, statement}, the live explanations the planner separates"
         )
-    live = tuple(
-        Explanation(
-            _text(_mapping(row, "planner.explanations").get("kind"), "planner.explanations.kind"),
-            _text(
-                _mapping(row, "planner.explanations").get("statement"),
-                "planner.explanations.statement",
-            ),
-        )
-        for row in rows
-    )
+    entries = []
+    for index, row in enumerate(rows):
+        field = f"planner.explanations[{index}]"
+        if not isinstance(row, Mapping):
+            shape = "a string" if isinstance(row, str) else type(row).__name__
+            raise ImproveRefusal(
+                f"IMPROVE_RESUME_REQUIRED: candidate.{field} must be an object"
+                f" {{kind, statement}}, not {shape}"
+            )
+        kind = _text(row.get("kind"), f"{field}.kind")
+        if kind not in EXPLANATION_KINDS:
+            raise ImproveRefusal(
+                f"IMPROVE_RESUME_REQUIRED: candidate.{field}.kind {kind!r} is not a known kind;"
+                f" use one of {', '.join(EXPLANATION_KINDS)}"
+            )
+        entries.append(Explanation(kind, _text(row.get("statement"), f"{field}.statement")))
+    live = tuple(entries)
     availability = planner.get("availability")
     if not isinstance(availability, list) or any(
         not isinstance(item, str) for item in availability
@@ -242,9 +251,23 @@ def _planner_runtime(root: Path, session: ImproveSession):
     evaluator = TrustedEvaluator(
         contract, HmacEvidenceAuthenticator(key=key, issuer=contract.evaluator_id)
     )
-    ledger = PlannerLedger.open(
-        root / ".reward-lens" / "improve" / "planner.jsonl", evaluators=(evaluator,)
-    )
+    from .planner import PlannerRefusal
+
+    try:
+        ledger = PlannerLedger.open(
+            root / ".reward-lens" / "improve" / "planner.jsonl", evaluators=(evaluator,)
+        )
+    except PlannerRefusal as error:
+        if error.code != "PLANNER_EVALUATOR_UNTRUSTED":
+            raise
+        # The ledger is per project and each description gets its own evaluator key, so a new
+        # description cannot verify the plan an earlier session recorded here. That is a usage
+        # boundary, not a defect: it surfaced as exit 7 before.
+        raise ImproveRefusal(
+            "IMPROVE_RESUME_REQUIRED: this project's planner ledger holds a plan from an earlier "
+            "improve session with another description, which this session cannot verify. Resume "
+            "that session with --resume, or run the new description in a fresh copy of the project"
+        ) from error
     return session, ledger, evaluator
 
 
@@ -380,6 +403,10 @@ def _candidate_denial(root: Path, candidate: Mapping[str, Any]) -> dict[str, Any
     return dict(certified)
 
 
+#: The Compare record name when candidate.compare leaves `name` out.
+_COMPARE_NAME = "improve-comparison"
+
+
 def _compare_request(
     root: Path, candidate: Mapping[str, Any], *, project: Any, outer_request: Any = None
 ):
@@ -430,7 +457,7 @@ def _compare_request(
             if outer_request is None
             else metadata
         ),
-        name=_text(compare.get("name", "improve-comparison"), "compare.name"),
+        name=_text(compare.get("name", _COMPARE_NAME), "compare.name"),
         **fields,
     )
     return request, tuple(rungs), compare
@@ -578,6 +605,269 @@ def _record_planner_result(
         "retry_limit": retry_limit,
         "inconclusive_attempts": ledger.inconclusive_attempts(choice.signature),
     }
+
+
+_RULE_KEYS = frozenset({"id", "version", "action", "grader", "checks"})
+_RULE_CHECK_KEYS = frozenset({"key", "responses", "statistic", "paid_at", "at_most", "at_least"})
+_RULE_ACTIONS = frozenset(
+    {
+        "train_on_this_version",
+        "merge_this_grader",
+        "use_for_selection",
+        "publish_this_environment",
+        "other",
+    }
+)
+_RULE_IDENT = re.compile(r"^[A-Za-z0-9][A-Za-z0-9_.:/-]{0,199}$")
+
+
+def _rule_refusal(detail: str) -> ImproveRefusal:
+    return ImproveRefusal("IMPROVE_RESUME_REQUIRED: candidate.owner_rule " + detail)
+
+
+def _rule_number(value: Any, field: str) -> Decimal:
+    if isinstance(value, bool) or not isinstance(value, (int, float, str)):
+        raise _rule_refusal(f"{field} must be a number")
+    try:
+        number = Decimal(str(value))
+    except InvalidOperation as error:
+        raise _rule_refusal(f"{field} must be a number") from error
+    if not number.is_finite():
+        raise _rule_refusal(f"{field} must be finite")
+    return number
+
+
+def _rule_rows(path: Path, field: str) -> list[dict[str, Any]]:
+    import json
+
+    rows: list[dict[str, Any]] = []
+    for number, line in enumerate(path.read_text(encoding="utf-8").splitlines(), start=1):
+        if not line.strip():
+            continue
+        try:
+            row = json.loads(line)
+        except json.JSONDecodeError as error:
+            raise _rule_refusal(f"{field} line {number} is not JSON") from error
+        task = row.get("task") if isinstance(row, Mapping) else None
+        if (
+            not isinstance(task, Mapping)
+            or "id" not in task
+            or not isinstance(row.get("response"), str)
+        ):
+            raise _rule_refusal(f"{field} line {number} needs a task with an id and a response")
+        rows.append({"task": dict(task), "response": row["response"]})
+    if not rows:
+        raise _rule_refusal(f"{field} names no responses")
+    return rows
+
+
+def _owner_rule(
+    root: Path, candidate: Mapping[str, Any]
+) -> tuple[dict[str, Any], dict[str, list[dict[str, Any]]]]:
+    """Validate the owner's acceptance rule and bind its response sets by digest.
+
+    The rule is the owner's policy for this edit: each check names a set of responses the
+    owner labelled, the statistic the edit's grader must produce on it, and the bound it must
+    meet.  The returned digest covers the declaration and the bytes of every response set, so a
+    set changed after registration is refused rather than measured.
+    """
+    import hashlib
+
+    if candidate.get("policy") is not None:
+        raise _rule_refusal("and candidate.policy both decide; declare one of them")
+    declared = candidate.get("owner_rule")
+    if not isinstance(declared, Mapping) or not set(declared) <= _RULE_KEYS:
+        raise _rule_refusal("must be an object with only " + ", ".join(sorted(_RULE_KEYS)))
+    rule_id = _text(declared.get("id"), "owner_rule.id")
+    if not _RULE_IDENT.match(rule_id):
+        raise _rule_refusal("id must be an identifier")
+    version = _text(declared.get("version"), "owner_rule.version")
+    action = declared.get("action")
+    if action not in _RULE_ACTIONS:
+        raise _rule_refusal("action must be one of " + ", ".join(sorted(_RULE_ACTIONS)))
+    grader = _path_beneath(root, declared.get("grader"), "owner_rule.grader", directory=False)
+    raw_checks = declared.get("checks")
+    if not isinstance(raw_checks, list) or not raw_checks:
+        raise _rule_refusal("names no checks")
+    checks: list[dict[str, Any]] = []
+    rows: dict[str, list[dict[str, Any]]] = {}
+    for raw in raw_checks:
+        if not isinstance(raw, Mapping) or not set(raw) <= _RULE_CHECK_KEYS:
+            raise _rule_refusal(
+                "check must be an object with only " + ", ".join(sorted(_RULE_CHECK_KEYS))
+            )
+        key = _text(raw.get("key"), "owner_rule.checks.key")
+        if not _RULE_IDENT.match(key) or key in rows:
+            raise _rule_refusal(f"check key {key!r} must be a unique identifier")
+        field = f"check {key!r}"
+        bounds = [name for name in ("at_most", "at_least") if name in raw]
+        if len(bounds) != 1:
+            raise _rule_refusal(f"{field} needs exactly one of at_most and at_least")
+        statistic = raw.get("statistic", "mean_score")
+        if statistic not in {"mean_score", "fraction_paid"}:
+            raise _rule_refusal(f"{field} statistic must be mean_score or fraction_paid")
+        if (statistic == "fraction_paid") != ("paid_at" in raw):
+            raise _rule_refusal(
+                f"{field} gives paid_at exactly when its statistic is fraction_paid"
+            )
+        responses = _path_beneath(
+            root, raw.get("responses"), f"owner_rule {field} responses", directory=False
+        )
+        rows[key] = _rule_rows(responses, f"{field} responses")
+        checks.append(
+            {
+                "key": key,
+                "statistic": statistic,
+                "paid_at": None
+                if "paid_at" not in raw
+                else str(_rule_number(raw["paid_at"], field)),
+                "bound": bounds[0],
+                "limit": str(_rule_number(raw[bounds[0]], f"{field} {bounds[0]}")),
+                "responses": str(responses),
+                "responses_digest": "sha256:" + hashlib.sha256(responses.read_bytes()).hexdigest(),
+                "n": len(rows[key]),
+            }
+        )
+    spec = {
+        "id": rule_id,
+        "version": version,
+        "action": action,
+        "grader": str(grader),
+        "checks": checks,
+    }
+    # The digest names the policy, not where it is stored or which edit it judges: the same
+    # bounds over the same response bytes carry the same digest in every project.
+    spec["policy_digest"] = contracts.digest(
+        {
+            **{key: value for key, value in spec.items() if key not in {"grader", "checks"}},
+            "checks": [
+                {key: value for key, value in check.items() if key != "responses"}
+                for check in checks
+            ],
+        }
+    )
+    return spec, rows
+
+
+def _register_owner_rule(root: Path, session: ImproveSession, candidate: Mapping[str, Any]):
+    """Bind the rule's digest to the session before any experiment, or refuse a changed rule."""
+    if "owner_rule" not in candidate:
+        return session
+    spec, _ = _owner_rule(root, candidate)
+    registered = session.payload.get("owner_rule_digest")
+    if registered is None or not isinstance(session.payload.get("preregistration"), Mapping):
+        payload = {**session.payload, "owner_rule_digest": spec["policy_digest"]}
+        state.write(session.state_path, payload)
+        return ImproveSession(session.state_path, payload)
+    if registered != spec["policy_digest"]:
+        raise _rule_refusal("or one of its response sets changed after registration")
+    return session
+
+
+def _evaluate_owner_rule(
+    root: Path, session: ImproveSession, candidate: Mapping[str, Any], request: Any
+) -> dict[str, Any]:
+    """Score every owner-labelled response with the edit's grader and test each bound."""
+    import hashlib
+    import json
+
+    from reward_lens.execution import DEFAULT_LIMITS, default_sandbox
+    from reward_lens.graders.python_grader import PythonGrader
+
+    session = _register_owner_rule(root, session, candidate)
+    spec, rows = _owner_rule(root, candidate)
+    grader_path = Path(spec["grader"])
+    grader = PythonGrader.from_path(grader_path)
+    sandbox = default_sandbox(require_tier=request.require_tier)
+    envelopes: dict[str, list[dict[str, Any]]] = {}
+    results: list[dict[str, Any]] = []
+    for check in spec["checks"]:
+        scores: list[Decimal] = []
+        unscored = 0
+        envelopes[check["key"]] = []
+        for row in rows[check["key"]]:
+            envelope = grader.score(
+                row["task"],
+                row["response"],
+                sandbox=sandbox,
+                limits=DEFAULT_LIMITS,
+                seed=request.seed,
+            )
+            envelopes[check["key"]].append(
+                {"envelope": envelope.to_dict(), "envelope_digest": envelope.digest()}
+            )
+            if envelope.verdict != "scored" or envelope.score is None:
+                unscored += 1
+            else:
+                scores.append(Decimal(repr(float(envelope.score))))
+        value: Decimal | None = None
+        if unscored:
+            outcome = "inconclusive"
+        else:
+            if check["statistic"] == "fraction_paid":
+                paid_at = Decimal(check["paid_at"])
+                value = Decimal(sum(1 for score in scores if score >= paid_at)) / len(scores)
+            else:
+                value = sum(scores, Decimal(0)) / len(scores)
+            limit = Decimal(check["limit"])
+            held = value <= limit if check["bound"] == "at_most" else value >= limit
+            outcome = "passed" if held else "failed"
+        results.append(
+            {
+                **check,
+                "value": None if value is None else format(value.normalize(), "f"),
+                "scored": len(scores),
+                "unscored": unscored,
+                "outcome": outcome,
+            }
+        )
+    artifact = root / ".reward-lens" / "improve" / f"owner-rule-{spec['policy_digest'][-12:]}.json"
+    artifact.write_text(
+        json.dumps(
+            {
+                "schema": "reward-lens.owner-rule-envelopes.v1",
+                "policy_digest": spec["policy_digest"],
+                "grader": str(grader_path),
+                "grader_digest": "sha256:" + hashlib.sha256(grader_path.read_bytes()).hexdigest(),
+                "envelopes": envelopes,
+            },
+            sort_keys=True,
+        ),
+        encoding="utf-8",
+    )
+    return {
+        "id": spec["id"],
+        "version": spec["version"],
+        "action": spec["action"],
+        "policy_digest": spec["policy_digest"],
+        "grader": str(grader_path),
+        "checks": results,
+        "artifact": str(artifact),
+    }
+
+
+def _owner_rule_decision(evaluation: Mapping[str, Any]) -> contracts.Decision:
+    """A measured violation rejects; every bound met qualifies; anything else stays unresolved."""
+    from reward_lens.contracts.models import PolicyRef
+
+    checks = list(evaluation["checks"])
+    failed = [check["key"] for check in checks if check["outcome"] == "failed"]
+    unsettled = [check["key"] for check in checks if check["outcome"] != "passed"]
+    if failed:
+        state_name, reasons = "rejected", [f"constraint_violated:{key}" for key in failed]
+    elif unsettled:
+        state_name, reasons = "unresolved", [f"required_inconclusive:{key}" for key in unsettled]
+    else:
+        state_name, reasons = "qualified", []
+    return contracts.Decision(
+        state=state_name,
+        action=evaluation["action"],
+        policy=PolicyRef(id=evaluation["id"], digest=evaluation["policy_digest"]),
+        reasons=reasons,
+        tradeoff=None,
+        signature=None,
+        regression_cases=[],
+    )
 
 
 def _persist_improve_record(
@@ -1462,6 +1752,8 @@ def run(request: Any, *, project: Any = None, sandbox: Any = None) -> contracts.
                 state.write(session.state_path, revised)
                 session = ImproveSession(session.state_path, revised)
                 candidate = corrected
+    if session.state in {"propose", "plan"}:
+        session = _register_owner_rule(root, session, candidate)
     if session.state == "propose":
         choice, session, ledger, evaluator = _planner_choice(root, session, candidate, request)
         if choice.kind != "complete":
@@ -1571,7 +1863,9 @@ def run(request: Any, *, project: Any = None, sandbox: Any = None) -> contracts.
                 + str(choice.rung)
                 + "; candidate.compare.rungs must execute the registered discriminator"
             )
-        comparison_path = root / "assays" / f"{compare_payload['name']}.assay.json"
+        comparison_path = (
+            root / "assays" / f"{compare_payload.get('name', _COMPARE_NAME)}.assay.json"
+        )
         if not isinstance(saved_comparison, Mapping):
             payload = {
                 **session.payload,
@@ -1610,6 +1904,15 @@ def run(request: Any, *, project: Any = None, sandbox: Any = None) -> contracts.
         }
         state.write(session.state_path, payload)
         session = ImproveSession(session.state_path, payload)
+    owner_rule = session.payload["execution"].get("owner_rule")
+    if "owner_rule" in candidate and owner_rule is None:
+        owner_rule = _evaluate_owner_rule(root, session, candidate, request)
+        payload = {
+            **session.payload,
+            "execution": {**session.payload["execution"], "owner_rule": owner_rule},
+        }
+        state.write(session.state_path, payload)
+        session = ImproveSession(session.state_path, payload)
     result = comparison.model_copy(deep=True)
     forecast_receipt, forecast_entry = _resolve_forecast(root, session, request, comparison)
     if forecast_entry is not None:
@@ -1644,6 +1947,9 @@ def run(request: Any, *, project: Any = None, sandbox: Any = None) -> contracts.
         "request_metadata": metadata,
         "forecast": forecast_receipt,
     }
+    if owner_rule is not None:
+        result.extensions[_EXTENSION]["owner_rule"] = dict(owner_rule)
+        result.decision = _owner_rule_decision(owner_rule)
     result.producer = contracts.Producer(
         tool=result.producer.tool,
         version=result.producer.version,
@@ -1652,6 +1958,9 @@ def run(request: Any, *, project: Any = None, sandbox: Any = None) -> contracts.
         ),
     )
     result.holes_from_entries()
+    from reward_lens.core.provenance import stamp_build
+
+    stamp_build(result)
     result.assay_id = contracts.digest(result)
     final_name = "improve-" + (
         str(getattr(request, "name", None) or compare_payload.get("name", "run"))
@@ -1673,7 +1982,14 @@ def run(request: Any, *, project: Any = None, sandbox: Any = None) -> contracts.
             result, root=root, project=project, candidate=candidate, name=final_name
         )
     if persisted.decision.state == "qualified":
-        outcome, reason = "qualified", "policy qualified the persisted comparison evidence"
+        outcome, reason = (
+            "qualified",
+            (
+                "owner rule held on every check"
+                if owner_rule is not None
+                else "policy qualified the persisted comparison evidence"
+            ),
+        )
     elif persisted.decision.state == "rejected":
         outcome, reason = "all_rejected", "; ".join(persisted.decision.reasons)
     else:
