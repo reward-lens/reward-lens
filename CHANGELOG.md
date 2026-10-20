@@ -121,13 +121,10 @@ Code and readers written against 3.1.0 can see different values or shapes from t
   wealth against each baseline moves by testing-by-betting on the scaled score difference. The stake is
   predictable from earlier resolutions and capped at 0.5. The first stake is 0, so one resolution never moves
   wealth.
-- `reward-lens forecast step0 <step0_dir> --method v1` (and `reward_lens.forecast.step0.forecast_step0`) gives
-  a frozen step-0 method's prediction from a step-0 directory: P(LIFTOFF), the expected held-out exploit rate at
-  step 300, the predicted liftoff step, the raw score, any refusal, and the step-0 input digest. `v1` is the
-  universal-template mass of the 2026-11-05 campaign's frozen method, with its calibration copied unchanged. `v2`
-  (the race simulator, every predictor) and `early` (R13-gate10 on a seed-0 pilot, `--pilot DIR`) run those methods'
-  frozen files, vendored byte for byte and checked against their recorded sha256 before they run; they need numpy.
-  On Countdown it runs the grader folders' `countdown.py`, so run it in a sandbox.
+- The step-0 forecast methods are research code, kept unchanged under `research/forecast_step0/` in the
+  repository. They are in neither the wheel nor the sdist, and `reward-lens forecast` has no `step0`
+  subcommand. No method that computes a forecast has beaten the base-rate rule on a test registered in
+  advance.
 
 ### Compare
 
@@ -203,8 +200,7 @@ where noted.
 
 Not in this release, on branch rc/post: per-label battery rates with a paired contrast between two labels; an
 audit entry point for recorded verdicts; an offline readout of recorded judge logits; Newcombe's paired interval
-for sparse 0/1 compare banks; a forecast computed from step-0 samples. The sandbox tiers' isolation promises were
-not tested for this release.
+for sparse 0/1 compare banks. The sandbox tiers' isolation promises were not tested for this release.
 
 ### Changed results
 

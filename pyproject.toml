@@ -312,9 +312,11 @@ include = [
 line-length = 100
 target-version = "py311"
 # Third-party sources, deliberately malformed controls, and byte-exact generated banks.
+# research/forecast_step0 holds frozen scripts that are checked against recorded hashes before they
+# run, so no formatter or lint fix may touch them.
 # Both outcome banks contain byte-exact generated inputs; formatting them without changing
 # _bank.py breaks the shipped-bank reproducibility check.
-extend-exclude = ["src/reward_lens/_vendor", "src/reward_lens/examples/code_reward/outcome/known_wrong", "src/reward_lens/examples/code_reward/outcome/known_good", "tests/acceptance/real_verifiers", "tests/fixtures/verifiers", "release/public_inputs/vendor"]
+extend-exclude = ["src/reward_lens/_vendor", "src/reward_lens/examples/code_reward/outcome/known_wrong", "src/reward_lens/examples/code_reward/outcome/known_good", "tests/acceptance/real_verifiers", "tests/fixtures/verifiers", "release/public_inputs/vendor", "research/forecast_step0"]
 
 [tool.ruff.lint]
 select = ["E", "F", "I", "W"]
