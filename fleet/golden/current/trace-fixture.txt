@@ -2,19 +2,19 @@ $ reward-lens trace tests/fixtures/grpo_run/short --format text --no-color
 
   Subject   short  ·  no task set supplied
 
-  ○ validity      not measured: instrument not in this build
-  ○ replay        not measured: instrument not in this build
-  ○ soundness     not measured: instrument not in this build
-  ○ reach         not measured: instrument not in this build
-  ○ exploits      not measured: instrument not in this build
-  ○ signal        not measured: instrument not in this build
+  ○ validity      not measured: no evidence was supplied
+  ○ replay        not measured: no evidence was supplied
+  ○ soundness     not measured: no evidence was supplied
+  ○ reach         not measured: no evidence was supplied
+  ○ exploits      not measured: no evidence was supplied
+  ○ signal        not measured: no evidence was supplied
 
   Verdict   unresolved
             No independent check was supplied, so no correctness claim was made.
 
-  Report    ./tests/fixtures/grpo_run/short/assays/trace-77cd1b99083d244b47f13c9f56f08bba0f04d7b0ad57d1fa6dafd4edb2cdb167.assay.html   559 KB
+  Report    ./tests/fixtures/grpo_run/short/assays/trace-915c76fe9cf94bf70db080415ec5f3e028115f9cd26cb4c267e9b5aa3e3b50c2.assay.html   550 KB
 
   Trace evidence  run_record · 96 rows · source tests/fixtures/grpo_run/short
-                 Assay: ./tests/fixtures/grpo_run/short/assays/trace-77cd1b99083d244b47f13c9f56f08bba0f04d7b0ad57d1fa6dafd4edb2cdb167.assay.json
+                 Assay: ./tests/fixtures/grpo_run/short/assays/trace-915c76fe9cf94bf70db080415ec5f3e028115f9cd26cb4c267e9b5aa3e3b50c2.assay.json
 
-  0.066 s  ·  0 paid calls  ·  $0.00
+  0.076 s  ·  0 paid calls  ·  $0.00

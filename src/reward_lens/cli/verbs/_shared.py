@@ -218,6 +218,8 @@ def write_trace_artifacts(record, root: pathlib.Path) -> tuple[dict, str | None]
         return {}, None
     import rfc8785
 
+    from reward_lens.contracts.errors import RecordInvalid
+    from reward_lens.product.trace import _rows
     from reward_lens.render.report import render
 
     name = "trace-" + record_id.removeprefix("sha256:")
@@ -225,11 +227,38 @@ def write_trace_artifacts(record, root: pathlib.Path) -> tuple[dict, str | None]
     assay_path = directory / f"{name}{RECORD_SUFFIX}"
     report_path = directory / f"{name}{REPORT_SUFFIX}"
     payload = rfc8785.dumps(record.to_dict() if hasattr(record, "to_dict") else dict(record))
-    html = render(record)
+    sidecar = _rows.row_sidecar(record)
+    # A record past its embedding tier still gets written with its sidecar: the page is the one
+    # file that cannot be made, and the envelope says so with the size and the limit. Any other
+    # refusal is a defect in the record and stays one.
+    unembedded = None
+    try:
+        html = render(record)
+    except RecordInvalid as why:
+        if "ceiling_bytes" not in why.context or "measured_bytes" not in why.context:
+            raise
+        html = None
+        unembedded = {
+            "reason": why.message,
+            "declared_tier": why.context.get("declared_tier"),
+            "measured_bytes": why.context["measured_bytes"],
+            "ceiling_bytes": why.context["ceiling_bytes"],
+        }
     directory.mkdir(parents=True, exist_ok=True)
+    if sidecar is not None:
+        _write_exact(directory / sidecar[0], sidecar[1])
     _write_exact(assay_path, payload)
-    _write_exact(report_path, html)
-    return _artifact_pair(assay_path, source), str(source)
+    if html is not None:
+        _write_exact(report_path, html)
+    artifacts = _artifact_pair(assay_path, source)
+    if sidecar is not None:
+        artifacts["rows"] = _under(
+            pathlib.Path(os.path.abspath(directory / sidecar[0])),
+            pathlib.Path(os.path.abspath(source)),
+        )
+    if unembedded is not None:
+        artifacts["report_not_embedded"] = unembedded
+    return artifacts, str(source)
 
 
 def _write_exact(path: pathlib.Path, expected: bytes) -> None:
@@ -418,6 +447,10 @@ def deliver_record(
         else ""
     )
     code = output.exit_code_for(document["decision"])
+    if document["execution"].get("state") == "blocked":
+        from reward_lens.graders.harness import EXIT_BLOCKED
+
+        code = EXIT_BLOCKED
     return out.deliver(document=document, text=rendered, exit_code=code)
 
 
@@ -445,10 +478,14 @@ def envelope_from_record(record, *, command: str, artifacts=None, reused=None) -
     doc = record.to_dict() if hasattr(record, "to_dict") else dict(record)
     provenance = doc.get("provenance") or {}
     cost = doc.get("cost") or {}
+    from reward_lens.graders.harness import BLOCKED_EXTENSION
+
+    blocked = (doc.get("extensions") or {}).get(BLOCKED_EXTENSION)
+    execution = {"state": "blocked", "blocked": dict(blocked)} if blocked else {"state": "complete"}
     return output.envelope(
         command=command,
         execution={
-            "state": "complete",
+            **execution,
             "started": (doc.get("created") or None),
             "duration_s": cost.get("wall_s"),
             "sandbox_tier": provenance.get("sandbox_tier"),

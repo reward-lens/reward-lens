@@ -16,7 +16,7 @@ reward-lens audit ./demo
 reward-lens doctor
 ```
 
-The example has deliberate defects: its audit exits 2 with an unresolved decision. Add `--format json` to receive the command envelope. `trace`, `compare`, `forecast`, and `improve` require their declared inputs; missing access produces a refusal. Compatibility with the inherited 3.0 library surface is documented below.
+The example has deliberate defects: its audit exits 2 with an unresolved decision. Add `--format json` to receive the command envelope. `trace`, `compare`, `forecast`, and `improve` require their declared inputs; missing access produces a refusal. Each command's inputs, output and refusals are documented with a worked example: [audit](docs/content/commands/audit.md), [trace](docs/content/commands/trace.md), [compare](docs/content/commands/compare.md), [forecast](docs/content/commands/forecast.md) and [improve](docs/content/commands/improve.md). Compatibility with the inherited 3.0 library surface is documented below.
 <!-- /3.1.0-route -->
 
 ## Versions and installation
@@ -44,7 +44,7 @@ reward-lens audit ./demo
 reward-lens doctor
 ```
 
-`init` writes the example project. `audit` writes a record and report in that project. `doctor` reports the measurements available from the supplied inputs and what further access would be required. The bundled example includes deliberately wrong tasks. Its audit produces a report with blocking findings and exits 2; this smoke check is not an all-clear result. `trace`, `compare`, `join`, `forecast`, and `improve` consume their own declared inputs. Use `reward-lens <command> --help` to see them. Missing inputs and unavailable optional capabilities remain explicit refusals.
+`init` writes the example project. `audit` writes a record and report in that project. `doctor` reports the measurements available from the supplied inputs and what further access would be required. The bundled example includes deliberately wrong tasks. Its audit produces a report with blocking findings and exits 2; this smoke check is not an all-clear result. `trace`, `compare`, `join`, `forecast`, and `improve` consume their own declared inputs. The [command pages](docs/content/commands/index.md) give the input formats and a worked example for each; `reward-lens <command> --help` lists the flags. Missing inputs and unavailable optional capabilities remain explicit refusals.
 
 Open the saved report locally with `reward-lens open <record.assay.json> --workbench`; the command prints an authentication URL. Export a signed portable bundle with `reward-lens export --record <record.assay.json> --kind bundle --dest ./bundle`, then verify it with `reward-lens import ./bundle --verify --save-to ./imported`. Verification preserves an unresolved decision; it does not turn it into a pass.
 

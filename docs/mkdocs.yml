@@ -143,6 +143,13 @@ nav:
   - Getting started:
       - getting-started/index.md
       - Install: getting-started/install.md
+  - Commands:
+      - commands/index.md
+      - Audit a reward: commands/audit.md
+      - Trace a TRL GRPO run: commands/trace.md
+      - Compare two reward versions: commands/compare.md
+      - Issue and resolve a forecast: commands/forecast.md
+      - Improve a reward: commands/improve.md
   - Tutorials:
       - tutorials/index.md
       - Inside one reward model: tutorials/inside-one-reward-model.md

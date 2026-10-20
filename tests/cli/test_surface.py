@@ -164,6 +164,31 @@ def test_init_detect_connects_the_reward_system_already_here(cli, tmp_path):
     assert run.stdout.splitlines()[0] == "  Found      rewards.py  ·  3 callables recognised"
 
 
+@pytest.mark.parametrize(
+    "files, said",
+    [
+        ({"reward.py": "def reward(completion):\n    return 1.0\n"}, "no task file"),
+        (
+            {"reward.py": "def reward(completion):\n    return 1.0\n", "train.jsonl": ""},
+            "no task row",
+        ),
+        ({"reward.py": "SCALE = 1.0\n", "train.jsonl": '{"prompt": "p"}\n'}, "no callable"),
+    ],
+)
+def test_init_detect_refuses_a_directory_it_cannot_connect(cli, tmp_path, files, said):
+    """A reward file with no task file, or no callable, is a usage error that says what is missing."""
+    project = tmp_path / "my-env"
+    project.mkdir()
+    for name, text in files.items():
+        (project / name).write_text(text)
+    run = cli("init", "./my-env", "--detect", cwd=tmp_path, env={"REWARD_LENS_FORMAT": "text"})
+    assert run.exit_code == 4, run.stderr
+    assert "RL0001" in run.stderr and said in run.stderr
+    if said == "no task file":
+        assert "data/train.jsonl, train.jsonl, data/tasks.jsonl" in run.stderr
+    assert not (project / "rewardlens.yaml").exists()
+
+
 def test_doctor_json_carries_the_sdk_compatibility_matrix() -> None:
     from reward_lens import api
     from reward_lens.cli.verbs.doctor import _document

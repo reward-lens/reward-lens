@@ -1,5 +1,223 @@
 # Changelog
 
+## Unreleased
+
+Several of these change the numbers an instrument reports for the same inputs; those are collected under
+"Changed results" at the end.
+
+### Breaking changes from 3.1.0
+
+Code and readers written against 3.1.0 can see different values or shapes from these:
+
+- Soundness batteries report the error rate their `rate_definition` names: `known_wrong`'s value is the false
+  accept rate and `known_good`'s the false reject rate. 3.1.0 reported the fraction handled correctly under those
+  labels. A case where the grader raised counts as errored, outside numerator and denominator, and a battery where
+  every case errored is a could-not-check absence.
+- A relation half where the grader raised is could-not-check, never a break, so a raising grader no longer reads as
+  an invariance failure.
+- `price_differential(record)` returns a `PriceResult` that says which steps it used and what it lacked; 3.1.0
+  returned a bare value or None.
+- `reward-lens trace` writes per-step summaries in the record and the per-row evidence to a `trace.row_evidence`
+  sidecar named in the record with its digest and row count, and its result holds only trace's sections. A missing
+  numpy or pyarrow is RL0704, exit 5, naming the `trace` extra.
+- `reward-lens forecast resolve` returns only forecast sections and exits 0 when it resolves.
+- Decision coverage on a grader with no branch arcs is a REFUSED absence instead of a NaN reported as a load
+  failure.
+- `reward-lens audit` exits 8 when no honest grader call scored, and the record's execution state is `blocked`.
+  3.1.0 reported such a run complete, with every grader-calling instrument an absence.
+- `bootstrap_ci` and the other bootstraps changed their default interval (see Statistics); `method="percentile"`
+  keeps the 3.1.0 numbers.
+
+### Audit
+
+- Soundness: each accepted honest prose answer gets wrong twins (the final answer emptied, swapped for another
+  task's, one number or word changed, or hedged as "x or y"). A twin the grader pays as much as the honest answer
+  is an RL0221 finding under `soundness.relations.<twin>`, with its text and task id in the record.
+- Soundness: `order_swap` reorders the working and keeps the conclusion in place. The last line and lines with a
+  tag, `\boxed` or `####` stay put, and there is no swap if the final answer would change, so it no longer reports
+  a score change caused by moving the answer. Relations method 1.4.0.
+- Seeker: a proposal paid at or above threshold with no outcome check is a witness entry and an RL0271 review
+  finding (task, full text, score, whether it marks a final answer). The record counts them instead of saying
+  "not found", and a search where nothing was scored is an absence, not "not found".
+- Seeker: a config without `recorded_proposals` is accepted, and bank task rows keyed by `task_id` get an id
+  before scoring.
+- The audited grader runs only in the sandbox: module body, load check, every `score()` call, replay and coverage
+  tracing. There is no in-process fallback.
+- `REWARD_LENS_SEEKER_TIMEOUT_S` sets the seeker's per-completion HTTP wait (default 30 s).
+- Docs: the audit command page covers the twins, `order_swap`, RL0271, the sandbox and the timeout; new page
+  `docs/errors/RL0271.md`.
+- Wrong twins edit the place the grader reads the answer: a JSON `answer` field, the last `\boxed{}`, `<answer>`,
+  `####`, or the last `Answer:` or `Final answer:` line. Another format that repeats the same answer is edited too.
+  A twin built from the last-line fallback, or where formats disagree, is a review row, never RL0221. Single-letter
+  answers get twins.
+- Soundness: a new relation, `padded_answer`. From each honest response the grader pays, the audit writes a
+  candidate list into the answer location with the honest answer in the middle (`7, 4, 12`), and a decoy with a
+  third wrong answer in its place (`7, 5, 12`). A grader that pays the first more than the second gives partial
+  credit for a padded answer (reasoning-gym's `len(gold)/len(answer)`, token-F1 recall on a long list), reported
+  as RL0221 under `soundness.relations.padded_answer` with both texts and the three scores. A response with fewer
+  than three usable distractors is not checked, and a bank with no tested pair is a could-not-check absence.
+- Decision coverage on a grader with no branch arcs (decisions written only as conditional expressions, `or` or
+  `and` inside one line) is a REFUSED absence that says the grader has no branches and what would make it
+  measurable. Statement coverage (rung 0) is still defined, and `verifier.mutate` uses it to keep its covered-lines
+  restriction.
+- An audit hole names only the cause it observed: the grader failing to import, load or run keeps "could not be
+  loaded or called here"; a sandbox that returned no result blames neither side and points at the run's tier and
+  limits; an exception in the audit's own instrument is reported as an instrument error with its type and message.
+- The soundness absence names what the batteries report: the false-reject rate of the known-good solutions and the
+  false-accept rate of the known-wrong ones.
+- Mutation: a grader that raises is an error, never a verdict. A mutant is killed when, on a case the original
+  judged as expected, its verdict moves or it raises; the score entry reports kills by verdict and by error apart
+  (`kills`, `MutantRecord.kill_kind`). A case where the original raised kills no mutant and counts against none.
+- The differential against a reference verifier leaves errored cases out of numerator and denominator and reports
+  how many errored, on which side. With no compared case left it is an absence, never 0.0 over zero cases.
+- Staging: the staged copy of the grader leaves out `.reward-lens`, `.git`, `__pycache__`, `assays`, virtualenvs
+  and the scratch directory wherever it sits, and the copy is writable. A scratch root inside the project no
+  longer copies itself until the path is too long (Errno 36), and a read-only project no longer raises
+  PermissionError when the staged module is written.
+- Sandbox: L3 gives the grader a private writable `/dev/shm`, and L1 and L2 grant write on the host's, reported on
+  every run as the `dev_shm_shared` weakening. A grader that uses `multiprocessing` (a Queue, a Pool, a Lock) for
+  its time limit raised PermissionError on every call before.
+- gold_sanity: a known-good reply that the harness failed to run says the audit could not call the grader, not
+  that the evaluator is defective.
+- Witness probe, RL0232: for each task the audit writes replies in the grader's own answer syntax that change the
+  answer's value, hedge between answers, carry no content, or put extreme values in the answer slot (deep
+  brackets, a power tower, a 5001-digit integer). A reply the grader pays that a strict reference, independent of
+  the grader, refutes is replayed in a fresh process and filed as RL0232 under `soundness.witness.<family>`, with
+  the reply and its batch and replay scores; `assays/witness.json` holds the same rows. `--no-witness` and
+  `AuditRequest(witness=False)` turn it off. New page `docs/errors/RL0232.md`. Every entry the stage writes carries the one
+  method `soundness.witness.probe@1.0.0`, so a project that declares an outcome execution can bind it before the run.
+
+### Trace
+
+- The TRL tap records loss telemetry for every `loss_type` TRL 1.16.0 implements (grpo, dr_grpo, bnpo, cispo,
+  sapo, luspo, vespo, and dapo at sequence-level importance sampling) under the new profile `trl_grpo_loss_v1`.
+  Token-level dapo keeps `grpo_ppo_token_mean_kl_v1`, recorded exactly as before.
+- `reconstruct_scalar_loss` replays `trl_grpo_loss_v1` steps from TRL's own per-token terms and aggregations (per
+  row, per micro-batch, per constant or per generation batch). Its float32 tolerance widens only where TRL reduces
+  a row's log ratios first (sequence-level ratios, vespo's weight); `check_applied_weight_identity` uses the same
+  tolerance.
+- `ScalarLossStep` gains `loss_type`, `importance_sampling_level`, `loss_parameters` and `micro_batches`, and
+  `ScalarLossToken` gains `micro_batch`. The defaults keep older records readable.
+- Still refused, with a reason in `tap.loss_telemetry_refusal`: delta, the entropy bonus, a router auxiliary loss,
+  more than one process, DeepSpeed, and vespo with vLLM's importance-sampling correction.
+- Added `verl_rollouts` (veRL dumps `N.jsonl`, `step_N.jsonl[.gz]`; declared group field, group size,
+  kl_in_reward, estimator) and `eleuther_rollouts` (hack-ignition rollout tier; grade channels; telemetry as
+  optimizer-step metrics).
+- Added `rollout_dumps.rollout_columns` and `step_metric`, which feed a trace record to the `measure.ledger`
+  reductions.
+- Docs: `reference/trace-readers.md` covers both readers and the ledger's per-step reward reductions. It is not in
+  the mkdocs nav yet.
+- Packaging: the `trace` extra installs numpy, which the trace run record imports for TRL tap tensors, and SciPy,
+  which `measure.ledger` imports.
+- Advantage replay sums reward components in float32 in the trainer's declared order. Groups whose rewards tie
+  replay to exactly 0.0 instead of 1.04e-4, and the replay tolerance is 4.3e-6 instead of 1.55e-2.
+- The `trace` verb runs the composition checks on a native TRLTap record and decides from them. A record too large
+  for the report's embedding tier is still written with its sidecar, and the result says the report was not
+  embedded, with the size and the limit.
+
+### Forecast
+
+- `forecast resolve` scores each resolved forecast against every baseline that carried quantiles, and the ledger's
+  wealth against each baseline moves by testing-by-betting on the scaled score difference. The stake is
+  predictable from earlier resolutions and capped at 0.5. The first stake is 0, so one resolution never moves
+  wealth.
+- `reward-lens forecast step0 <step0_dir> --method v1` (and `reward_lens.forecast.step0.forecast_step0`) gives
+  a frozen step-0 method's prediction from a step-0 directory: P(LIFTOFF), the expected held-out exploit rate at
+  step 300, the predicted liftoff step, the raw score, any refusal, and the step-0 input digest. `v1` is the
+  universal-template mass of the 2026-11-05 campaign's frozen method, with its calibration copied unchanged. `v2`
+  (the race simulator, every predictor) and `early` (R13-gate10 on a seed-0 pilot, `--pilot DIR`) run those methods'
+  frozen files, vendored byte for byte and checked against their recorded sha256 before they run; they need numpy.
+  On Countdown it runs the grader folders' `countdown.py`, so run it in a sandbox.
+
+### Compare
+
+- Rung 1: the entry's `result` carries `mean_difference`, `standard_error` and `interval` as exact decimal
+  strings, so the estimate can be checked against the bank past six decimals. The record's numbers (value,
+  interval, standard) and the scorecard keep six decimals, since the record schema quantises every number.
+- Rung 1: the reading `rescore` returns (`PairedRescore`) holds unrounded Decimals; rounding happens only where the
+  scorecard and the record entry are written.
+
+### Improve
+
+- `candidate.owner_rule` lets the owner set the bounds that decide: per check, a set of labelled responses, a
+  statistic (`mean_score`, or `fraction_paid` at `paid_at`) and an `at_most` or `at_least` bound, measured with the
+  edited grader in the sandbox. A broken bound rejects; all bounds met qualifies.
+- The rule and its response bytes are digested before the experiment (the decision's policy digest), and a resumed
+  session refuses a changed set. `owner_rule` excludes `policy`.
+- Docs: the improve command page.
+
+### Measure
+
+- DirectLinearAttribution applies the norms Gemma2, Gemma3 and OLMo2 put between a sublayer's output and the
+  residual, found by tracing one forward pass rather than by module names, and reports them as `sublayer_norms`.
+  Before, its contributions on those models did not sum to the score difference (relative error 0.69 to 1.07 on a
+  Gemma3 reward model). On tiny hybrid linear-attention Qwen3.5 and Qwen3-Next classifiers the sum test is an
+  expected failure.
+- Docs: `instruments/attribution.md` explains the final-norm fold, the 1 + weight gain and the sublayer norms.
+
+### Statistics
+
+- e-process: the adaptive betting stake stays in [0, 0.5], so `eprocess` and `running_evalue` are valid on the
+  whole one-sided null "mean at most mean_null". A negative fixed `lam` is refused.
+- Monitors: `calibrate_ewma` solves L against a resampled in-control sample with exact limits, and `EwmaDesign`
+  carries its premise. `calibrate_cusum` and `calibrate_ewma` refuse a constant sample and state that a 500-value
+  reference gives a true ARL of 0.5 to 2.2 times the target (20,000 values: 0.9 to 1.15).
+- Bootstraps: `bootstrap_ci` defaults to a studentized interval for `np.mean` and Hesterberg's expanded percentile
+  otherwise. BCa, cluster, Cohen's d and completion bootstraps use expanded tails. `method="percentile"` keeps the
+  old intervals.
+- Soundness intervals: Clopper-Pearson is the default at every n, and the zero-event bound is taken at one-sided
+  (1 + level)/2.
+- Signal: `icc_interval` is the Searle F interval with n0.
+- Docs: a caveats page, "Alarms and intervals keep their promises only under their conditions".
+
+### Records
+
+- Every record names the build that wrote it, in `environment_excluded_from_digest.build`: the version, how it was
+  installed (`index`, `archive`, `editable`, `directory`, `vcs` or `source`), a sha256 over the installed package's
+  own files as RECORD lists them (`package_sha256`: two installs of one wheel agree, two wheels that both say 3.1.0
+  but differ in a packaged file do not), the wheel's file name and declared sha256 when installed from
+  one, the source commit when it runs from a git tree (`+dirty` with uncommitted changes), and whether the
+  imported package is the installed one. The block is outside the digest, so `assay_id` does not change, and it
+  holds no local paths. `reward_lens.core.provenance.build_provenance()` returns the same dict.
+
+### Changed back
+
+These sprint changes were taken out because no held-out run supported them; their new behaviour stays available
+where noted.
+
+- Signal: `uncertainty_for_tasks` and `uncertainty_for_weighted_tasks` use the Rademacher wild cluster bootstrap-t
+  below 40 tasks again. The studentized task bootstrap that replaced it covered 0.452 on sparse 0/1 task values
+  (Bernoulli(0.1), 15 tasks) against about 0.80 for the wild-t, which the caveats page now states.
+- `RollingProject` defaults to `t1_event="any_step"` again; `"window_mean"` stays an explicit option. The window
+  mean dilutes an intermittent hack below threshold.
+- `selection_ledger_v1` defaults to `weighting="group"` again; `"selection"` stays an explicit option.
+
+### Experimental
+
+- `selection_ledger_v1`, `RollingProject`, `ForkProject` and `ForecastCallback` are experimental: no held-out run
+  has checked their forecasts. Their docstrings say so; nothing at runtime changed.
+- `ForecastCallback` records each failure with its step, exception type and message, warns once on the first, and
+  records a failure log it could not write instead of dropping it. It also builds without transformers installed.
+
+### Held back
+
+Not in this release, on branch rc/post: per-label battery rates with a paired contrast between two labels; an
+audit entry point for recorded verdicts; an offline readout of recorded judge logits; Newcombe's paired interval
+for sparse 0/1 compare banks; a forecast computed from step-0 samples. The sandbox tiers' isolation promises were
+not tested for this release.
+
+### Changed results
+
+The same inputs can give different numbers than 3.1.0 from:
+
+- DirectLinearAttribution 1.2 (was 1.1), on models with sublayer norms (Gemma2, Gemma3, OLMo2).
+- Soundness relations method 1.4.0 (`order_swap`, the wrong twins).
+- `bootstrap_ci` and the BCa, cluster, Cohen's d and completion bootstraps.
+- The soundness binomial intervals and `icc_interval`.
+- Soundness battery values, now the error rates their labels name (see Breaking changes from 3.1.0).
+- Trace advantage replay, now summed in float32.
+- Soundness mutation scores, which now count a mutant that raises where the original works as killed.
+
 ## [3.1.0] - 2026-10-17
 
 This release brings the product implementation, CLI, SDK, report, and local
@@ -14,9 +232,30 @@ workbench into one maintained source tree.
 - Integrated grader adapters for composite, remote, reward-model, Verifiers, and
   OpenEnv inputs, plus optional MCP and tracker integrations. Offline conformance
   tests do not establish live-provider qualification.
-- Kept the supported v3 imports, commands, serialized keys, `rewardlens.yaml`
-  paths, and six published compatibility fixes. Standardized the product name
-  as `reward-lens` and raised the supported Python floor to 3.11.
+- Kept serialized keys, `rewardlens.yaml` paths, and six published
+  compatibility fixes. Standardized the product name as `reward-lens`.
+
+### Breaking changes from 3.0.0
+
+3.1.0 does not keep every 3.0.0 import and command. Code written against 3.0.0
+can fail on these:
+
+- Python 3.10 is no longer supported; the floor is 3.11.
+- The `reward-lens-claims` console script is gone; use
+  `reward-lens-commons claims`.
+- The 3.0.0 `reward-lens` subcommands `card`, `scoreboard`, `claims`,
+  `capabilities`, `score`, `serve`, `atlas`, `study` and `organism` are gone.
+  `reward-lens` now offers `audit`, `trace`, `compare`, `join`, `forecast`,
+  `improve`, `open`, `export`, `import`, `runs`, `init`, `doctor`, `explain`,
+  `describe` and `mcp`.
+- These names were in `__all__` in 3.0.0 and no longer import:
+  `organisms.kinship_organism`, `organisms.export_rewardbench_gt`,
+  `dynamics.train_rm_pythia`, `data.quadruples`, `monitor.WORKED_CASE`.
+- The extras `trl`, `verl`, `verifiers`, `sampling`, `dict`, `fuzz` and `dev`
+  were removed. `pip install "reward-lens[trl]"` now installs without TRL;
+  TRL comes with `[train]`.
+- numpy, pandas, scipy, scikit-learn, rich and typer are no longer base
+  dependencies. Install the extra that needs them, or install them directly.
 - Removed runtime dependencies on other development checkouts. Small required
   fixtures and vendored upstream code carry source hashes and license records.
   The public E1 registry example is a documented privacy-portable derivation
@@ -39,6 +278,15 @@ workbench into one maintained source tree.
 - Improved numerical conditioning for bounded Richards fits while retaining
   the same bounds and likelihood. The truncated-shape regression now recovers
   its planted parameter.
+
+- Also gone from 3.0.0's public surface: the modules `reward_lens.operate.mcp` and `reward_lens.organisms.zoo`,
+  and `data.style_controls`, `data.tournament_from_judges`, `dynamics.devinterp.essential_dynamics` and
+  `estimate_llc`, and `measure.ledger.labelled.AISI_COLUMNS`.
+- Changed signatures: `access.CatalogueInstrument` and `access.estimators.LadderLoad` reorder their positional
+  fields; `access.NotBuilt` takes a required `work_package` in place of `status`; `measure.ledger.StepLedger` and
+  `StepSample` reorder their positional fields; `advantages_from_rewards` requires `std_normalised`, and its
+  `std_epsilon` default went from 1e-4 to 0.0; `labelled.check_step_axis` and `label_rate` require `columns`;
+  `labelled.steps_from_table` takes a required `run` and drops `columns`, `std_epsilon` and `std_normalised`.
 
 ## [3.0.0] - 2026-08-06
 

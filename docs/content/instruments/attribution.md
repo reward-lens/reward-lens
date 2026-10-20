@@ -24,6 +24,12 @@ Each term \( w_r^{\top} o_c \) is component \(c\)'s contribution to the score. F
 
 A positive \( w_r^{\top}\delta_c \) means component \(c\) moved the chosen answer ahead of the rejected one; a negative one means it worked against the eventual winner. Add every term and you recover the full margin, to the last decimal. Because it is a decomposition of one projection, rotating the basis does not change any component's share, which is why the chip reads *invariant*.
 
+### The norms in the way
+
+Real models put a norm between the residual and the head, so the head reads \( N(h) = g \odot h / \mathrm{rms}(h) \), not \( h \). Holding each item's own \( \mathrm{rms}(h) \) fixed keeps the readout linear, and the instrument folds the norm in: each contribution becomes \( (g \odot w_r)^{\top} o_c / \mathrm{rms}(h) \), in reward units, and the shares still sum to the margin. The gain \( g \) is the norm's weight for Llama, Qwen2 and Qwen3, and \( 1 + \text{weight} \) for the zero-centred RMSNorms of Gemma, Qwen3.5 and Qwen3-Next. The instrument tells them apart by running the norm on a probe input, not by its class name, and reports what it folded under `final_norm`.
+
+Gemma2, Gemma3 and OLMo2 also normalise each attention and MLP output before adding it to the residual, so what the sublayer returns is not what the residual received. The instrument finds those norms by tracing one forward pass, applies them to the captured outputs, and lists them under `sublayer_norms` (`None` for a plain pre-norm block). `completeness_abs_error` is the largest gap between the summed shares and the model's own score difference; on tiny random models of each of these families it is below \( 10^{-7} \).
+
 ## A worked run
 
 On the tiny model the contributions are real but tiny, because a two-layer model barely separates the pair. What matters here is the shape of the output, not the magnitudes.

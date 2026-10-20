@@ -34,7 +34,9 @@ Choose extras for the capabilities you need:
 
 For example, run `python -m pip install 'reward-lens[white-box]'` for model
 measurements. Controlled TRL intervention routes require a separate environment
-with `trl==1.10.0`; the TRL tap has a separate 1.13.0 conformance profile. The
+with `trl==1.10.0`, or `trl==1.16.0` with a PEFT LoRA adapter for compare's rung
+four. The TRL tap records TRL 1.16.0's loss telemetry for every loss type
+(tested with transformers 5.20.2) and keeps its 1.13.0 conformance profile. The
 [API guide](https://github.com/reward-lens/reward-lens/blob/main/docs/api.md) documents the refusal boundary.
 
 Development tools are a source dependency group, rather than a published `dev`

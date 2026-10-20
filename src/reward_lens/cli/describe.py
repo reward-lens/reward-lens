@@ -35,6 +35,7 @@ def tree() -> dict:
             "5": "a required capability, service or extra is unavailable",
             "6": "the budget cap was reached",
             "7": "internal execution or integrity failure",
+            "8": "blocked: the audit could not call the grader, so nothing was measured",
             "130": "interrupted",
         },
         "commands": commands,

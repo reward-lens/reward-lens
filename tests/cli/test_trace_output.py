@@ -124,3 +124,33 @@ def test_trace_cli_refuses_trl_extras_without_an_explicit_reward_partition(
     assert result.exit_code == 4
     assert "reward-function" in result.stderr
     assert not (run_dir / "assays").exists(), result.stdout
+
+
+def test_trace_cli_reads_a_bare_run_directory_by_absolute_path(cli, tmp_path: Path) -> None:
+    import shutil
+
+    source = Path(__file__).resolve().parents[1] / "fixtures" / "grpo_run" / "short" / "runs"
+    run_dir = tmp_path / "copy" / "run_8a8c7e29274db0a681313b48dbd1eb63"
+    shutil.copytree(source / run_dir.name, run_dir)
+    result = cli("trace", str(run_dir), "--json", "--offline", "--non-interactive", cwd=tmp_path)
+    document = json.loads(result.stdout)
+    assert result.exit_code == 2, result.stderr
+    assert document["error"] is None
+    assert document["decision"]["reasons"] == ["required_missing:trace.composition"]
+    assert all(row["section"] == "trace" for row in document["holes"])
+    payload = json.loads((run_dir / document["artifacts"]["assay"]).read_text(encoding="utf-8"))
+    assert [s for s, entries in payload["measurement"].items() if entries] == ["trace"]
+
+
+@pytest.mark.parametrize("missing", ["numpy", "pyarrow"])
+def test_trace_cli_without_the_trace_extra_names_the_extra(
+    invoke, monkeypatch, tmp_path: Path, missing: str
+) -> None:
+    import sys
+
+    monkeypatch.setitem(sys.modules, missing, None)  # an import of it raises ImportError
+    result = invoke("trace", str(tmp_path), "--json", "--offline", "--non-interactive")
+    assert result.exit_code == 5
+    assert "pip install 'reward-lens[trace]'" in result.stderr
+    assert "Traceback" not in result.stderr
+    assert missing in result.stderr

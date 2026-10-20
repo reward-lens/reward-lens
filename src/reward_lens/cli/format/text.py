@@ -146,6 +146,8 @@ def render(
     lines.extend(_report_block(artifacts, shape=shape, cwd=cwd, project=project))
     if command == "trace":
         lines.extend(_trace_evidence_block(doc, artifacts=artifacts, cwd=cwd, project=project))
+    if command == "compare":
+        lines.extend(_compare_scorecard_block(doc))
     lines.extend(_footer(doc))
     lines.append("")
     return "\n".join(_paint(lines, out))
@@ -658,6 +660,48 @@ def _trace_evidence_block(doc: dict, *, artifacts, cwd: str | None, project: str
         full = os.path.join(project, assay) if project and not os.path.isabs(assay) else assay
         lines.append("                 Assay: " + _relative(full, cwd))
     lines.append("")
+    return lines
+
+
+#: Where compare stores its scorecards; the text output reads the measured rows from here.
+COMPARE_SCORECARD_EXTENSION = "https://reward-lens.github.io/extensions/compare-scorecard/1"
+
+
+def _compare_scorecard_block(doc: dict) -> list:
+    """Print each scorecard's measured rows; the six panels above are the audit's, not the value.
+
+    Without this the comparison's own number appeared only in the saved record, and a reader of
+    the text output saw panels that said "not measured" and no value at all.
+    """
+    holder = (doc.get("extensions") or {}).get(COMPARE_SCORECARD_EXTENSION) or {}
+    lines = []
+    for card in holder.get("scorecards") or ():
+        head = (
+            f"  Comparison  {holder.get('baseline', '?')} to {holder.get('candidate', '?')}"
+            f"  ·  rung {card.get('rung', '?')}"
+        )
+        lines.append(head)
+        absent = []
+        for row in card.get("rows") or ():
+            value = row.get("value") or {}
+            label = str(row.get("label") or row.get("id") or "")
+            if value.get("kind") == "estimate":
+                interval = value.get("interval") or []
+                span = f" [{interval[0]}, {interval[1]}]" if len(interval) == 2 else ""
+                lines.append(
+                    f"              {label}: {value.get('value')}{span} "
+                    f"{value.get('unit', '')}, n {value.get('n')}".rstrip()
+                )
+            else:
+                absent.append((label, str(value.get("reason") or "not measured")))
+        reasons = {reason for _, reason in absent}
+        if absent and len(reasons) == 1:
+            lines.append(
+                f"              {', '.join(label for label, _ in absent)}: {reasons.pop()}"
+            )
+        else:
+            lines.extend(f"              {label}: {reason}" for label, reason in absent)
+        lines.append("")
     return lines
 
 

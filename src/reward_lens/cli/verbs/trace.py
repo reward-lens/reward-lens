@@ -9,6 +9,35 @@ import click
 from .. import registry
 from . import _shared
 
+#: The modules the trace readers import. Both ship in the `trace` extra.
+_TRACE_MODULES = ("numpy", "pyarrow")
+
+
+def _require_trace_extra() -> None:
+    """Refuse, naming the extra, when a module the trace readers need will not import here.
+
+    A native tap record is read through numpy, and a Parquet completions table through pyarrow.
+    Both come with `pip install 'reward-lens[trace]'`. Without them the readers fail in the
+    middle of a read, so the verb checks first and says what to install.
+    """
+    import importlib
+
+    missing = []
+    for name in _TRACE_MODULES:
+        try:
+            importlib.import_module(name)
+        except Exception:  # noqa: BLE001 - a module that will not import is a module that is not here
+            missing.append(name)
+    if missing:
+        from reward_lens import errors
+
+        raise errors.make(
+            "RL0704",
+            capability=f"reading a training run's trace record ({' and '.join(missing)} will not import)",
+            extra="trace",
+            command="trace",
+        )
+
 
 def run(*, out, **opts) -> int:
     from reward_lens import api
@@ -20,7 +49,14 @@ def run(*, out, **opts) -> int:
         command="trace",
     )
     out.event("started", command="trace")
-    run_name = _shared.identifier(opts["run"], field="run")
+    _require_trace_extra()
+    # The run is a run id or the path of the artifact itself. A path that exists is checked as a
+    # path, which may be absolute; anything else is an identifier and keeps the traversal rule.
+    run_name = (
+        str(_shared.ids.validate_path_argument(opts["run"], field="run"))
+        if Path(str(opts["run"])).exists()
+        else _shared.identifier(opts["run"], field="run")
+    )
     request = api.TraceRequest(
         run=run_name,
         reward_functions=tuple(opts["reward_functions"]),
@@ -34,6 +70,14 @@ def run(*, out, **opts) -> int:
     # report it just produced still live beside that source run, and the envelope names them from
     # exactly that root.
     artifacts, project = _shared.write_trace_artifacts(record, Path(run_name))
+    unembedded = artifacts.get("report_not_embedded")
+    if unembedded:
+        out.warn(
+            "the HTML report was not written: the record measures "
+            f"{unembedded['measured_bytes']:,} bytes against the {unembedded['ceiling_bytes']:,}"
+            f"-byte limit of embedding tier {unembedded['declared_tier']}; the record and its row "
+            "sidecar were written"
+        )
     return _shared.deliver_record(
         out, record, command="trace", artifacts=artifacts, project=project
     )

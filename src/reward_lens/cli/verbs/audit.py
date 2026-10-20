@@ -61,6 +61,7 @@ def run(*, out, **opts) -> int:
         continue_run=bool(opts.get("continue_run")),
         only=tuple(opts.get("only", ())),
         non_interactive=bool(opts.get("non_interactive")),
+        witness=not bool(opts.get("no_witness")),
         reward_functions=tuple(opts.get("reward_functions", ())),
         extra_columns=tuple(opts.get("extra_columns", ())),
         weights=tuple(opts.get("weights", ())),
@@ -202,6 +203,13 @@ def _paid_argv(path, opts) -> list:
     type=click.Path(path_type=str),
     default=None,
     help="immutable acceptance policy evaluated and saved with this Audit record",
+)
+@click.option(
+    "--no-witness",
+    "no_witness",
+    is_flag=True,
+    default=False,
+    help="skip the witness probe (wrong replies the grader pays, refuted by a strict reference)",
 )
 @click.option(
     "--seeker-config",
