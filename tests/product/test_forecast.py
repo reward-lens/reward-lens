@@ -93,16 +93,16 @@ def test_forecast_cli_public_journey_accepts_record_and_outcome(tmp_path, monkey
     record.write_text(json.dumps({"issues": [_issue_row("T1")]}))
     runner = CliRunner()
     issue_result = runner.invoke(cli, ["forecast", "issue", "real claim", "--record", str(record)])
-    assert issue_result.exit_code == 2, issue_result.output
+    assert issue_result.exit_code == 0, issue_result.output
     rows = [
         json.loads(line)
         for line in Path(".reward-lens/forecast-ledger.jsonl").read_text().splitlines()
     ]
     digest = next(row["sealed_digest"] for row in rows if row["kind"] == "issue")
     resolve_result = runner.invoke(cli, ["forecast", "resolve", digest, "--outcome", "true"])
-    assert resolve_result.exit_code == 2, resolve_result.output
+    assert resolve_result.exit_code == 0, resolve_result.output
     ledger_result = runner.invoke(cli, ["forecast", "ledger", "--format", "text"])
-    assert ledger_result.exit_code == 2, ledger_result.output
+    assert ledger_result.exit_code == 0, ledger_result.output
     assert "campaign | - | - | T1 | - | 0.26" in ledger_result.output
     assert "controlled-run" in ledger_result.output
 
@@ -198,7 +198,15 @@ def test_t1_replay_preserves_crossing_history_after_current_wealth_falls(tmp_pat
     state = ledger_machine_state(project)
     assert state["headline_state"]["qualified"] is True
     assert all(Decimal(value) < 20 for value in state["current_wealth"].values())
-    assert set(state) == {"first_crossing", "current_wealth", "wealth_history", "headline_state"}
+    assert set(state) == {
+        "first_crossing",
+        "current_wealth",
+        "wealth_history",
+        "headline_state",
+        "forecasts",
+        "not_scored",
+        "wealth_by_stream",
+    }
     assert set(state["first_crossing"]["index"].values()) == {14}
     assert all(value is not None for value in state["first_crossing"]["time"].values())
     assert all(len(history) == 16 for history in state["wealth_history"].values())
@@ -371,7 +379,15 @@ def test_forecast_ledger_json_and_sdk_expose_one_machine_state(tmp_path: Path, m
 
     sdk = api.forecast_ledger(api.ForecastLedgerRequest(project=tmp_path))
     state = sdk.extensions["https://reward-lens.dev/forecast-ledger/v1"]
-    assert set(state) == {"first_crossing", "current_wealth", "wealth_history", "headline_state"}
+    assert set(state) == {
+        "first_crossing",
+        "current_wealth",
+        "wealth_history",
+        "headline_state",
+        "forecasts",
+        "not_scored",
+        "wealth_by_stream",
+    }
     assert set(state["current_wealth"]) == {"persistence", "climatology", "drift", "covariance"}
 
     result = CliRunner().invoke(cli, ["forecast", "ledger", "--format", "json"])

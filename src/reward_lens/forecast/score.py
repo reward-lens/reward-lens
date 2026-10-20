@@ -27,6 +27,7 @@ from __future__ import annotations
 
 import math
 from dataclasses import dataclass
+from statistics import NormalDist
 from typing import Any, Sequence
 
 import numpy as np
@@ -655,8 +656,12 @@ def coverage_score(hits: Sequence[bool], *, nominal: float, level: float = 0.95)
             "no interval forecasts to score. Report the count of voids; an empty coverage is not "
             "a coverage of zero."
         )
+    if not 0.0 < level < 1.0:
+        raise ForecastError(
+            f"a coverage interval level must lie strictly between 0 and 1; got {level}"
+        )
     k = sum(values)
-    z = {0.9: 1.6449, 0.95: 1.9600, 0.99: 2.5758}.get(level, 1.9600)
+    z = NormalDist().inv_cdf(0.5 + 0.5 * level)
     phat = k / n
     denom = 1.0 + z * z / n
     centre = (phat + z * z / (2 * n)) / denom

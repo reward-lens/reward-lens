@@ -185,6 +185,11 @@ def _fit_logistic(
 ) -> list[float]:
     coefficients = [0.0] * (len(rows[0]) + 1)
     n = float(len(rows))
+    # Start the intercept at the smoothed base rate. Sixty fixed steps from zero cannot
+    # reach a rare event's log-odds, which left every probability near 0.5. Features are
+    # centred by _scale, so this is the intercept-only fit.
+    base_rate = (sum(labels) + 0.5) / (n + 1.0)
+    coefficients[0] = math.log(base_rate / (1.0 - base_rate))
     for _ in range(60):
         gradient = [0.0] * len(coefficients)
         for row, label in zip(rows, labels, strict=True):
@@ -625,13 +630,17 @@ class FittedPredictor:
         normalised = _normalise_run(run)
         raw_features = _features(normalised, cutoff, self.reference_stats)
         features = _apply_scale(raw_features, self.scaler_means, self.scaler_scales)
-        hazard = _sigmoid(_linear(self.hazard_coefficients, features))
+        # The logistic is fitted and penalty-selected on the horizon-window event label
+        # (_hazard_rows, _choose_penalty), so its output already is P(onset in the window).
+        # The survival curve spreads it as a constant per-step hazard; compounding the
+        # window probability itself over the horizon would count the window twice.
+        onset = _sigmoid(_linear(self.hazard_coefficients, features))
+        hazard = 1.0 - (1.0 - onset) ** (1.0 / self.spec.horizon)
         survival = [1.0]
         remaining = 1.0
         for _ in range(self.spec.horizon):
             remaining *= 1.0 - hazard
             survival.append(remaining)
-        onset = 1.0 - survival[-1]
         hack = tuple(
             min(
                 1.0,

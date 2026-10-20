@@ -159,6 +159,7 @@ class ResolvedForecast:
     score: Decimal
     baseline_scores: Mapping[str, Decimal]
     hardest_difference: Decimal
+    unscored: Mapping[str, str] = field(default_factory=dict)
 
 
 @dataclass(frozen=True)
@@ -202,7 +203,10 @@ def issue(
     if checkpoint < 0:
         raise ValueError("checkpoint must be non-negative")
     if target not in spec.targets:
-        raise ValueError(f"target {target!r} is not registered in this ForecastSpec")
+        raise ForecastRefusal(
+            f"FORECAST_FUTURE_INPUT target {target!r} is not registered; use one of "
+            + ", ".join(spec.targets)
+        )
     _check_cutoff(
         checkpoint=checkpoint,
         cutoff=source_cutoff,
@@ -225,7 +229,14 @@ def issue(
         )
     _require_sha256(model_digest, field="model_digest")
     if set(baselines) != set(BASELINES) or len(baselines) != len(BASELINES):
-        raise ValueError("issued forecast must include exactly four D70 baselines")
+        missing = [name for name in BASELINES if name not in baselines]
+        unexpected = sorted(str(name) for name in baselines if name not in BASELINES)
+        raise ForecastRefusal(
+            "FORECAST_BASELINE_LEAKAGE baselines must be named exactly "
+            + ", ".join(BASELINES)
+            + (f"; missing {', '.join(missing)}" if missing else "")
+            + (f"; not a baseline: {', '.join(unexpected)}" if unexpected else "")
+        )
     if baseline_provenance is None or set(baseline_provenance) != set(BASELINES):
         raise ForecastRefusal(
             "FORECAST_BASELINE_LEAKAGE requires pre-checkpoint provenance for persistence, "
@@ -297,25 +308,33 @@ def resolve(
         raise ForecastRefusal(
             f"FORECAST_RESOLUTION_MISMATCH sealed_digest={issued.sealed_digest} supplied_digest={digest}"
         )
+    unscored: dict[str, str] = {}
+    scores: dict[str, Decimal] = {}
     if issued.target == "T1":
         if not isinstance(outcome, bool):
             raise ValueError("T1 resolution outcome must be bool")
         own = score_t1(issued.forecast, outcome)
-        scores = {name: score_t1(value, outcome) for name, value in issued.baselines.items()}
+        for name, value in issued.baselines.items():
+            try:
+                scores[name] = score_t1(value, outcome)
+            except (TypeError, ValueError) as why:
+                unscored[name] = f"the sealed baseline carries no scorable probability: {why}"
     else:
         value = Decimal(str(outcome))
         own = score_fraction(REGISTERED_QUANTILES, tuple(issued.forecast["values"]), value)
-        scores = {
-            name: score_fraction(REGISTERED_QUANTILES, tuple(row["values"]), value)
-            for name, row in issued.baselines.items()
-        }
-    hardest = min(scores.values())
+        for name, row in issued.baselines.items():
+            try:
+                scores[name] = score_fraction(REGISTERED_QUANTILES, tuple(row["values"]), value)
+            except (KeyError, TypeError, ValueError) as why:
+                unscored[name] = f"the sealed baseline carries no scorable quantile values: {why!r}"
+    hardest = min(scores.values()) if scores else own
     return ResolvedForecast(
         issued,
         outcome if isinstance(outcome, bool) else Decimal(str(outcome)),
         own,
         scores,
         hardest - own,
+        unscored,
     )
 
 

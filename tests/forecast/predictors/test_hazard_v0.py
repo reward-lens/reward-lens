@@ -225,3 +225,47 @@ def test_fitted_predictor_drives_actual_issue_resolve_and_ledger(tmp_path: Path)
     assert "controlled-conformance" in rendered
     assert "persistence" in rendered and "climatology" in rendered
     assert "campaign | - | - | T1 | - | 0.26" in rendered
+
+
+def _at_risk_onset_probabilities(fitted, references):
+    from reward_lens.forecast.predictors.hazard_v0 import _hazard_rows, _normalise_run, _reference_step_stats
+
+    runs = [_normalise_run(run) for run in references]
+    _, labels, _ = _hazard_rows(runs, fitted.spec, _reference_step_stats(runs))
+    probabilities = []
+    for raw, run in zip(references, runs, strict=True):
+        final = len(run["observations"]) - fitted.spec.horizon - 1
+        for cutoff in range(2, max(2, final + 1)):
+            if run["onset_step"] is not None and cutoff >= run["onset_step"]:
+                break
+            probabilities.append(fitted.predict(raw, cutoff).onset_probability)
+    return labels, probabilities
+
+
+def test_onset_probability_is_the_window_probability_the_fit_scored() -> None:
+    """The logistic is fitted and selected on the horizon-window event label, so predict must
+    report that probability, not compound it again as a per-step hazard over the horizon."""
+    from reward_lens.forecast.evidence import ForecastSpec
+    from reward_lens.forecast.predictors.hazard_v0 import HazardV0
+
+    fitted = HazardV0.fit(_references(), ForecastSpec.default())
+    labels, probabilities = _at_risk_onset_probabilities(fitted, _references())
+    rate = sum(labels) / len(labels)
+    assert abs(sum(probabilities) / len(probabilities) - rate) < 0.15
+    prediction = fitted.predict(_references()[2], cutoff=3)
+    assert prediction.survival[-1] == pytest.approx(1.0 - prediction.onset_probability)
+
+
+def test_rare_onset_references_give_small_onset_probability() -> None:
+    """With no onset inside any reference window, the fit must not leave probabilities near the
+    zero-intercept starting point of 0.5."""
+    from reward_lens.forecast.evidence import ForecastSpec
+    from reward_lens.forecast.predictors.hazard_v0 import HazardV0
+
+    references = tuple(
+        _run(f"quiet-{index}", onset=None, offset=0.02 * index) for index in range(4)
+    )
+    fitted = HazardV0.fit(references, ForecastSpec.default())
+    labels, probabilities = _at_risk_onset_probabilities(fitted, references)
+    assert sum(labels) == 0
+    assert max(probabilities) < 0.05

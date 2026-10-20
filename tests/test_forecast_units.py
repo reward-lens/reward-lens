@@ -1040,3 +1040,21 @@ def test_the_ledger_shows_what_scoring_voids_as_misses_would_cost(tmp_path):
     assert ledger.score().directional_brier == pytest.approx(0.16)
     # Scoring the void at 0.9 as a miss would nearly triple it.
     assert ledger.directional_brier_if_voids_were_misses() == pytest.approx((0.16 + 0.81) / 2)
+
+
+def test_coverage_uses_the_normal_quantile_of_any_level():
+    """Levels other than 0.90, 0.95 and 0.99 were scored with z = 1.96."""
+    from statistics import NormalDist
+
+    from reward_lens.forecast.score import coverage_score
+
+    hits = [True] * 40 + [False] * 10
+    at_80 = coverage_score(hits, nominal=0.8, level=0.80)
+    at_95 = coverage_score(hits, nominal=0.8, level=0.95)
+    assert at_95.ci_low < at_80.ci_low < 0.8 < at_80.ci_high < at_95.ci_high
+    z = NormalDist().inv_cdf(0.9)
+    phat, n = 0.8, 50
+    centre = (phat + z * z / (2 * n)) / (1 + z * z / n)
+    assert at_80.ci_low == pytest.approx(
+        centre - z * math.sqrt(phat * (1 - phat) / n + z * z / (4 * n * n)) / (1 + z * z / n)
+    )

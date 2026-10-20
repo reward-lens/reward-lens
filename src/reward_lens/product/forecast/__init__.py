@@ -36,6 +36,7 @@ CAMPAIGN_EVIDENCE_ID = "ev:3990df7af1488c08ad62786d879b0b0f"
 CAMPAIGN_SOURCE_SHA256 = "ae67d15dae7e3e6ec5737bd2b96476bca51a4d5fe4f361a31771eb329c157ee8"
 _CAMPAIGN_RESOURCE = "resources/campaign/RESULTS.md"
 _LEDGER_EXTENSION = "https://reward-lens.dev/forecast-ledger/v1"
+_ISSUE_EXTENSION = "https://reward-lens.dev/forecast-issue/v1"
 _REQUIRED_T1_RESOLUTION_FIELDS = (
     "resolved_at",
     "wealth_by_baseline",
@@ -218,22 +219,40 @@ def _record_document(request: Any) -> Mapping[str, Any]:
     return payload
 
 
+_JSON_KINDS = {str: "string", list: "list", bool: "boolean", int: "number", float: "number"}
+
+
 def _provenance(value: Mapping[str, Any]) -> dict[str, BaselineProvenance]:
     raw = value.get("baseline_provenance")
     if not isinstance(raw, Mapping):
         raise ForecastRefusal(
-            "FORECAST_BASELINE_LEAKAGE baseline_provenance is required for all four baselines"
+            "FORECAST_BASELINE_LEAKAGE baseline_provenance is required for all four baselines: "
+            "an object with one {cutoff, fit_digest} object for each of persistence, "
+            "climatology, drift, covariance"
         )
-    try:
-        return {
-            name: BaselineProvenance(cutoff=int(row["cutoff"]), fit_digest=str(row["fit_digest"]))
-            for name, row in raw.items()
-            if isinstance(row, Mapping)
-        }
-    except (KeyError, TypeError, ValueError) as exc:
-        raise ForecastRefusal(
-            "FORECAST_BASELINE_LEAKAGE baseline provenance must contain cutoff and fit_digest"
-        ) from exc
+    provenance: dict[str, BaselineProvenance] = {}
+    for name, row in raw.items():
+        where = f"baseline_provenance.{name}"
+        if not isinstance(row, Mapping):
+            kind = "null" if row is None else _JSON_KINDS.get(type(row), type(row).__name__)
+            raise ForecastRefusal(
+                f"FORECAST_BASELINE_LEAKAGE {where} must be an object {{cutoff, fit_digest}}, "
+                f"not a {kind}: cutoff is the last step the baseline was fit on and fit_digest "
+                "is the sha256: digest of that fit"
+            )
+        missing = [key for key in ("cutoff", "fit_digest") if key not in row]
+        if missing:
+            raise ForecastRefusal(
+                f"FORECAST_BASELINE_LEAKAGE {where} is missing {', '.join(missing)}; "
+                "each row is an object {cutoff, fit_digest}"
+            )
+        try:
+            provenance[name] = BaselineProvenance(
+                cutoff=int(row["cutoff"]), fit_digest=str(row["fit_digest"])
+            )
+        except (TypeError, ValueError) as exc:
+            raise ForecastRefusal(f"FORECAST_BASELINE_LEAKAGE {where}: {exc}") from exc
+    return provenance
 
 
 def _issued_from_input(spec: ForecastSpec, row: Mapping[str, Any], claim: str) -> IssuedForecast:
@@ -390,6 +409,8 @@ def _t1_state(rows: list[dict[str, Any]], issues: Mapping[str, IssuedForecast]) 
             )
         stakes = by_digest[digest]["t1_stakes"]
         for name, process in processes.items():
+            if name in scored.unscored:
+                continue
             process.update(
                 forecast_brier=scored.score,
                 baseline_brier=scored.baseline_scores[name],
@@ -453,12 +474,162 @@ def _t1_state(rows: list[dict[str, Any]], issues: Mapping[str, IssuedForecast]) 
     }
 
 
-def _assay(command: str, request: Any, *, project: Any) -> Any:
+def _wealth_state(
+    rows: list[dict[str, Any]], issues: Mapping[str, IssuedForecast]
+) -> dict[str, Any]:
+    """Replay every settlement into the ledger's wealth against each of the four baselines.
+
+    A T1 settlement moves the T1 e-process, whose stake was sealed when it was issued. A T2 or T3
+    settlement moves a second e-process per baseline with the same bet rule and its CRPS in place of
+    the Brier term; its stake is the one the earlier fraction settlements allow, and the resolve row
+    records it. One settlement moves one factor, so the ledger wealth is the product of the two. A
+    baseline that could not be scored for a forecast is named in `not_scored` and its process skips
+    that forecast. The headline criterion stays the T1 one: fractions carry no sequential skill claim.
+    """
+    from reward_lens.forecast.evidence import T1EProcess
+
+    t1 = _t1_state(rows, issues)
+    fraction = {name: T1EProcess() for name in BASELINES}
+    t1_wealth = {name: Decimal(1) for name in BASELINES}
+    history: dict[str, list[str]] = {name: [] for name in BASELINES}
+    not_scored: dict[str, list[dict[str, str]]] = {name: [] for name in BASELINES}
+    crossing_index: dict[str, int | None] = {name: None for name in BASELINES}
+    crossing_time: dict[str, str | None] = {name: None for name in BASELINES}
+    resolutions = [row for row in rows if row.get("kind") == "resolve"]
+    for index, (scored, row) in enumerate(zip(_resolved(rows, issues), resolutions, strict=True)):
+        digest = scored.issued.sealed_digest
+        for name, reason in scored.unscored.items():
+            not_scored[name].append({"forecast_id": digest, "reason": reason})
+        if scored.issued.target == "T1":
+            snapshot = t1["evidence"][digest]["current_wealth"]
+            t1_wealth = {name: Decimal(snapshot[name]) for name in BASELINES}
+        else:
+            recorded = row.get("fraction_stake")
+            for name, process in fraction.items():
+                if name in scored.unscored:
+                    continue
+                stake = process.next_bet()
+                if isinstance(recorded, Mapping) and Decimal(str(recorded.get(name))) != stake:
+                    raise ForecastRefusal(
+                        "FORECAST_FUTURE_BET recorded fraction stake does not match its "
+                        "pre-resolution state"
+                    )
+                process.update(
+                    forecast_brier=scored.score,
+                    baseline_brier=scored.baseline_scores[name],
+                    bet=stake,
+                    resolution_index=index,
+                    resolved_at=str(row.get("resolved_at")),
+                )
+        for name in BASELINES:
+            wealth = t1_wealth[name] * fraction[name].wealth
+            history[name].append(str(wealth))
+            if crossing_index[name] is None and wealth >= Decimal(20):
+                crossing_index[name] = index
+                crossing_time[name] = str(row.get("resolved_at"))
+    current = {name: str(t1_wealth[name] * fraction[name].wealth) for name in BASELINES}
+    return {
+        "t1": t1,
+        "fraction_processes": fraction,
+        "t1_wealth": t1_wealth,
+        "current_wealth": current,
+        "wealth_history": history,
+        "first_crossing": {"index": crossing_index, "time": crossing_time},
+        "not_scored": not_scored,
+        "by_stream": {
+            "T1": {
+                "current_wealth": t1["current_wealth"],
+                "wealth_history": t1["wealth_history"],
+            },
+            "fraction": {
+                "current_wealth": {name: str(fraction[name].wealth) for name in BASELINES},
+                "wealth_history": {
+                    name: [str(value) for value in fraction[name].wealth_history]
+                    for name in BASELINES
+                },
+            },
+        },
+    }
+
+
+def _forecast_entry(
+    issued: IssuedForecast,
+    issue_row: Mapping[str, Any],
+    resolve_row: Mapping[str, Any] | None = None,
+) -> dict[str, Any]:
+    """One issued forecast as a reader finds it: the id `forecast resolve` takes, and its state."""
+    return {
+        "forecast_id": issued.sealed_digest,
+        "target": issued.target,
+        "checkpoint": issued.checkpoint,
+        "source_name": issued.source_name,
+        "issued_at": issue_row.get("issued_at"),
+        "status": "open" if resolve_row is None else "resolved",
+        "outcome": None if resolve_row is None else str(resolve_row.get("outcome")),
+        "score": None if resolve_row is None else str(resolve_row.get("score")),
+        "resolved_at": None if resolve_row is None else resolve_row.get("resolved_at"),
+    }
+
+
+def _forecast_listing(
+    rows: list[dict[str, Any]], issues: Mapping[str, IssuedForecast]
+) -> list[dict[str, Any]]:
+    resolutions = {
+        str(row.get("sealed_digest")): row for row in rows if row.get("kind") == "resolve"
+    }
+    return [
+        _forecast_entry(
+            issues[str(row["sealed_digest"])], row, resolutions.get(str(row["sealed_digest"]))
+        )
+        for row in rows
+        if row.get("kind") == "issue"
+    ]
+
+
+LEDGER_POLICY = {
+    "id": "forecast.ledger_operation",
+    "version": "1.0.0",
+    "rule": (
+        "qualified when the operation was recorded or replayed against the append-only ledger; "
+        "unresolved when the ledger holds nothing to report. A refusal never reaches a result: it "
+        "exits non-zero with its reason. The decision says the operation held, not that a forecaster "
+        "has skill; skill is the headline state of the ledger."
+    ),
+}
+
+_OPERATIONS = {
+    "forecast_issue": (
+        "issue",
+        "every forecast in the record was sealed into the ledger before its outcome",
+    ),
+    "forecast_resolve": (
+        "resolve",
+        "the outcome was appended to the ledger and scored against the sealed issue",
+    ),
+    "forecast_ledger": (
+        "ledger",
+        "the ledger chain replays and every settlement re-scores to its recorded score",
+    ),
+}
+
+
+def _assay(
+    command: str,
+    request: Any,
+    *,
+    project: Any,
+    result: Mapping[str, Any] | None = None,
+) -> Any:
+    """The forecast verb's own record: the forecast section, and no audit section.
+
+    `result` is what the operation did (ids, the score); None means there was nothing to report.
+    """
     import time
 
+    from reward_lens import contracts
     from reward_lens.api import _record
 
-    return _record.absent_record(
+    assay = _record.absent_record(
         command=command,
         reproduce=[f"reward-lens forecast {command.split('_')[-1]}"],
         path=_root(project),
@@ -466,6 +637,78 @@ def _assay(command: str, request: Any, *, project: Any) -> Any:
         seed=int(getattr(request, "seed", 20260911)),
         started_monotonic=time.monotonic(),
     )
+    for section in type(assay.measurement).model_fields:
+        if section != "forecast":
+            setattr(assay.measurement, section, [])
+    hole = assay.measurement.forecast[0]
+    if result is None:
+        assay.measurement.forecast = [
+            contracts.absence(
+                section="forecast",
+                entry_id=hole.entry_id,
+                measurand=hole.measurand,
+                missing_access="the ledger holds no forecast: nothing was issued in this project",
+                remedy="freeze a prediction with `reward-lens forecast issue`, then run the same command again",
+                affected_claims=list(hole.absence.affected_claims),
+                subject_ref=hole.subject_ref,
+                provenance=hole.provenance,
+                state="NOT_MEASURED",
+            )
+        ]
+        assay.decision = contracts.Decision(
+            state="unresolved",
+            action=None,
+            policy=None,
+            reasons=["required_missing:forecast.ledger"],
+            tradeoff=None,
+            signature=None,
+            regression_cases=[],
+        )
+    else:
+        verb, predicate = _OPERATIONS[command]
+        assay.measurement.forecast = [
+            contracts.Entry(
+                entry_id=f"forecast.ledger.{verb}",
+                section="forecast",
+                kind="check",
+                measurand=f"forecast ledger: {verb}",
+                method=contracts.Method(
+                    id=f"forecast.ledger.{verb}",
+                    version="1.0.0",
+                    params_digest=contracts.digest({"operation": verb}),
+                    procedure="append-only hash-chained ledger replay",
+                ),
+                scope=hole.scope,
+                subject_ref=hole.subject_ref,
+                depends_on=list(hole.depends_on),
+                state="complete",
+                provenance=hole.provenance,
+                limitations=[],
+                result=dict(result),
+                check=contracts.Check(
+                    predicate=predicate, passed=True, scope_tested=f"forecast {verb}"
+                ),
+            )
+        ]
+        assay.decision = contracts.Decision(
+            state="qualified",
+            action="other",
+            policy=contracts.models.PolicyRef(
+                id=LEDGER_POLICY["id"], digest=contracts.digest(LEDGER_POLICY)
+            ),
+            reasons=[],
+            tradeoff=None,
+            signature=None,
+            regression_cases=[],
+        )
+    assay.holes_from_entries()
+    methods = sorted({entry.method.id for entry in assay.entries()})
+    assay.producer.method_set = contracts.digest({"methods": methods})
+    from reward_lens.core.provenance import stamp_build
+
+    stamp_build(assay)
+    assay.assay_id = contracts.digest(assay)
+    return assay
 
 
 def issue(request: Any, *, project: Any = None, sandbox: Any = None) -> Any:
@@ -502,6 +745,7 @@ def issue(request: Any, *, project: Any = None, sandbox: Any = None) -> Any:
         rows.append(header)
         previous = header["row_digest"]
     prior = _issues(rows)
+    issued_listing: list[dict[str, Any]] = []
     for input_row in raw_issues:
         issued = _issued_from_input(spec, input_row, str(getattr(request, "claim", "")))
         if issued.sealed_digest in prior:
@@ -529,11 +773,26 @@ def issue(request: Any, *, project: Any = None, sandbox: Any = None) -> Any:
         rows.append(sealed)
         previous = sealed["row_digest"]
         prior[issued.sealed_digest] = issued
+        issued_listing.append(_forecast_entry(issued, issue_row))
     # Validate the entire request before touching the append-only ledger. A
     # malformed later issue must not strand an earlier issue or a bare header.
     for row in pending:
         _append(path, row)
-    return _assay("forecast_issue", request, project=project)
+    record = _assay(
+        "forecast_issue",
+        request,
+        project=project,
+        result={"issued": [entry["forecast_id"] for entry in issued_listing]},
+    )
+    # The sealed digest is the id `forecast resolve` takes; the record carries it so the
+    # caller can print it rather than send the user into the ledger file to find it.
+    record.extensions = {_ISSUE_EXTENSION: {"issued": issued_listing}}
+    from reward_lens import contracts
+    from reward_lens.core.provenance import stamp_build
+
+    stamp_build(record)
+    record.assay_id = contracts.digest(record)
+    return record
 
 
 def resolve(request: Any, *, project: Any = None, sandbox: Any = None) -> Any:
@@ -587,6 +846,8 @@ def resolve(request: Any, *, project: Any = None, sandbox: Any = None) -> Any:
             )
         stakes = state["ordered"][state["settled"]]["t1_stakes"]
         for name, process in state["processes"].items():
+            if name in scored.unscored:
+                continue
             process.update(
                 forecast_brier=scored.score,
                 baseline_brier=scored.baseline_scores[name],
@@ -607,6 +868,30 @@ def resolve(request: Any, *, project: Any = None, sandbox: Any = None) -> Any:
             "headline_state": headline_state,
             "log10_wealth_hardest": headline_state["min_current_log10_wealth"],
         }
+    else:
+        wealth = _wealth_state(rows, issues)
+        stakes: dict[str, str] = {}
+        for name, process in wealth["fraction_processes"].items():
+            if name in scored.unscored:
+                continue
+            stake = process.next_bet()
+            process.update(
+                forecast_brier=scored.score,
+                baseline_brier=scored.baseline_scores[name],
+                bet=stake,
+                resolution_index=len(resolved),
+                resolved_at=resolved_at,
+            )
+            stakes[name] = str(stake)
+        chronology = {
+            "fraction_stake": stakes,
+            "ledger_wealth_by_baseline": {
+                name: str(wealth["t1_wealth"][name] * wealth["fraction_processes"][name].wealth)
+                for name in BASELINES
+            },
+        }
+    if scored.unscored:
+        chronology["unscored_baselines"] = dict(scored.unscored)
     row = _seal_row(
         {
             "kind": "resolve",
@@ -621,7 +906,18 @@ def resolve(request: Any, *, project: Any = None, sandbox: Any = None) -> Any:
         rows[-1]["row_digest"],
     )
     _append(path, row)
-    return _assay("forecast_resolve", request, project=project)
+    return _assay(
+        "forecast_resolve",
+        request,
+        project=project,
+        result={
+            "forecast_id": digest,
+            "target": issued.target,
+            "outcome": str(raw).lower(),
+            "score": str(scored.score),
+            "not_scored": sorted(scored.unscored),
+        },
+    )
 
 
 def render_ledger(project: Any = None) -> str:
@@ -631,7 +927,8 @@ def render_ledger(project: Any = None) -> str:
         return "forecast ledger is empty"
     issues = _issues(rows)
     settled = _resolved(rows, issues)
-    chronology = _t1_state(rows, issues)
+    wealth = _wealth_state(rows, issues)
+    chronology = wealth["t1"]
     evidence = chronology["evidence"]
     campaign = rows[0].get("campaign", {})
     if not isinstance(campaign, Mapping):
@@ -659,8 +956,10 @@ def render_ledger(project: Any = None) -> str:
                     issued.target,
                     str(scored.outcome).lower(),
                     str(scored.score),
-                    *(str(scored.baseline_scores[name]) for name in BASELINES),
-                    min(BASELINES, key=lambda name: scored.baseline_scores[name]),
+                    *(str(scored.baseline_scores.get(name, "not_scored")) for name in BASELINES),
+                    min(scored.baseline_scores, key=lambda name: scored.baseline_scores[name])
+                    if scored.baseline_scores
+                    else "-",
                     str(scored.hardest_difference),
                     str(evidence.get(issued.sealed_digest, {}).get("log10_wealth_hardest", "-")),
                     issued.model_digest,
@@ -682,11 +981,28 @@ def render_ledger(project: Any = None) -> str:
         f"crossed={','.join(headline['crossed_baselines']) or '-'} | "
         f"min_current_log10_wealth={headline['min_current_log10_wealth']}"
     )
+    lines.append(
+        "ledger_wealth | "
+        + " | ".join(f"{name}={wealth['current_wealth'][name]}" for name in BASELINES)
+    )
+    for name in BASELINES:
+        for missed in wealth["not_scored"][name]:
+            lines.append(f"not_scored | {name} | {missed['forecast_id']} | {missed['reason']}")
+    for entry in _forecast_listing(rows, issues):
+        lines.append(
+            f"forecast_id | {entry['forecast_id']} | {entry['target']} | "
+            f"step {entry['checkpoint']} | {entry['status']}"
+        )
     return "\n".join(lines)
 
 
 def ledger_machine_state(project: Any = None) -> dict[str, Any]:
-    """Return replayed T1 crossing history and diagnostics for machine consumers."""
+    """Return the replayed wealth, crossing history and diagnostics for machine consumers.
+
+    `current_wealth`, `wealth_history` and `first_crossing` cover every settled forecast; the
+    `headline_state` is the pre-registered T1 criterion alone; `not_scored` names each baseline that
+    could not be scored for a forecast, with the reason.
+    """
     rows = _load(_path(project))
     if not rows:
         return {
@@ -694,23 +1010,45 @@ def ledger_machine_state(project: Any = None) -> dict[str, Any]:
             "current_wealth": {},
             "wealth_history": {},
             "headline_state": {"qualified": False, "criterion": "ledger_is_empty"},
+            "forecasts": [],
+            "not_scored": {},
+            "wealth_by_stream": {},
         }
-    chronology = _t1_state(rows, _issues(rows))
+    issues = _issues(rows)
+    wealth = _wealth_state(rows, issues)
     return {
-        "first_crossing": chronology["first_crossing"],
-        "current_wealth": chronology["current_wealth"],
-        "wealth_history": chronology["wealth_history"],
-        "headline_state": chronology["headline_state"],
+        "first_crossing": wealth["first_crossing"],
+        "current_wealth": wealth["current_wealth"],
+        "wealth_history": wealth["wealth_history"],
+        "headline_state": wealth["t1"]["headline_state"],
+        "forecasts": _forecast_listing(rows, issues),
+        "not_scored": wealth["not_scored"],
+        "wealth_by_stream": wealth["by_stream"],
     }
 
 
 def ledger(request: Any, *, project: Any = None, sandbox: Any = None) -> Any:
     del sandbox
     state = ledger_machine_state(project)
-    record = _assay("forecast_ledger", request, project=project)
+    forecasts = state["forecasts"]
+    record = _assay(
+        "forecast_ledger",
+        request,
+        project=project,
+        result=(
+            {
+                "forecasts": len(forecasts),
+                "resolved": sum(item["status"] == "resolved" for item in forecasts),
+            }
+            if forecasts
+            else None
+        ),
+    )
     record.extensions = {_LEDGER_EXTENSION: state}
     from reward_lens import contracts
+    from reward_lens.core.provenance import stamp_build
 
+    stamp_build(record)
     record.assay_id = contracts.digest(record)
     return record
 
