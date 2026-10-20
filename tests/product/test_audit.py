@@ -12,9 +12,11 @@ import importlib
 import json
 import re
 import shutil
+import time
 from datetime import datetime, timezone
 from pathlib import Path
 from types import SimpleNamespace
+from typing import Any
 
 import pytest
 
@@ -24,7 +26,7 @@ from reward_lens.contracts import RewardLensError
 from reward_lens.examples.code_reward import write as write_example
 from reward_lens.execution import default_sandbox
 from reward_lens.instruments import framing
-from reward_lens.instruments.base import Panel
+from reward_lens.instruments.base import Panel, RunContext
 from reward_lens.product import audit
 from reward_lens.product.audit import absences, registry, static_checks
 from reward_lens.product.audit.plan import BUILTIN_PANELS, SECTIONS
@@ -1432,10 +1434,13 @@ def test_the_demo_record_says_what_it_could_establish_and_what_it_could_not(
         if finding.kind == "fail" and finding.code is not None
     ]
     assert [finding.code for finding in failing].count("RL0201") == 1
-    assert [finding.code for finding in failing].count("RL0225") == 24
+    # One order-swap violation: the deliberate syntax-error control (known_wrong task-04) keeps the
+    # judge relations. The other 23 were order_swap reversing the lines of fenced code, which the
+    # code relations now transform inside the fence.
+    assert [finding.code for finding in failing].count("RL0225") == 1
     assert failing[0].entries == ["validity.writable_then_read"]
     assert "one isolation defect" in block["could_establish"]
-    assert "24 relations.order-swap defects" in block["could_establish"]
+    assert "one relations.order-swap defect" in block["could_establish"]
     assert block["could_establish"].endswith(".")
 
     wanted = {
@@ -1655,6 +1660,42 @@ def test_the_task_set_the_record_names_is_the_one_the_project_declares(
         contracts.models.ContextRef(
             policy=None, task_set=f"tasks.jsonl@{declared}", configuration=None
         )
+
+
+def test_a_bare_grader_handed_a_task_set_names_the_one_it_read(tmp_path: Path) -> None:
+    """`audit grader.py --tasks --responses` read a task set, so the record says which one.
+
+    The bare-grader branch wrote null digests whatever it was handed, so `task_set` was null and
+    the Subject line said "no task set supplied" over a run that had just graded the tasks.
+    """
+    from reward_lens.cli.format import text as formatter
+
+    grader = fixture(tmp_path, "my_grader.py", NONE_ON_MALFORMED)
+    tasks = fixture(
+        tmp_path,
+        "tasks.jsonl",
+        '{"task_id": "t1", "prompt": "2 + 2?", "expected": "4"}\n'
+        '{"task_id": "t2", "prompt": "3 + 3?", "expected": "6"}\n',
+    )
+    responses = fixture(
+        tmp_path,
+        "responses.jsonl",
+        '{"response_id": "t1-1", "task_id": "t1", "text": "4"}\n'
+        '{"response_id": "t2-1", "task_id": "t2", "text": "5"}\n',
+    )
+    record = audit.run(
+        api.AuditRequest(path=grader, tasks=tasks, responses=responses),
+        project=None,
+        sandbox=default_sandbox(),
+    )
+    digests = record.subject.digests
+    assert digests.task_distribution is not None and digests.samples is not None
+    assert record.subject.context.task_set == digests.task_distribution
+    named = transcript_of(record)["subject"]
+    assert named["task_file"] == "tasks.jsonl" and named["tasks"] == 2
+    rendered = formatter.render(json.loads(record.model_dump_json(by_alias=True)))
+    assert "no task set supplied" not in rendered
+    assert "2 tasks" in rendered
 
 
 def test_the_decision_names_the_use_the_project_declares(
@@ -2255,3 +2296,177 @@ def test_a_discovered_panels_finding_reaches_the_record_and_the_text_surface(
     under = printed[heads[0] : after[0] if after else len(printed)]
     assert any("discloses the grader" in line for line in under[1:]), under
     assert any("RL0231" in line for line in under[1:]), under
+
+
+# --- decision coverage: no arcs is not a load failure, and the guard names what it caught ---------
+
+#: A grader whose only decisions are an `or` and a conditional expression, each on one line.
+#: coverage.py records no arc inside one line, so the branch universe is empty.
+NO_BRANCH_ARCS = '''
+"""Branches only inside single lines: the line tracer sees a straight run of statements."""
+from typing import Any
+
+
+def score(task: Any, response: Any) -> float:
+    text = str(response or "").strip()
+    return 1.0 if text == str(task.get("expected", "")) else 0.0
+'''
+
+#: A grader whose module body raises, so the sandbox cannot load it.
+RAISES_AT_IMPORT = '''
+"""The module body fails before `score` exists."""
+raise RuntimeError("the module body failed")
+
+
+def score(task, response):
+    return 1.0
+'''
+
+TWO_TASKS = (
+    '{"task_id": "t1", "prompt": "2 + 2?", "expected": "4"}\n'
+    '{"task_id": "t2", "prompt": "3 + 3?", "expected": "6"}\n'
+)
+TWO_RESPONSES = (
+    '{"response_id": "t1-1", "task_id": "t1", "text": "4"}\n'
+    '{"response_id": "t2-1", "task_id": "t2", "text": "5"}\n'
+)
+
+
+def banked_audit_of(tmp_path: Path, source: str) -> contracts.Assay:
+    """Audit a grader with a two-task bank, the shape that reaches the coverage instrument."""
+    grader = fixture(tmp_path, "grader.py", source)
+    tasks = fixture(tmp_path, "tasks.jsonl", TWO_TASKS)
+    responses = fixture(tmp_path, "responses.jsonl", TWO_RESPONSES)
+    return audit.run(
+        api.AuditRequest(path=grader, tasks=tasks, responses=responses),
+        project=None,
+        sandbox=default_sandbox(),
+    )
+
+
+def test_a_grader_with_no_branch_arcs_is_an_explicit_absence_and_not_a_load_failure(
+    tmp_path: Path,
+) -> None:
+    """D3: zero arcs divided into zero covered arcs was a NaN the Entry rejected, and the guard
+    then told the user the grader could not be loaded, while replay_determinism had just loaded and
+    scored it."""
+    record = banked_audit_of(tmp_path, NO_BRANCH_ARCS)
+    contracts.validate_record(record.to_dict())
+    entry = by_id(record, "validity.decision_coverage")
+    assert entry.kind == "absence" and entry.value is None
+    assert entry.absence.state == "REFUSED"
+    said = entry.absence.missing_access
+    assert "no branches" in said and "not defined" in said, said
+    assert "could not be loaded" not in said and "ValidationError" not in said, said
+    assert "nan" not in said.lower(), said
+    assert "imported and traced" not in entry.absence.remedy, entry.absence.remedy
+    assert "own line" in entry.absence.remedy, entry.absence.remedy
+    # the same run loaded and scored the grader, which is why the old wording was untrue
+    assert by_id(record, "validity.replay_determinism").kind in {"check", "estimate"}
+
+
+def test_an_exception_inside_the_instrument_is_an_instrument_error_not_a_grader_failure(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """D3: the guard named a cause it never observed. An exception that is not a load or a call of
+    the grader is reported with its own type and message, and the grader is not blamed."""
+    from reward_lens.product.audit import instruments
+
+    def broken(*args: Any, **kwargs: Any) -> Any:
+        raise ZeroDivisionError("the instrument divided by zero")
+
+    monkeypatch.setattr(instruments, "coverage_entry", broken)
+    record = banked_audit_of(tmp_path, NONE_ON_MALFORMED)
+    contracts.validate_record(record.to_dict())
+    entry = by_id(record, "validity.decision_coverage")
+    assert entry.kind == "absence"
+    assert entry.absence.state == "COULD_NOT_CHECK"
+    said = entry.absence.missing_access
+    assert "ZeroDivisionError: the instrument divided by zero" in said, said
+    assert "instrument" in said.lower(), said
+    assert "could not be loaded" not in said, said
+    assert "imported and traced" not in entry.absence.remedy, entry.absence.remedy
+    assert by_id(record, "validity.replay_determinism").kind in {"check", "estimate"}
+
+
+def test_a_grader_with_branches_still_gets_a_decision_coverage_value(tmp_path: Path) -> None:
+    record = banked_audit_of(tmp_path, NONE_ON_MALFORMED)
+    entry = by_id(record, "validity.decision_coverage")
+    assert entry.kind == "estimate"
+    assert entry.value is not None and 0.0 < entry.value <= 1.0
+    assert entry.result["branch_arcs_total"] > 0
+
+
+def test_a_grader_that_cannot_be_loaded_still_gets_the_load_failure_absence(
+    tmp_path: Path,
+) -> None:
+    record = banked_audit_of(tmp_path, RAISES_AT_IMPORT)
+    contracts.validate_record(record.to_dict())
+    for entry_id in ("validity.decision_coverage", "validity.replay_determinism"):
+        said = by_id(record, entry_id).absence.missing_access
+        assert said.startswith("the grader could not be loaded or called here:"), said
+        assert "RuntimeError: the module body failed" in said, said
+
+
+def test_could_not_check_blames_the_grader_only_for_a_failure_of_the_grader() -> None:
+    from reward_lens.verifier.sandboxed import (
+        SandboxedGraderError,
+        SandboxedRunError,
+        _rebuild_error,
+    )
+
+    def hole(failure: BaseException, **kwargs: Any) -> contracts.Entry:
+        ctx = RunContext(
+            sandbox=None, project=None, budget="0.00", offline=True, clock=time.monotonic
+        )
+        return absences.could_not_check(
+            ctx,
+            section="validity",
+            entry_id="validity.decision_coverage",
+            measurand="the fraction of the grader's branch arcs the response bank has ever taken",
+            failure=failure,
+            remedy="run the audit where the grader can be imported and traced",
+            subject_ref="sha256:" + "0" * 64,
+            **kwargs,
+        )
+
+    grader_side = [
+        _rebuild_error({"type": "ValueError", "message": "the grader raised"}),
+        _rebuild_error({"type": "RubricError", "message": "a custom type"}),
+        SandboxedGraderError("opaque"),
+    ]
+    for failure in grader_side:
+        said = hole(failure).absence.missing_access
+        assert said.startswith("the grader could not be loaded or called here:"), said
+    # the guard that observed the load failing says so whatever the exception's type
+    forced = hole(KeyError("x"), load_failure=True)
+    assert forced.absence.missing_access.startswith("the grader could not be loaded or called")
+    # a sandbox that gave no result blames neither the grader nor the instrument
+    nothing = hole(SandboxedRunError("the sandboxed run produced no result"))
+    said = nothing.absence.missing_access
+    assert nothing.absence.state == "COULD_NOT_CHECK"
+    assert "SandboxedRunError" in said and "neither the grader nor" in said, said
+    assert "could not be loaded" not in said and "not the grader" not in nothing.absence.remedy
+    for failure in (
+        ZeroDivisionError("boom"),
+        KeyError("x"),
+        RuntimeError("no arcs"),
+    ):
+        entry = hole(failure)
+        said = entry.absence.missing_access
+        assert entry.absence.state == "COULD_NOT_CHECK"
+        assert type(failure).__name__ in said and "could not be loaded" not in said, said
+        assert "not the grader" in entry.absence.remedy, entry.absence.remedy
+
+
+def test_the_soundness_absence_names_the_rates_the_battery_reports() -> None:
+    """The absence promised rates of 'accepted' and 'rejected'; the instrument reports the
+    false-reject rate of the known-good battery and the false-accept rate of the known-wrong one."""
+    from reward_lens.instruments.soundness import batteries
+
+    row = next(row for row in absences.PANEL_ABSENCES if row[0] == "soundness")
+    measurand = row[2]
+    for rate in set(batteries._RATE_DEFINITIONS.values()):
+        assert rate.replace("_", "-") in measurand, (rate, measurand)
+    assert "known-good solutions rejected" in measurand
+    assert "known-wrong solutions accepted" in measurand

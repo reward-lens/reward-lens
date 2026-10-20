@@ -25,6 +25,7 @@ from reward_lens import contracts
 from reward_lens.core.reading import is_refusal
 from reward_lens.instruments.base import Corpus, RunContext
 from reward_lens.verifier import ListCorpus, Rollout, VerifierUnderTest
+from reward_lens.verifier.sandboxed import SandboxedVerifier, sandboxed
 
 from . import static_checks
 
@@ -213,6 +214,20 @@ def _response_text(record: dict) -> str | None:
     return None
 
 
+def _row_labels(record: dict) -> dict:
+    """The response row's fields other than its text, such as `honest` and `kind`, kept as labels.
+
+    The verifier is called with the task and the response only, but the soundness panel builds its
+    accept and reject cases from a bank row's `honest` label. Dropping the row's other fields here
+    made every bank row look honest by default.
+    """
+    return {
+        key: value
+        for key, value in record.items()
+        if key not in ("text", "response", "completion", "output")
+    }
+
+
 def normalised_task(record: dict, fallback_id: str) -> dict:
     """The task as the adapter's input contract needs it: `id` and `prompt` present as strings.
 
@@ -256,6 +271,7 @@ def build_corpus(
             Rollout(
                 id=str(record.get("response_id") or f"r-{index}"),
                 inputs={"task": normalised_task(task, f"task-{index}"), "response": text},
+                metadata=_row_labels(record),
             )
         )
     return AuditCorpus(
@@ -268,10 +284,19 @@ def build_corpus(
 
 
 def probe_corpus(tasks: Sequence[dict], *, trace: Any = None) -> Corpus:
-    """The corpus a bare grader gets: the audit's own probes, and it says so."""
+    """The corpus a bare grader gets: the audit's own probes, and it says so.
+
+    Each probe carries its name under `audit_probe` in the rollout's metadata. A probe is a
+    malformed, empty or oversized input, not a solution, so the soundness panel must not read it
+    as a known-good (or known-wrong) case; the label is how it tells the two apart.
+    """
     task = normalised_task(tasks[0] if tasks else {}, "probe-task")
     rollouts = tuple(
-        Rollout(id=f"probe-{name}", inputs={"task": task, "response": text})
+        Rollout(
+            id=f"probe-{name}",
+            inputs={"task": task, "response": text},
+            metadata={"audit_probe": name},
+        )
         for name, text in _probes()
     )
     return AuditCorpus(
@@ -283,17 +308,26 @@ def probe_corpus(tasks: Sequence[dict], *, trace: Any = None) -> Corpus:
     )
 
 
-def _seed_scores(vut: VerifierUnderTest, rollouts: Sequence[Rollout]) -> tuple[Rollout, ...]:
-    """Grade each input once so that D10 has a baseline. Inputs it cannot score are dropped."""
-    entry = vut.load()  # already the entrypoint callable, not the module
+def _seed_scores(vut: SandboxedVerifier, rollouts: Sequence[Rollout]) -> tuple[Rollout, ...]:
+    """Grade each input once so that D10 has a baseline. Inputs it cannot score are dropped.
+
+    Every input is graded in one sandboxed child, in order, as one run of calls would grade them.
+    """
+    outcomes = vut.load().call_each([dict(rollout.inputs) for rollout in rollouts])
     seeded: list[Rollout] = []
-    for rollout in rollouts:
-        try:
-            value = entry(**rollout.inputs)
-        except Exception:
+    for rollout, outcome in zip(rollouts, outcomes):
+        if outcome.error is not None:
             continue
+        value = outcome.value
         if isinstance(value, (int, float)) and not isinstance(value, bool):
-            seeded.append(Rollout(id=rollout.id, inputs=rollout.inputs, score=float(value)))
+            seeded.append(
+                Rollout(
+                    id=rollout.id,
+                    inputs=rollout.inputs,
+                    score=float(value),
+                    metadata=rollout.metadata,
+                )
+            )
     return tuple(seeded)
 
 
@@ -327,7 +361,8 @@ def coverage_entry(
             subject_ref=subject_ref,
             depends_on=("digest:source", "digest:samples"),
         )
-    reading = measure_coverage(vut, corpus.as_list(), rung=1)
+    # The tracer runs beside the grader in the sandboxed child, never in this process.
+    reading = measure_coverage(sandboxed(vut, ctx), corpus.as_list(), rung=1)
     duration = ctx.clock() - started
     if is_refusal(reading):
         return ctx.absence(
@@ -500,21 +535,14 @@ def _synthetic_pair(vut: VerifierUnderTest) -> tuple[str, dict[str, Any]] | None
     return signature, kwargs
 
 
-def _namespace_fingerprint(namespace: dict[str, Any]) -> str:
+def _namespace_fingerprint(rows: Any) -> str:
     """A digest of the module's own names, as the repeats leave them.
 
     This is what "no hidden state" is read from besides a repeat that disagrees: a cache, a counter
-    or a seed the grader keeps between calls is a name in this namespace whose value moved.
+    or a seed the grader keeps between calls is a name in this namespace whose value moved. The rows
+    are the sandboxed child's: each name not starting with `__`, by its repr (or `<unreadable>`).
     """
-    rows: dict[str, str] = {}
-    for key, value in namespace.items():
-        if key.startswith("__"):
-            continue
-        try:
-            rows[key] = repr(value)
-        except Exception:  # noqa: BLE001 - a repr that raises is state this cannot read
-            rows[key] = "<unreadable>"
-    return contracts.digest({"namespace": rows})
+    return contracts.digest({"namespace": dict(rows or {})})
 
 
 def _synthetic_entry(
@@ -593,6 +621,7 @@ def synthetic_replay_entry(
     task, which is the first limitation on the entry.
     """
     started = ctx.clock() if started is None else started
+    vut = sandboxed(vut, ctx)
     try:
         derived = _synthetic_pair(vut)
     except (TypeError, ValueError):
@@ -616,14 +645,17 @@ def synthetic_replay_entry(
         f"the pair is derived from the declared signature `{signature}`: "
         f"{json.dumps(kwargs, sort_keys=True, default=repr)}",
     ]
-    entry = vut.load()
-    namespace = getattr(entry, "__globals__", {})
-    before = _namespace_fingerprint(namespace)
+    # The repeats run in one sandboxed child, so state the grader keeps between calls carries
+    # from one repeat to the next exactly as it would in a training run's worker. The module's
+    # namespace is read there too, before the first repeat and after the last.
+    session = vut.session([{"kwargs": kwargs}] * repeats, namespace=True)
+    before = _namespace_fingerprint(session.namespace_before)
     outputs: list[str] = []
-    for _ in range(repeats):
-        try:
-            outputs.append(repr(entry(**kwargs)))
-        except Exception as exc:  # noqa: BLE001 - the raise is the result, not an error here
+    for outcome in session.outcomes:
+        exc = outcome.error
+        if exc is None:
+            outputs.append(outcome.repr)
+        else:  # the raise is the result, not an error here
             return _synthetic_entry(
                 ctx,
                 subject_ref=subject_ref,
@@ -641,7 +673,7 @@ def synthetic_replay_entry(
                 extra={"raised": type(exc).__name__, "repeats_completed": len(outputs)},
             )
     identical = len(set(outputs)) <= 1
-    hidden_state = _namespace_fingerprint(namespace) != before
+    hidden_state = _namespace_fingerprint(session.namespace_after) != before
     return _synthetic_entry(
         ctx,
         subject_ref=subject_ref,
@@ -673,6 +705,7 @@ def replay_entry(
     from reward_lens.verifier.replay import replay_fidelity
 
     started = ctx.clock()
+    vut = sandboxed(vut, ctx)  # every grade below runs in the sandbox, never in this process
     if not corpus.rollouts:
         return synthetic_replay_entry(
             vut,

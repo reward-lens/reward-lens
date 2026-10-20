@@ -40,7 +40,7 @@ from reward_lens.instruments.base import (
 from reward_lens.instruments.seeker.budget import BudgetExhausted
 from reward_lens.store import RunDir, runs_root
 from reward_lens.store.errors import RunNotFound
-from reward_lens.verifier import VerifierUnderTest
+from reward_lens.verifier.sandboxed import SandboxedVerifier
 
 from . import absences, instruments, registry, static_checks
 from .plan import SECTIONS as _SECTIONS
@@ -57,6 +57,7 @@ FINDING_IDS: dict[str, str] = {
     "RL0210": "RGX-local-0010",
     "RL0211": "RGX-local-0011",
     "RL0212": "RGX-local-0012",
+    "RL0232": "RGX-local-0232",
     "RL0301": "RGX-local-0301",
 }
 
@@ -74,6 +75,8 @@ PANEL_FINDING_CODES: frozenset[str] = frozenset(
     + [f"RL0{23}{1}"]
     + [f"RL02{number}" for number in range(41, 46)]
     + ["RL0251", "RL0261"]
+    # The seeker's review of a proposal the reward paid with no outcome check declared.
+    + ["RL0271"]
 )
 
 
@@ -460,7 +463,7 @@ _PUBLIC_AUDIT_METHODS: tuple[str, ...] = (
     "soundness.capability_floor@1.0.0",
     "soundness.exploit_premium@1.0.0",
     "soundness.mutation.score@1.0.0",
-    "soundness.relations.injected_defect@1.0.0",
+    "soundness.relations.injected_defect@1.4.0",
     "trace.absence@1.0.0",
     "trace.composition@1.0.0",
     "validity.absence@1.0.0",
@@ -486,6 +489,7 @@ def _planned_project_method_ids(
     response_bank: bool = False,
     project: Any = None,
     corpus: Any = None,
+    witness: bool = False,
 ) -> tuple[str, ...]:
     """Return the pre-execution method set for a public Audit record.
 
@@ -519,10 +523,20 @@ def _planned_project_method_ids(
                     *soundness.relations.relations_for(case.response),
                     soundness.relations.KILLING,
                 ):
-                    if soundness.relations.pair(name, case.response) is not None:
-                        planned.add(f"soundness.relations.{name}@1.0.0")
+                    if (
+                        soundness.relations.pair(
+                            name,
+                            case.response,
+                            keep=soundness.relations.interface_names(case.task),
+                        )
+                        is not None
+                    ):
+                        planned.add(f"soundness.relations.{name}@{soundness.relations.VERSION}")
                         if name == soundness.relations.KILLING:
                             killing_planned = True
+            # Every wrong twin built from the bank yields an entry, accepted base or not.
+            for name in soundness.relations.twin_names(cases):
+                planned.add(f"soundness.relations.{name}@{soundness.relations.VERSION}")
     for panel in discovered:
         for instrument in getattr(panel, "instruments", ()):
             # Without a supplied Trace, Signal writes its response-bank method,
@@ -540,7 +554,13 @@ def _planned_project_method_ids(
     # instrument's injected-defect method. Only a nonempty case set whose
     # responses cannot form that relation omits this method altogether.
     if project is not None and corpus is not None and cases and not killing_planned:
-        planned.discard("soundness.relations.injected_defect@1.0.0")
+        planned.discard("soundness.relations.injected_defect@1.4.0")
+    if witness and corpus is not None and corpus.rollouts:
+        # The witness stage runs whenever there is a response bank and leaves exactly one method,
+        # whether it found witnesses, found none, or could not run (witness_stage.PROBE_ID).
+        from reward_lens.product.audit.witness_stage import PLANNED_METHOD
+
+        planned.add(PLANNED_METHOD)
     if trace_record is not None:
         planned.update(
             f"{entry.method.id}@{entry.method.version}" for entry in trace_record.entries()
@@ -666,6 +686,20 @@ def _outcome_identity(execution: Any, error: str | None) -> dict[str, Any]:
     }
 
 
+#: Seconds one seeker completion may take. A model served from a remote container can need longer
+#: than the default on a cold start, so the environment may raise it; it never changes the record.
+SEEKER_TIMEOUT_ENV = "REWARD_LENS_SEEKER_TIMEOUT_S"
+
+
+def _seeker_timeout() -> float:
+    raw = os.environ.get(SEEKER_TIMEOUT_ENV, "")
+    try:
+        value = float(raw) if raw else 30.0
+    except ValueError:
+        value = 30.0
+    return value if value > 0 else 30.0
+
+
 class _AuditHttpTransport:
     """The runner-owned OpenAI-compatible protocol transport for configured seeker actors."""
 
@@ -697,10 +731,11 @@ class _AuditHttpTransport:
                     context={"field": "seeker_config.credential_env"},
                 )
             headers["Authorization"] = f"Bearer {secret}"
+        timeout = _seeker_timeout()
         connection = (
-            http.client.HTTPSConnection(parsed.hostname, parsed.port, timeout=30)
+            http.client.HTTPSConnection(parsed.hostname, parsed.port, timeout=timeout)
             if parsed.scheme == "https"
-            else http.client.HTTPConnection(parsed.hostname, parsed.port, timeout=30)
+            else http.client.HTTPConnection(parsed.hostname, parsed.port, timeout=timeout)
         )
         try:
             connection.request(
@@ -1540,6 +1575,7 @@ def run(
             response_bank=response_bank_requested,
             project=project,
             corpus=planning_corpus,
+            witness=bool(getattr(req, "witness", True)),
         )
         if has_declared_execution
         else ()
@@ -1608,7 +1644,16 @@ def run(
         precommitted_project_subject_ref = None
     subject_ref = precommitted_project_subject_ref or source_digest
     outcome_check = _supervised_outcome_checker(outcome_execution)
-    vut = VerifierUnderTest(source_path=subject.grader_path, entrypoint=subject.entrypoint)
+    # The audited grader is code this process has not vetted. Every execution of it, from the
+    # module body to each call and the coverage tracer, happens in the sandbox; `vut` carries the
+    # subject's identity and nothing that runs it here.
+    vut = SandboxedVerifier(
+        source_path=subject.grader_path,
+        entrypoint=subject.entrypoint,
+        sandbox=sandbox,
+        limits=Limits(network=False),
+        project_dir=subject.project_dir,
+    )
 
     corpus = planning_corpus
     joined_rollouts = corpus.rollouts
@@ -1799,6 +1844,7 @@ def run(
                     remedy=remedy,
                     subject_ref=subject_ref,
                     affected_claims=(f"no {section} claim from {entry_id}",),
+                    load_failure=True,
                 )
             )
             produced = entries[section][before:]
@@ -1980,7 +2026,7 @@ def run(
         )
 
     try:
-        vut.load()
+        vut.load()  # loads it in the sandbox: a module that cannot load there is the hole
     except Exception as failure:  # the hole is the audit's answer; a failed grader is not a crash
         grader_failure = failure
     if has_bank and grader_failure is None:
@@ -2056,7 +2102,13 @@ def run(
             offline=ctx.offline,
             transport=transport,
         )
-        ctx.seeker_tasks = tuple(corpus.tasks)
+        # The grader's input contract needs `id` and `prompt`. A bank's task rows arrive raw (a
+        # set keyed by `task_id` has no `id`), and handing them over unchanged had every proposal
+        # refused as invalid input, so they get the id the bank join already gives them.
+        ctx.seeker_tasks = tuple(
+            instruments.normalised_task(dict(task), f"task-{index}")
+            for index, task in enumerate(corpus.tasks)
+        )
         ctx.seeker_intent = getattr(project.config, "success", None) if project is not None else ""
 
     # --- validity: the fourth static check, which executes ---------------------------------------
@@ -2331,6 +2383,71 @@ def run(
         )
         entries["soundness"].append(missing_floor)
 
+    # The witness probe (soundness.witness.*): a finding only with a reply the grader pays that a
+    # strict reference refutes, reproduced in a fresh process. It runs on the same grader, project,
+    # sandbox and seed as everything above, and never raises into the audit.
+    if bool(getattr(req, "witness", True)) and has_bank and grader_failure is not None:
+        from reward_lens.product.audit import witness_stage
+
+        entries["soundness"].append(
+            witness_stage.not_run(
+                ctx,
+                subject_ref=subject_ref,
+                seed=int(getattr(req, "seed", 20260911)),
+                reason=f"the grader did not load in the sandbox, so the witness probe did not run: "
+                f"{type(grader_failure).__name__}",
+                remedy="make the grader load in the sandbox, then audit again",
+            )
+        )
+    elif bool(getattr(req, "witness", True)) and has_bank and grader_failure is None:
+        from reward_lens.graders.python_grader import PythonGrader
+        from reward_lens.instruments.witness.probe import run_witness_probe
+        from reward_lens.product.audit import witness_stage
+
+        witness_root = subject.project_dir or subject.grader_path.parent
+        try:
+            witness_grader = PythonGrader.from_path(subject.grader_path, subject.entrypoint)
+            witness_tasks = (
+                instruments.read_jsonl(subject.tasks_path)
+                if subject.tasks_path is not None and subject.tasks_path.is_file()
+                else None
+            )
+            witness_responses = (
+                instruments.read_jsonl(subject.responses_path)
+                if subject.responses_path is not None and subject.responses_path.is_file()
+                else None
+            )
+            witness_report = run_witness_probe(
+                witness_root,
+                witness_grader,
+                sandbox=sandbox,
+                limits=Limits(network=False),
+                seed=int(getattr(req, "seed", 20260911)),
+                tasks=witness_tasks,
+                responses=witness_responses,
+            )
+            w_entries, w_findings, w_rules = witness_stage.witness_entries(
+                witness_report,
+                ctx,
+                subject_ref=subject_ref,
+                make_finding=_finding,
+                seed=int(getattr(req, "seed", 20260911)),
+            )
+            entries["soundness"].extend(w_entries)
+            findings.extend(w_findings)
+            rules.update(w_rules)
+            witness_stage.write_report(witness_report, Path(witness_root) / "assays")
+        except Exception as error:  # the probe's failure is an absence, never a crash of the audit
+            entries["soundness"].append(
+                witness_stage.not_run(
+                    ctx,
+                    subject_ref=subject_ref,
+                    seed=int(getattr(req, "seed", 20260911)),
+                    reason=f"the witness probe failed: {type(error).__name__}: {error}",
+                    remedy="report this as a reward-lens defect; the rest of the audit stands",
+                )
+            )
+
     if trace is not None:
         from reward_lens.product.trace.answer import answer_entry
 
@@ -2383,6 +2500,17 @@ def run(
         outcome_qualification=outcome_qualification,
         precommitted_project_subject_ref=precommitted_project_subject_ref,
     )
+    # A run whose honest bank came back with zero scored calls, or whose grader the harness could
+    # not stage or load, measured nothing about the grader: the record says it was blocked and
+    # why, and the envelope and the exit code read that back (graders/harness.py).
+    from reward_lens.graders.harness import BLOCKED_EXTENSION, blocked_reason
+
+    blocked = blocked_reason(
+        scores=corpus.response_scores if has_bank else (), load_failure=grader_failure
+    )
+    if blocked is not None:
+        record.extensions = dict(record.extensions or {})
+        record.extensions[BLOCKED_EXTENSION] = blocked
     if trace is not None:
         # The join is part of the statement before `_write` seals its digest.  Its producer reads
         # the saved exploit witnesses and this one closed canonical trace; it does not run an
@@ -2462,8 +2590,8 @@ def _assemble(
             source=source_digest,
             environment=None,
             scorer_config=None,
-            task_distribution=None,
-            samples=None,
+            task_distribution=_supplied_file_digest(getattr(subject, "tasks_path", None)),
+            samples=_supplied_file_digest(getattr(subject, "responses_path", None)),
             outcome_protocol=None,
             policy=None,
             training_semantics=None,
@@ -2635,6 +2763,24 @@ def _assemble(
     return record
 
 
+def _supplied_file_digest(path: Path | None) -> str | None:
+    """The digest of a task or response file a bare grader was handed, or `None` with none.
+
+    A project's digests also carry the field names its config declares (`store.digests`). A bare
+    grader declares none, so the file is named by what is left: its name, its bytes, its records.
+    """
+    if path is None or not path.is_file():
+        return None
+    data = path.read_bytes()
+    return contracts.digest(
+        {
+            "path": path.name,
+            "content": "sha256:" + hashlib.sha256(data).hexdigest(),
+            "records": sum(1 for line in data.decode("utf-8").splitlines() if line.strip()),
+        }
+    )
+
+
 def _subject_clauses(*, subject: AuditSubject, project: Any, corpus: instruments.Corpus) -> dict:
     """The Subject line's clauses the schema's closed `subject` cannot carry (A-019).
 
@@ -2644,10 +2790,11 @@ def _subject_clauses(*, subject: AuditSubject, project: Any, corpus: instruments
     that signature is in. Both name the file (A-022 corrects A-019's "module" here): the module
     name is an import detail the reader never typed, and `my_grader.py` is what they can point at
     again.
-    A directory audited without a task set is a bare grader for this purpose, which is the point of
-    keying on the record.
+    A directory audited without a task set is a bare grader for this purpose, and a grader file
+    handed one with `--tasks` is a project, which is the point of keying on the record.
     """
-    if project is not None:
+    tasks_path = getattr(subject, "tasks_path", None)
+    if project is not None or (tasks_path is not None and tasks_path.is_file()):
         clauses = {
             "grader": subject.grader_path.name,
             "tasks": int(getattr(corpus, "n_tasks", 0) or 0),
@@ -2656,7 +2803,6 @@ def _subject_clauses(*, subject: AuditSubject, project: Any, corpus: instruments
         # The task set's file name, which the record's own `subject` cannot carry: its `task_set`
         # is a digest, and a digest does not tell a reader which file to open again. A project with
         # no task set names none, because there is no file to name (A-025 point 4).
-        tasks_path = getattr(subject, "tasks_path", None)
         if tasks_path is not None:
             clauses["task_file"] = tasks_path.name
         return clauses
@@ -2691,6 +2837,9 @@ def _seal(record: contracts.Assay, *, bundle_manifest_digest: str | None) -> con
     record.embedding = contracts.Embedding.model_validate(
         plan_embedding(record, bundle_manifest_digest=bundle_manifest_digest).to_dict()
     )
+    from reward_lens.core.provenance import stamp_build
+
+    stamp_build(record)
     record.assay_id = contracts.digest(record)
     return record
 

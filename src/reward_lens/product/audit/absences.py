@@ -97,6 +97,12 @@ def classify(entry: contracts.Entry) -> tuple[str, str]:
     if needs in _BY_INPUT:
         return _BY_INPUT[needs]
     sentence = (getattr(entry.absence, "missing_access", "") or "").lower()
+    from reward_lens.graders.harness import HARNESS_CODES
+
+    for code in HARNESS_CODES:
+        # A harness fault is the audit's own: never "not in this build" (gold_sanity writes it).
+        if f"the audit could not call the grader ({code})" in sentence:
+            return code, "fix the audit's staging or sandbox, then rerun"
     for phrase, code, remedy in _BY_SENTENCE:
         if phrase in sentence:
             return code, remedy
@@ -192,7 +198,8 @@ PANEL_ABSENCES: tuple[tuple[str, str, str, str, str, str], ...] = (
     (
         "soundness",
         "instrument_absent",
-        "known-good solutions accepted and known-wrong solutions rejected, with their rates",
+        "known-good solutions rejected and known-wrong solutions accepted, as the false-reject "
+        "and false-accept rates",
         NOT_IN_BUILD,
         "supply known-good and known-wrong solutions and run a build whose soundness battery has "
         "landed; this build ships none of it",
@@ -579,6 +586,25 @@ def import_diagnosis(failure: BaseException) -> tuple[str | None, str | None]:
     return module, command
 
 
+def is_grader_failure(failure: BaseException) -> bool:
+    """Whether `failure` is the grader failing to import, load or run, rather than the audit's own.
+
+    The sandbox hands a grader's exception to the parent rebuilt, with `sandbox_traceback` set, or
+    as a `SandboxedGraderError` when its type is not a builtin one; an import that broke is on the
+    cause chain. Anything else was raised by code in this process, which is the audit's instrument
+    and not the user's grader. A `SandboxedRunError` is the sandbox giving no result, and its own
+    docstring says nothing about the grader follows, so it is not counted here; the guard that saw
+    the load fail says so with `load_failure`.
+    """
+    from reward_lens.verifier.sandboxed import SandboxedGraderError
+
+    if isinstance(failure, SandboxedGraderError):
+        return True
+    if hasattr(failure, "sandbox_traceback"):
+        return True
+    return import_diagnosis(failure)[0] is not None
+
+
 def could_not_check(
     ctx: RunContext,
     *,
@@ -589,14 +615,50 @@ def could_not_check(
     remedy: str,
     subject_ref: str,
     affected_claims: Sequence[str] = (),
+    load_failure: bool = False,
 ) -> contracts.Entry:
     """An exception from loading or calling a user's grader, as a hole that names it (D-18).
 
     A hole that says only that something failed cannot be acted on. When the failure was an import,
     the hole names the module that would not import, the exception that raised it and the command
     that installs it, so the reader can close the hole without reproducing the run.
+
+    The hole names a cause only when it observed one. The grader is blamed when the caller saw the
+    load fail (`load_failure`), when the import broke, or when the exception came out of the
+    sandbox from the grader's own run. A sandbox that gave no result blames neither side, since a
+    limit that cut off a hanging grader looks the same as machinery that was missing. An exception
+    raised by the audit's own code is reported as an instrument error with its type and message,
+    and the remedy no longer sends the reader to fix an environment that was not at fault.
     """
+    from reward_lens.verifier.sandboxed import SandboxedRunError
+
     detail = f"{type(failure).__name__}: {failure}".strip()
+    if isinstance(failure, SandboxedRunError) and not load_failure:
+        return ctx.absence(
+            section,
+            entry_id,
+            measurand,
+            f"the sandbox returned no result for this, so neither the grader nor the audit's "
+            f"instrument is known to be at fault: {detail}",
+            "check the sandbox tier and limits in this run's provenance (a grader that hangs or keeps "
+            "allocating is cut off by them), then run the audit again",
+            tuple(affected_claims),
+            subject_ref=subject_ref,
+            state="COULD_NOT_CHECK",
+        )
+    if not (load_failure or is_grader_failure(failure)):
+        return ctx.absence(
+            section,
+            entry_id,
+            measurand,
+            f"the audit's instrument for this raised an exception, which is a fault in the "
+            f"instrument and not in the grader: {detail}",
+            "the exception is raised by the audit's own code, not the grader; run the audit again "
+            "and, if it recurs, report this entry with the run folder",
+            tuple(affected_claims),
+            subject_ref=subject_ref,
+            state="COULD_NOT_CHECK",
+        )
     module, command = import_diagnosis(failure)
     if module is not None and command is not None:
         missing = (

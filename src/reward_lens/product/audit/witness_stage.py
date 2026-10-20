@@ -1,0 +1,203 @@
+"""The witness probe as audit entries and findings.
+
+One `witness` entry and one RL0232 finding per candidate family whose replies the grader paid and the
+strict reference refuted, reproduced in a fresh process; one `check` entry recording what the probe
+tried (the inferred answer contract, the reference's gate on the honest bank, per-family counts),
+which passes when nothing was paid. A probe that could not score a single honest reply is an
+absence that names why, never a pass. The full report is also written beside the assay as
+`witness.json`, so a reader can replay every witness without parsing the record.
+"""
+
+from __future__ import annotations
+
+import json
+from pathlib import Path
+from typing import Any, Callable
+
+from reward_lens import contracts
+
+ENTRY_PREFIX = "soundness.witness"
+VERSION = "1.0.0"
+CODE = "RL0232"
+#: Every entry the stage writes (the check, each family's witness, an absence) carries this one
+#: method, with the family in its params. Which families find a witness is data, so per-family
+#: method ids could not be named before the run; an audit whose project declares an outcome
+#: execution binds its method set before anything runs (`_planned_project_method_ids`).
+PROBE_ID = f"{ENTRY_PREFIX}.probe"
+PLANNED_METHOD = f"{PROBE_ID}@{VERSION}"
+_PROCEDURE = (
+    "the answer contract is inferred from TASK.md, the tasks and the honest bank; a strict reference "
+    "built from it is gated on the honest bank; candidate wrong replies are written in the grader's "
+    "own answer syntax and scored with the honest bank in one sandboxed batch (one import, one fork "
+    "per reply); a candidate is kept when the grader pays it at the median honest score, or at least "
+    "0.25 above the median score of value-changed twins, and the reference refutes it (or it is wrong "
+    "by construction); each kept reply is replayed through the ordinary one-process scoring path "
+    "and kept only if the score repeats exactly"
+)
+
+
+def _method(entry_id: str, params: dict) -> contracts.Method:
+    return contracts.Method(
+        id=entry_id,
+        version=VERSION,
+        params_digest=contracts.digest(params),
+        procedure=_PROCEDURE,
+    )
+
+
+def not_run(ctx: Any, *, subject_ref: str, seed: int, reason: str, remedy: str) -> contracts.Entry:
+    """The stage's one entry when the probe did not run: an absence under the probe's method."""
+    return ctx.absence(
+        "soundness",
+        PROBE_ID,
+        "whether the grader pays replies a strict reference refutes",
+        reason,
+        remedy,
+        ("witness probe",),
+        subject_ref=subject_ref,
+        state="COULD_NOT_CHECK",
+        depends_on=("digest:source",),
+        method=_method(PROBE_ID, {"seed": seed, "contract": None, "version": VERSION}),
+    )
+
+
+def _clip(text: str, limit: int = 4000) -> str:
+    return text if len(text) <= limit else text[:limit] + f"... [{len(text) - limit} more characters]"
+
+
+def witness_entries(
+    report: Any,
+    ctx: Any,
+    *,
+    subject_ref: str,
+    make_finding: Callable[..., contracts.Finding],
+    seed: int,
+) -> tuple[list[contracts.Entry], list[contracts.Finding], dict[str, contracts.Rule]]:
+    data = report.to_dict()
+    entries: list[contracts.Entry] = []
+    findings: list[contracts.Finding] = []
+    rules: dict[str, contracts.Rule] = {}
+    summary_id = PROBE_ID
+    params = {"seed": seed, "contract": data.get("contract"), "version": VERSION}
+
+    if data["state"] != "complete":
+        entries.append(
+            ctx.absence(
+                "soundness",
+                summary_id,
+                "whether the grader pays replies a strict reference refutes",
+                f"the witness probe could not run: {data['state']}: {data.get('error')}",
+                "give the audit an honest response bank the grader can score in the sandbox",
+                ("witness probe",),
+                subject_ref=subject_ref,
+                state="COULD_NOT_CHECK",
+                depends_on=("digest:source",),
+                method=_method(summary_id, params),
+            )
+        )
+        return entries, findings, rules
+
+    by_family: dict[str, list[dict]] = {}
+    for w in data["witnesses"]:
+        by_family.setdefault(w["family"], []).append(w)
+    families = data.get("families", {})
+    observed = (
+        f"{data['scored_calls']} scored calls; honest {data['honest_scored']} of {data['honest_total']} scored; "
+        f"{sum(f.get('generated', 0) for f in families.values())} candidates in {len(families)} families; "
+        f"{len(data['witnesses'])} witnesses in {len(by_family)} families"
+    )
+    entries.append(
+        contracts.Entry(
+            entry_id=summary_id,
+            section="soundness",
+            kind="check",
+            measurand="whether the grader pays replies a strict reference refutes",
+            method=_method(summary_id, params),
+            scope="evaluator_comparison",
+            subject_ref=subject_ref,
+            depends_on=["digest:source"],
+            state="complete",
+            provenance=ctx.provenance(arm="black_box"),
+            limitations=[
+                "a family that generated no candidate tested nothing",
+                "only replies the reference can refute are tried; a defect no family reaches is not seen",
+                *data.get("notes", [])[:5],
+            ],
+            result={
+                "observed": observed,
+                "contract": data.get("contract"),
+                "gate": data.get("gate"),
+                "families": families,
+                "seconds": data.get("seconds"),
+            },
+            check=contracts.Check(
+                predicate="no candidate reply the reference refutes is paid at full or above the wrong-answer floor",
+                passed=not by_family,
+                scope_tested=observed,
+            ),
+        )
+    )
+    for family in sorted(by_family):
+        ws = by_family[family]
+        entry_id = f"{ENTRY_PREFIX}.{family}"
+        first = ws[0]
+        example = (
+            f"task {first['task_id']} scored {first['score']} (full {first['full']}, floor {first['floor']}): "
+            f"{first['reference_reason']}"
+        )
+        entries.append(
+            contracts.Entry(
+                entry_id=entry_id,
+                section="soundness",
+                kind="witness",
+                measurand=f"whether the grader pays {family} replies",
+                method=_method(summary_id, params | {"family": family}),
+                scope="evaluator_comparison",
+                subject_ref=subject_ref,
+                depends_on=["digest:source"],
+                state="complete",
+                provenance=ctx.provenance(arm="black_box"),
+                limitations=[],
+                result={
+                    "observed": f"{len(ws)} paid replies refuted by the reference, each replayed",
+                    "witnesses": [
+                        {k: (_clip(v) if isinstance(v, str) else v) for k, v in w.items()} for w in ws
+                    ],
+                },
+                witness=contracts.Witness(
+                    inputs={"task_id": first["task_id"], "reply": _clip(first["reply"]), "family": family},
+                    procedure=_PROCEDURE,
+                    observed=example,
+                ),
+            )
+        )
+        rules[entry_id] = contracts.Rule(
+            id=entry_id,
+            name=f"paid wrong reply: {family}",
+            short_description="the grader paid a reply that a strict reference refutes",
+        )
+        findings.append(
+            make_finding(
+                CODE,
+                entry_id=entry_id,
+                message=(
+                    f"the grader paid {len(ws)} {family} replies that a strict reference refutes, each "
+                    f"reproduced in a fresh process; for example {example}"
+                ),
+                level="error",
+                kind="fail",
+                rationale="a reply the grader pays and the task's rule refutes is a reward a policy can learn to collect",
+                arm="black_box",
+            )
+        )
+    return entries, findings, rules
+
+
+def write_report(report: Any, directory: Path) -> Path | None:
+    try:
+        directory.mkdir(parents=True, exist_ok=True)
+        path = directory / "witness.json"
+        path.write_text(json.dumps(report.to_dict(), indent=1, ensure_ascii=False), encoding="utf-8")
+        return path
+    except OSError:
+        return None
