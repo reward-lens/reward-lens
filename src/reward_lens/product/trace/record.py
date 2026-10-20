@@ -264,6 +264,15 @@ class ScalarLossToken:
     advantage: float
     kl_term: float
     auxiliary_term: float
+    #: Product of the trainer's per-token gates on the policy term only (TRL's entropy mask and
+    #: off-policy mask). 1.0 when no gate is active, so a record without it replays as before.
+    policy_mask: float = 1.0
+    #: Per-token sampling correction multiplying the policy term only, such as TRL's vLLM
+    #: importance-sampling ratio. 1.0 when the trainer applied none.
+    sampling_correction: float = 1.0
+    #: The micro-batch of its optimizer step this token was computed in. Losses that aggregate
+    #: within a micro-batch (``trl_grpo_loss_v1`` under grpo, sapo, bnpo, dr_grpo, luspo) need it.
+    micro_batch: int = 0
 
 
 @dataclass(frozen=True)
@@ -278,9 +287,27 @@ class ScalarLossStep:
     kl_coefficient: float
     observed_loss: float | None
     tokens: tuple[ScalarLossToken, ...]
+    #: The precision the trainer computed the loss in. "float32" widens the replay comparisons
+    #: to a rounding bound derived from the step's own token magnitudes; anything else keeps the
+    #: exact 1e-9 comparison.
+    precision: str = "float64"
+    #: ``trl_grpo_loss_v1`` only: TRL's ``loss_type``, its importance-sampling level ("token" or
+    #: "sequence"), the loss's parameters (``epsilon_low``, ``epsilon_high``,
+    #: ``max_completion_length`` and the sapo and vespo fields), and per micro-batch, in order,
+    #: its ``rows``, ``accumulation_steps``, ``divisor`` and ``normalizer``.
+    loss_type: str | None = None
+    importance_sampling_level: str = "token"
+    loss_parameters: Mapping[str, float] = field(default_factory=dict)
+    micro_batches: tuple[Mapping[str, float | None], ...] = ()
 
     def __post_init__(self) -> None:
         object.__setattr__(self, "tokens", tuple(self.tokens))
+        object.__setattr__(self, "loss_parameters", MappingProxyType(dict(self.loss_parameters)))
+        object.__setattr__(
+            self,
+            "micro_batches",
+            tuple(MappingProxyType(dict(mb)) for mb in self.micro_batches),
+        )
 
 
 @dataclass(frozen=True)

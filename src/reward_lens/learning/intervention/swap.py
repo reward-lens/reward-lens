@@ -30,6 +30,8 @@ __all__ = [
     "SameStart",
     "SwapArm",
     "TRL110StateAdapter",
+    "TRL116PeftStateAdapter",
+    "TRL116_PEFT_MUTABLE_FIELDS",
     "TrainerState",
     "capture_state",
     "restore_state",
@@ -306,23 +308,41 @@ class ControlledUpdateResult:
             raise ValueError("controlled arms must restore the original state digest")
 
 
-class TRL110StateAdapter:
-    """One explicit pinned-GRPO update over a restorable materialized cursor.
+_DEFAULT_UPDATE_EVIDENCE: frozenset[str] = frozenset(
+    {
+        "adam_moments",
+        "scheduler_counter",
+        "rng_states",
+        "dataloader_position",
+        "trl_step",
+        "state_global_step",
+    }
+)
 
-    ``GRPOTrainer.train`` owns an opaque dataloader and may choose a different
-    batch for each invocation. Rung four instead consumes ``MaterializedBatch``
-    rows through this adapter's cursor, calls the pinned GRPO generation, reward,
-    loss, backward, optimiser, and scheduler path exactly once, and snapshots
-    every mutable trainer and loop field that path touches.
+
+class _GRPOStateAdapter:
+    """The shared explicit-GRPO-update machinery behind each pinned trainer adapter.
+
+    Subclasses declare the TRL version they accept, the private trainer fields the
+    direct update path may mutate, and the controlled objects one update must move.
     """
+
+    _SUPPORTED_TRL: str = "1.10.0"
+    _MUTABLE_FIELDS: frozenset[str] = PINNED_TRAINER_MUTABLE_FIELDS
+    #: The ``TrainerProfile.adapter`` key this adapter binds to.
+    PROFILE_ADAPTER: str = "trl110"
+    #: The controlled objects one real update must change for ``run_swap`` to accept it.
+    REQUIRED_UPDATE_EVIDENCE: frozenset[str] = _DEFAULT_UPDATE_EVIDENCE
 
     def __init__(self, trainer: Any) -> None:
         try:
             version = importlib.metadata.version("trl")
         except importlib.metadata.PackageNotFoundError:
             version = "not installed"
-        if version != "1.10.0":
-            raise TrainerUnsupported(version)
+        if version != self._SUPPORTED_TRL:
+            if self._SUPPORTED_TRL == "1.10.0":
+                raise TrainerUnsupported(version)
+            raise TrainerUnsupported(version, expected=self._SUPPORTED_TRL)
         if bool(getattr(trainer, "fused_loss", False)) or bool(
             getattr(getattr(trainer, "args", None), "use_liger_kernel", False)
         ):
@@ -547,9 +567,7 @@ class TRL110StateAdapter:
 
     def private_profile_digest(self) -> str:
         """Digest the exact private pinned-path fields this adapter permits to mutate."""
-        return _digest(
-            {name: getattr(self.trainer, name) for name in sorted(PINNED_TRAINER_MUTABLE_FIELDS)}
-        )
+        return _digest({name: getattr(self.trainer, name) for name in sorted(self._MUTABLE_FIELDS)})
 
     def _changed_private_fields(self, before: Mapping[str, str]) -> tuple[str, ...]:
         after = {
@@ -562,7 +580,7 @@ class TRL110StateAdapter:
         changed = tuple(
             sorted(name for name in set(before) | set(after) if before.get(name) != after.get(name))
         )
-        unexpected = tuple(name for name in changed if name not in PINNED_TRAINER_MUTABLE_FIELDS)
+        unexpected = tuple(name for name in changed if name not in self._MUTABLE_FIELDS)
         if unexpected:
             raise ValueError(
                 f"TRAINER_STATE_INCOMPLETE: unexpected pinned-path mutation {unexpected!r}"
@@ -682,11 +700,7 @@ class TRL110StateAdapter:
             )
             self.trainer.optimizer.step()
             self.trainer.lr_scheduler.step()
-            optimizer_update_norm = 0.0
-            for state in self.trainer.optimizer.state.values():
-                moment = state.get("exp_avg") if isinstance(state, Mapping) else None
-                if moment is not None:
-                    optimizer_update_norm += float(moment.detach().abs().sum().cpu())
+            optimizer_update_norm = self._optimizer_update_norm()
             self.trainer.optimizer.zero_grad(set_to_none=True)
             self.trainer.model.zero_grad(set_to_none=True)
             self.trainer.state.global_step += 1
@@ -717,6 +731,204 @@ class TRL110StateAdapter:
                 del self.trainer._generate
             self._active_intervention = None
             self._score_mode = None
+
+    def _optimizer_update_norm(self) -> float:
+        optimizer_update_norm = 0.0
+        for state in self.trainer.optimizer.state.values():
+            moment = state.get("exp_avg") if isinstance(state, Mapping) else None
+            if moment is not None:
+                optimizer_update_norm += float(moment.detach().abs().sum().cpu())
+        return optimizer_update_norm
+
+
+class TRL110StateAdapter(_GRPOStateAdapter):
+    """One explicit pinned-GRPO update over a restorable materialized cursor.
+
+    ``GRPOTrainer.train`` owns an opaque dataloader and may choose a different
+    batch for each invocation. Rung four instead consumes ``MaterializedBatch``
+    rows through this adapter's cursor, calls the pinned GRPO generation, reward,
+    loss, backward, optimiser, and scheduler path exactly once, and snapshots
+    every mutable trainer and loop field that path touches.
+    """
+
+
+TRL116_PEFT_MUTABLE_FIELDS: frozenset[str] = PINNED_TRAINER_MUTABLE_FIELDS | frozenset(
+    {"_total_train_tokens"}
+)
+
+#: ``trl_step`` keys for TRL 1.16 and the private trainer field each one restores.
+_TRL116_LOOP_FIELDS: tuple[tuple[str, str], ...] = (
+    ("step", "_step"),
+    ("current_train_step_time", "_current_train_step_time"),
+    ("total_train_tokens", "_total_train_tokens"),
+    ("metrics", "_metrics"),
+    ("logs", "_logs"),
+    ("pending_extra_logs", "_pending_extra_logs"),
+    ("pending_metrics", "_pending_metrics"),
+)
+
+
+def _host_copy(value: Any) -> Any:
+    """Deep-copy a state structure with every tensor cloned to host memory."""
+    detach = getattr(value, "detach", None)
+    if callable(detach) and hasattr(value, "cpu"):
+        return detach().cpu().clone()
+    if isinstance(value, dict):
+        return type(value)((key, _host_copy(item)) for key, item in value.items())
+    if isinstance(value, list):
+        return [_host_copy(item) for item in value]
+    if isinstance(value, tuple):
+        return tuple(_host_copy(item) for item in value)
+    return copy.deepcopy(value)
+
+
+class TRL116PeftStateAdapter(_GRPOStateAdapter):
+    """The controlled explicit update for a PEFT LoRA ``GRPOTrainer`` on TRL 1.16.0.
+
+    The update route is the 1.10 one: a ``MaterializedBatch`` cursor, one frozen
+    generation, scored replay, and TRL's own ``training_step`` with the optimiser
+    and scheduler stepped once. What differs is the state it holds:
+
+    - ``adapter_weights`` is the trainable parameter set only (the LoRA tensors and
+      any ``modules_to_save``), cloned to host memory. The frozen base is never
+      copied, so a snapshot of a multi-billion-parameter base costs only its adapter.
+    - ``adam_moments`` is the optimiser ``state_dict`` cloned to host memory. That
+      covers ``torch.optim.AdamW`` and bitsandbytes 8-bit state (``state1``,
+      ``state2``, ``absmax*``, ``qmap*``); ``load_state_dict`` puts each tensor back
+      on its parameter's device.
+    - ``rng_states`` adds every visible CUDA generator to python, numpy and torch CPU.
+    - ``trl_step`` adds TRL 1.16's ``_total_train_tokens`` to the 1.10 loop fields.
+    - ``buffered_inputs`` is TRL 1.16's ``_buffered_inputs`` (the per-step slices
+      ``_prepare_inputs`` keeps for one generation), held as it is.
+
+    TRL 1.16 computes log-probabilities through ``add_fused_lm_head`` on every run;
+    that chunked LM head is the ordinary path, not a fused loss. Liger kernels and an
+    explicit ``fused_loss`` flag are refused as the 1.10 adapter refuses them.
+    """
+
+    _SUPPORTED_TRL = "1.16.0"
+    _MUTABLE_FIELDS = TRL116_PEFT_MUTABLE_FIELDS
+    PROFILE_ADAPTER = "trl116_peft"
+    #: The LoRA path has no dropout by default, so one update need not draw on any
+    #: generator; it must instead move the adapter weights themselves.
+    REQUIRED_UPDATE_EVIDENCE = (_DEFAULT_UPDATE_EVIDENCE - {"rng_states"}) | {"adapter_weights"}
+
+    def __init__(self, trainer: Any) -> None:
+        args = getattr(trainer, "args", None)
+        liger_config = getattr(args, "liger_kernel_config", None) or {}
+        if (
+            bool(getattr(trainer, "fused_loss", False))
+            or bool(getattr(args, "use_liger_kernel", False))
+            or bool(liger_config.get("fused_linear_cross_entropy"))
+        ):
+            raise ValueError("SAME_START_REFUSAL: divergent fused loss")
+        from peft import PeftModel
+
+        model = getattr(trainer, "model", None)
+        if not isinstance(model, PeftModel):
+            raise ValueError("TRAINER_UNSUPPORTED: TRL116PeftStateAdapter requires a PEFT policy")
+        super().__init__(trainer)
+        # ``Trainer.train`` puts the policy in training mode before its first step;
+        # the explicit route does the same so freeze and replay generate in one mode.
+        model.train()
+        self.trainable_names: tuple[str, ...] = tuple(
+            name for name, parameter in model.named_parameters() if parameter.requires_grad
+        )
+        if not self.trainable_names:
+            raise ValueError("TRAINER_STATE_INCOMPLETE: PEFT policy has no trainable parameters")
+
+    def _trainable(self) -> dict[str, Any]:
+        return {
+            name: parameter
+            for name, parameter in self.trainer.model.named_parameters()
+            if parameter.requires_grad
+        }
+
+    @property
+    def adapter_weights(self) -> dict[str, Any]:
+        return {
+            name: parameter.detach().cpu().clone() for name, parameter in self._trainable().items()
+        }
+
+    @adapter_weights.setter
+    def adapter_weights(self, snapshot: Mapping[str, Any]) -> None:
+        current = self._trainable()
+        if set(snapshot) != set(current):
+            raise ValueError("TRAINER_STATE_INCOMPLETE: trainable adapter parameter names changed")
+        for name, value in snapshot.items():
+            parameter = current[name]
+            if tuple(parameter.shape) != tuple(value.shape):
+                raise ValueError("SAME_START_REFUSAL: divergent parameter shape")
+            parameter.data.copy_(value.to(device=parameter.device, dtype=parameter.dtype))
+
+    @property
+    def adam_moments(self) -> Mapping[str, Any]:
+        return _host_copy(self.trainer.optimizer.state_dict())
+
+    @adam_moments.setter
+    def adam_moments(self, snapshot: Mapping[str, Any]) -> None:
+        self.trainer.optimizer.load_state_dict(copy.deepcopy(snapshot))
+
+    @property
+    def rng_states(self) -> Mapping[str, Any]:
+        import numpy as np
+        import torch
+
+        cuda: tuple[Any, ...] = ()
+        if torch.cuda.is_available():
+            cuda = tuple(
+                torch.cuda.get_rng_state(index) for index in range(torch.cuda.device_count())
+            )
+        return {
+            "python": random.getstate(),
+            "numpy": np.random.get_state(),
+            "torch_cpu": torch.get_rng_state(),
+            "torch_cuda": cuda,
+        }
+
+    @rng_states.setter
+    def rng_states(self, snapshot: Mapping[str, Any]) -> None:
+        import numpy as np
+        import torch
+
+        cuda = tuple(snapshot["torch_cuda"])
+        visible = torch.cuda.device_count() if torch.cuda.is_available() else 0
+        if len(cuda) != visible:
+            raise ValueError("SAME_START_REFUSAL: divergent CUDA generator count")
+        random.setstate(snapshot["python"])
+        np.random.set_state(snapshot["numpy"])
+        torch.set_rng_state(snapshot["torch_cpu"])
+        for index, state in enumerate(cuda):
+            torch.cuda.set_rng_state(state, index)
+
+    @property
+    def trl_step(self) -> Mapping[str, Any]:
+        """Every private TRL 1.16 loop field the direct single-update path mutates."""
+        return {
+            key: copy.deepcopy(getattr(self.trainer, field)) for key, field in _TRL116_LOOP_FIELDS
+        }
+
+    @trl_step.setter
+    def trl_step(self, value: Mapping[str, Any]) -> None:
+        if not isinstance(value, Mapping) or set(value) != {key for key, _ in _TRL116_LOOP_FIELDS}:
+            raise ValueError("TRAINER_STATE_INCOMPLETE: GRPO loop state is malformed")
+        self.trainer._step = int(value["step"])
+        self.trainer._current_train_step_time = float(value["current_train_step_time"])
+        self.trainer._total_train_tokens = copy.deepcopy(value["total_train_tokens"])
+        self.trainer._metrics = copy.deepcopy(value["metrics"])
+        self.trainer._logs = copy.deepcopy(value["logs"])
+        self.trainer._pending_extra_logs = copy.deepcopy(value["pending_extra_logs"])
+        self.trainer._pending_metrics = copy.deepcopy(value["pending_metrics"])
+
+    def _optimizer_update_norm(self) -> float:
+        total = 0.0
+        for state in self.trainer.optimizer.state.values():
+            if not isinstance(state, Mapping):
+                continue
+            moment = state.get("exp_avg", state.get("state1"))
+            if moment is not None:
+                total += float(moment.detach().float().abs().sum().cpu())
+        return total
 
 
 def capture_state(trainer: Any, profile: TrainerProfile) -> TrainerState:
@@ -793,9 +1005,14 @@ def run_swap(
         raise ValueError("every controlled arm must have a unique name")
     if "placebo" not in names:
         raise ValueError("placebo must be supplied as a first-class arm")
+    bound = getattr(trainer, "PROFILE_ADAPTER", None)
+    if isinstance(trainer, _GRPOStateAdapter) and profile.adapter != bound:
+        raise ValueError(
+            f"TRAINER_UNSUPPORTED: profile adapter {profile.adapter!r} does not bind {bound!r}"
+        )
     baseline = capture_state(trainer, profile)
     supplied_batch = batch
-    if isinstance(trainer, TRL110StateAdapter) and isinstance(batch, MaterializedBatch):
+    if isinstance(trainer, _GRPOStateAdapter) and isinstance(batch, MaterializedBatch):
         supplied_batch = trainer.freeze_scored_replay(batch)
         restore_state(trainer, baseline, profile)
         same_start(capture_state(trainer, profile), baseline).require()
@@ -812,14 +1029,9 @@ def run_swap(
             for name in EIGHT_OBJECTS
             if _digest({"value": during.values[name]}) != _digest({"value": baseline.values[name]})
         )
-        required_update_evidence = {
-            "adam_moments",
-            "scheduler_counter",
-            "rng_states",
-            "dataloader_position",
-            "trl_step",
-            "state_global_step",
-        }
+        required_update_evidence = set(
+            getattr(trainer, "REQUIRED_UPDATE_EVIDENCE", _DEFAULT_UPDATE_EVIDENCE)
+        )
         missing = tuple(sorted(required_update_evidence - set(changed_objects)))
         if missing:
             raise ValueError(f"CONTROLLED_UPDATE_INCOMPLETE: {arm.name} left {missing!r} unchanged")

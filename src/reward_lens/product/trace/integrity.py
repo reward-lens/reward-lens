@@ -106,18 +106,18 @@ def _duplicate_row_id(data: CheckInput) -> tuple[Violation, ...]:
 def _incomplete_group(data: CheckInput) -> tuple[Violation, ...]:
     if data.declared_group_size is None and not data.declared_group_sizes:
         return ()
-    sizes: dict[str, list[TraceRow]] = {}
+    # A group is one step's generations for one prompt. A sampler that revisits a prompt at a later
+    # step writes the same group id again, so the id alone would merge two complete groups.
+    sizes: dict[tuple[int, str], list[TraceRow]] = {}
     for row in data.rows:
         # A row whose group was never declared is not evidence about any group's size. Counting it
         # would be inferring the group, which is the one thing this file refuses to do.
         if row.group_id is None:
             continue
-        sizes.setdefault(row.group_id, []).append(row)
+        sizes.setdefault((row.step, row.group_id), []).append(row)
     found: list[Violation] = []
-    # A run record may declare a group whose trajectories were lost entirely. Iterating only
-    # observed rows would certify that missing group as complete.
-    for group in sorted(sizes.keys() | data.declared_group_sizes.keys()):
-        members = sizes.get(group, [])
+    for step, group in sorted(sizes):
+        members = sizes[(step, group)]
         expected = data.declared_group_sizes.get(group, data.declared_group_size)
         if expected is None:
             continue
@@ -125,11 +125,23 @@ def _incomplete_group(data: CheckInput) -> tuple[Violation, ...]:
             found.append(
                 Violation(
                     "trace.incomplete_group",
-                    members[0].row_id if members else None,
-                    f"group {group!r} holds {len(members)} rows where the record declares "
-                    f"{expected}",
+                    members[0].row_id,
+                    f"group {group!r} at step {step} holds {len(members)} rows where the record "
+                    f"declares {expected}",
                 )
             )
+    # A run record may declare a group whose trajectories were lost entirely. Iterating only
+    # observed rows would certify that missing group as complete.
+    observed = {group for _, group in sizes}
+    for group in sorted(data.declared_group_sizes.keys() - observed):
+        found.append(
+            Violation(
+                "trace.incomplete_group",
+                None,
+                f"group {group!r} holds 0 rows where the record declares "
+                f"{data.declared_group_sizes[group]}",
+            )
+        )
     return tuple(found)
 
 

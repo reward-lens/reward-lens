@@ -295,6 +295,57 @@ def test_the_trl_reader_reads_a_run_directory(tmp_path: Path) -> None:
     assert record.rows[0].accepted is None
 
 
+_MODEL_CARD = """# Model Card for run
+
+### Framework versions
+
+- TRL: {version}
+- Transformers: 5.20.2
+"""
+
+
+def test_the_trl_reader_records_the_trl_version_the_run_wrote(tmp_path: Path) -> None:
+    """The layout was verified against 1.13.0; that is not the version that wrote this run."""
+    _write_completions(tmp_path / "completions", step=1)
+    (tmp_path / "README.md").write_text(_MODEL_CARD.format(version="1.16.0"), encoding="utf-8")
+    reader = next(r for r in discover() if r.name == "trl_completions")
+    functions = ("length_reward", "format_reward")
+    for path in (tmp_path, tmp_path / "completions"):
+        record = reader.read(path, policy="permissive", reward_functions=functions)
+        assert record.framework_version == "1.16.0"
+
+
+def test_the_trl_reader_reads_the_version_off_checkpoints_only_when_they_agree(
+    tmp_path: Path,
+) -> None:
+    _write_completions(tmp_path / "completions", step=1)
+    for step, version in ((1, "1.16.0"), (2, "1.16.0")):
+        card = tmp_path / f"checkpoint-{step}" / "README.md"
+        card.parent.mkdir()
+        card.write_text(_MODEL_CARD.format(version=version), encoding="utf-8")
+    reader = next(r for r in discover() if r.name == "trl_completions")
+    functions = ("length_reward", "format_reward")
+    record = reader.read(tmp_path, policy="permissive", reward_functions=functions)
+    assert record.framework_version == "1.16.0"
+    (tmp_path / "checkpoint-2" / "README.md").write_text(
+        _MODEL_CARD.format(version="1.17.0"), encoding="utf-8"
+    )
+    record = reader.read(tmp_path, policy="permissive", reward_functions=functions)
+    assert record.framework_version == "unknown"
+
+
+def test_the_trl_reader_does_not_claim_a_version_the_run_does_not_record(tmp_path: Path) -> None:
+    _write_completions(tmp_path / "completions", step=1)
+    reader = next(r for r in discover() if r.name == "trl_completions")
+    record = reader.read(
+        tmp_path, policy="permissive", reward_functions=("length_reward", "format_reward")
+    )
+    assert record.framework_version == "unknown"
+    reconstruction = {entry.entry_id: entry for entry in record.entries()}["trace.reconstruction"]
+    assert reconstruction.result["framework_version"] == "unknown"
+    assert reconstruction.witness.inputs["framework_version"] == "unknown"
+
+
 def test_a_trl_reader_refuses_an_incomplete_source_declared_group(tmp_path: Path) -> None:
     """The production reader forwards caller-declared cardinality into RL0611."""
     _write_completions(
@@ -785,6 +836,44 @@ def test_declared_group_with_no_rows_is_incomplete() -> None:
         enforce(data)
 
 
+def test_a_prompt_revisited_at_a_later_step_is_two_complete_groups() -> None:
+    """A sampler that draws the same prompt at steps 1 and 2 writes the same group id twice.
+
+    Each step's group is complete; counting by group id alone saw one group of four.
+    """
+    from reward_lens.product.trace import check, enforce
+
+    rows = (
+        _row(0, step=1, group="g"),
+        _row(1, step=1, group="g"),
+        _row(2, step=2, group="g"),
+        _row(3, step=2, group="g"),
+    )
+    data = _input(rows, declared_group_size=2)
+    assert {item.rule: item for item in check(data)}["trace.incomplete_group"].passed
+    enforce(data)
+
+
+def test_an_incomplete_group_at_one_step_is_still_refused_when_the_id_recurs() -> None:
+    from reward_lens.product.trace import check, enforce
+
+    rows = (
+        _row(0, step=1, group="g"),
+        _row(1, step=1, group="g"),
+        _row(2, step=2, group="g"),
+    )
+    data = _input(rows, declared_group_size=2)
+    result = {item.rule: item for item in check(data)}["trace.incomplete_group"]
+    assert not result.passed
+    assert len(result.violations) == 1
+    assert result.violations[0].row == "t2"
+    assert "group 'g' at step 2 holds 1 rows where the record declares 2" in (
+        result.violations[0].message
+    )
+    with pytest.raises(RecordIntegrity, match="at step 2 holds 1 rows"):
+        enforce(data)
+
+
 def test_an_integrity_violation_refuses_naming_the_row() -> None:
     from reward_lens.product.trace import enforce
 
@@ -1162,3 +1251,167 @@ def test_a_finding_prints_as_continuation_lines_under_its_panel() -> None:
             indent_here = len(line) - len(line.lstrip())
             indent_next = len(lines[number + 1]) - len(lines[number + 1].lstrip())
             assert indent_next <= indent_here, f"line {number + 1} is a second glyph line"
+
+
+# --- the composition checks of a native record (B1 t-verb) -------------------------------------------
+
+
+NOT_IN_BUILD = "instrument not in this build"
+
+
+def _composition_ids(assay) -> list[str]:
+    return [e.entry_id for e in assay.measurement.trace if e.entry_id.startswith("trace.composition.")]
+
+
+def _two_step_record(*, observed_loss: float = 0.15):
+    """Two steps of two rows; the trainer recorded loss telemetry and applied weights for step 0 only."""
+    from reward_lens.instruments import composition
+    from reward_lens.product.trace import Series, TraceMetadata, TraceRecord, TraceRow
+
+    applied = (2.0, 0.0, 2.0, 0.0)
+    recorded = (1.0, -1.0, 1.0, -1.0)
+    rows = tuple(
+        TraceRow(
+            index=index,
+            step=index // 2,
+            group_id=f"g-{index // 2}",
+            row_id=f"row-{index}",
+            components={"correct": value},
+            reward_applied=value,
+            advantage=recorded[index],
+        )
+        for index, value in enumerate(applied)
+    )
+    tokens = (
+        composition.ScalarLossToken("row-0", 1.0, 0.0, 0.0, 1.0, 1.0, 0.2, 0.1),
+        composition.ScalarLossToken("row-1", 1.0, 0.0, 0.0, 1.0, -1.0, 0.2, 0.0),
+    )
+    telemetry = composition.CompositionTelemetry(
+        {
+            0: composition.ScalarLossStep(
+                trainer_profile="grpo_ppo_token_mean_kl_v1",
+                aggregation_denominator=2.0,
+                minimum_denominator=1e-8,
+                clip_low=0.8,
+                clip_high=1.2,
+                kl_coefficient=0.5,
+                observed_loss=observed_loss,
+                tokens=tokens,
+            )
+        }
+    )
+    return TraceRecord(
+        reader="fixture",
+        source="fixture",
+        run_id="fixture-run",
+        rows=rows,
+        series={
+            "reward_recorded": Series(name="reward_recorded", values=applied),
+            "reward_applied": Series(
+                name="reward_applied", values=applied, weights=(1.0,), components=("correct",)
+            ),
+            "advantage": Series(name="advantage", values=recorded),
+            "selection": Series(name="selection", present=False),
+        },
+        components={"correct": Series(name="correct", values=applied)},
+        access_level="trainer_log",
+        access_statement="fixture trainer log",
+        policy="strict",
+        complete=True,
+        completeness_statement="fixture complete",
+        subject_ref="sha256:" + "1" * 64,
+        depends_on=("digest:training_semantics",),
+        metadata=TraceMetadata(
+            composition=telemetry, applied_weights={"row-0": -0.075, "row-1": -0.075}
+        ),
+    )
+
+
+def _run_on(record, tmp_path: Path, monkeypatch):
+    """The engine on an in-memory record, through the reader lookup it uses for a path."""
+    import reward_lens.product.trace as engine
+    from reward_lens.api import TraceRequest
+
+    class _Fixture:
+        name = "fixture"
+
+        def can_read(self, path) -> bool:
+            return True
+
+        def read(self, path, *, policy="strict", **_):
+            return record
+
+    monkeypatch.setattr(engine, "reader_for", lambda path, **_: _Fixture())
+    return run(TraceRequest(run=str(tmp_path)))
+
+
+def test_a_native_record_carries_its_composition_checks_and_no_build_hole() -> None:
+    from reward_lens.api import TraceRequest
+
+    assay = run(TraceRequest(run=SHORT_ID, project=SHORT))
+    ids = _composition_ids(assay)
+    assert {i.rsplit(".", 1)[0] for i in ids} >= {
+        "trace.composition.advantages",
+        "trace.composition.scalar_loss",
+        "trace.composition.applied_weight",
+    }
+    assert not [h for h in assay.holes if h.missing_access == NOT_IN_BUILD]
+    # The short fixture records no loss telemetry: each check is an absence naming its steps.
+    loss = next(e for e in assay.measurement.trace if e.entry_id == "trace.composition.scalar_loss.absent")
+    assert loss.absence.missing_access.startswith("steps 0 to 11: ")
+    assert assay.decision.state == "unresolved"
+    assert assay.decision.reasons == ["required_missing:trace.composition"]
+    validate_record(assay.to_dict())
+
+
+def test_a_bare_run_directory_is_read_where_it_stands() -> None:
+    from reward_lens.api import TraceRequest
+
+    bare = SHORT / "runs" / SHORT_ID.replace(":", "_")
+    assay = run(TraceRequest(run=str(bare)))
+    assert assay.measurement.trace[0].result["rows"] == 96
+    assert _composition_ids(assay)
+    assert not [h for h in assay.holes if h.missing_access == NOT_IN_BUILD]
+
+
+def test_a_trace_result_carries_no_section_of_another_verb() -> None:
+    from reward_lens.api import TraceRequest
+
+    for request in (TraceRequest(run=SHORT_ID, project=SHORT), TraceRequest(run="no-such-run")):
+        assay = run(request)
+        for section in type(assay.measurement).model_fields:
+            if section != "trace":
+                assert getattr(assay.measurement, section) == [], section
+        assert {h.section for h in assay.holes} <= {"trace"}
+        assert not [r for r in assay.decision.reasons if not r.startswith(("required_missing:trace", "blocking_finding:trace"))]
+    unread = run(TraceRequest(run="no-such-run"))
+    assert unread.holes[0].missing_access != NOT_IN_BUILD
+    assert "no-such-run" in unread.holes[0].missing_access
+
+
+def test_steps_without_applied_weights_are_an_absence_naming_those_steps(
+    tmp_path: Path, monkeypatch
+) -> None:
+    assay = _run_on(_two_step_record(), tmp_path, monkeypatch)
+    entries = {e.entry_id: e for e in assay.measurement.trace}
+    identity = entries["trace.composition.applied_weight.step_0"]
+    assert identity.check.passed is True
+    assert identity.result["abs_residual"] <= identity.result["abs_tolerance"]
+    absent = entries["trace.composition.applied_weight.absent"]
+    assert absent.kind == "absence"
+    assert absent.absence.missing_access.startswith("step 1: ")
+    assert "step 0" not in absent.absence.missing_access
+    assert entries["trace.composition.scalar_loss.step_0"].check.passed is True
+    assert entries["trace.composition.scalar_loss.absent"].absence.missing_access.startswith("step 1: ")
+    assert assay.decision.state == "qualified"
+
+
+def test_a_disagreeing_check_rejects_and_names_the_check(tmp_path: Path, monkeypatch) -> None:
+    assay = _run_on(_two_step_record(observed_loss=0.5), tmp_path, monkeypatch)
+    entries = {e.entry_id: e for e in assay.measurement.trace}
+    identity = entries["trace.composition.applied_weight.step_0"]
+    assert identity.check.passed is False
+    assert identity.result["sum_applied_weight"] == pytest.approx(-0.15)
+    assert identity.result["negative_loss"] == pytest.approx(-0.5)
+    assert assay.decision.state == "rejected"
+    assert "blocking_finding:trace.composition.applied_weight.step_0" in assay.decision.reasons

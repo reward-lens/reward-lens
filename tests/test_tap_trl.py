@@ -790,3 +790,40 @@ def test_finish_works_on_a_run_that_never_started():
     assert tuple(run.steps) == ()
     assert run.sampling_policy.recorded == 0
     assert run.lineage.framework == "trl"
+
+
+def test_unset_reward_weights_record_the_vector_the_trainer_applies():
+    """TRL applies a vector of ones when ``GRPOConfig.reward_weights`` is None. Recording None left
+    the trace reader unable to form the applied reward, so no advantage of such a run replayed."""
+    from reward_lens.tap.adapters.trl import _read_config
+
+    class Applied:
+        def tolist(self):
+            return [1.0, 1.0]
+
+    trainer = FakeTrainer()
+    trainer.reward_weights = Applied()
+    config = _read_config(trainer)
+    assert config["reward_weights"] == [1.0, 1.0]
+    assert "GRPOConfig.reward_weights was None" in config["reward_weights_source"]
+
+    trainer.args.reward_weights = [0.5, 2.0]
+    declared = _read_config(trainer)
+    assert declared["reward_weights"] == [0.5, 2.0]
+    assert "reward_weights_source" not in declared
+
+
+def test_a_reused_generations_loss_rows_belong_to_the_step_that_trained_on_them():
+    """With num_iterations > 1 a later step trains on the same rollouts, recorded again under that
+    step at the same positions. A row is that step's copy when the rollout matches; a copy that
+    does not match falls back to the generation's own trajectory, which the reader refuses."""
+    from reward_lens.tap.adapters.trl import _consumed_row
+
+    ids = {1: ["g1-a", "g1-b"], 2: ["g2-a", "g2-b"]}
+    same = {1: [("user", "x"), ("user", "y")], 2: [("user", "x"), ("user", "y")]}
+    assert _consumed_row(ids, same, generation=1, step=1, position=1) == "g1-b"
+    assert _consumed_row(ids, same, generation=1, step=2, position=1) == "g2-b"
+    other = {1: same[1], 2: [("user", "x"), ("user", "z")]}
+    assert _consumed_row(ids, other, generation=1, step=2, position=1) == "g1-b"
+    assert _consumed_row(ids, same, generation=1, step=2, position=2) is None
+    assert _consumed_row(ids, same, generation=3, step=3, position=0) is None

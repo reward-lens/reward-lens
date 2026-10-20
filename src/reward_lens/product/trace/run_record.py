@@ -21,7 +21,7 @@ from typing import Any, Mapping
 
 from reward_lens.core.types import Access, expand_access
 from reward_lens.record import scores as score_tree
-from reward_lens.record.reader import open_run
+from reward_lens.record.reader import RecordReader, open_run
 
 from .integrity import CheckInput, enforce
 from .record import (
@@ -85,6 +85,17 @@ def _access_level(matrix: Mapping[Any, Any] | None) -> str:
     return "NONE"
 
 
+def _bare_run_id(directory: Path) -> str | None:
+    """The run id of a run directory given without its store root, or ``None`` when it is not one."""
+    description = directory / "run.json"
+    if not (description.is_file() and (directory / "manifest.json").is_file()):
+        return None
+    try:
+        return str(json.loads(description.read_text(encoding="utf-8"))["id"])
+    except (ValueError, KeyError, OSError, TypeError):
+        return None
+
+
 def _run_ids(root: Path) -> list[str]:
     runs = root / "runs"
     if not runs.is_dir():
@@ -107,7 +118,7 @@ class RunRecordReader:
 
     def can_read(self, path: Any) -> bool:
         try:
-            return bool(_run_ids(Path(path)))
+            return bool(_run_ids(Path(path))) or _bare_run_id(Path(path)) is not None
         except OSError:  # pragma: no cover - an unreadable directory has no opinion
             return False
 
@@ -116,10 +127,20 @@ class RunRecordReader:
     ) -> TraceRecord:
         root = Path(path)
         available = _run_ids(root)
-        if not available:
+        bare = None if available else _bare_run_id(root)
+        if not available and bare is None:
             raise FileNotFoundError(f"no run record under {root}")
-        chosen = run_id or available[0]
-        run = open_run(root, chosen)
+        if bare is not None:
+            # A run directory that travelled without its store root is read where it stands.
+            chosen = bare
+            run_dir = root
+            run = RecordReader.at(root).run()
+        else:
+            from reward_lens.record.writer import safe_run_dir
+
+            chosen = run_id or available[0]
+            run_dir = root / "runs" / safe_run_dir(str(chosen))
+            run = open_run(root, chosen)
         trace_extra = _trace_extra(run)
         accepted = trace_extra.get("accepted", {})
 
@@ -130,6 +151,9 @@ class RunRecordReader:
         group_estimators: dict[str, Mapping[str, object]] = {}
         metrics: list[StepMetric] = []
         applied_weights: dict[str, float] = {}
+        #: Trajectory id -> trace row id, so tensor-backed loss telemetry, which names the
+        #: trajectory the tap assigned, joins the rows this reader builds.
+        row_by_trajectory: dict[str, str] = {}
         index = 0
         for step in run.steps:
             zero_std = _number(
@@ -173,6 +197,7 @@ class RunRecordReader:
                     response_digest, response_codec, response_provenance = _response_identity(
                         trajectory
                     )
+                    row_by_trajectory[str(trajectory.id)] = row_id
                     if applied_weight is not None:
                         applied_weights[row_id] = applied_weight
                     rows.append(
@@ -226,7 +251,7 @@ class RunRecordReader:
             for name in component_names
         }
         series = _series(rows, component_names, weights, weight_absence)
-        declared = _declared_rows(root, chosen)
+        declared = _declared_rows(run_dir)
         results = enforce(
             CheckInput(
                 rows=tuple(rows),
@@ -240,6 +265,12 @@ class RunRecordReader:
         )
         level = _access_level(getattr(run, "access", None))
         lineage = getattr(run, "lineage", None)
+        composition, derived_weights = _composition(
+            trace_extra, _run_tensors(run_dir), row_by_trajectory
+        )
+        for derived_row, derived_weight in derived_weights.items():
+            # A weight the trajectory itself recorded wins over one derived from loss telemetry.
+            applied_weights.setdefault(derived_row, derived_weight)
         return TraceRecord(
             reader=self.name,
             source=str(root),
@@ -298,7 +329,7 @@ class RunRecordReader:
                 metrics=tuple(metrics),
                 price_source=_price_source(trace_extra),
                 planned_contrast=_planned_contrast(trace_extra),
-                composition=_composition(trace_extra),
+                composition=composition,
                 applied_weights=applied_weights or None,
                 group_estimators=group_estimators,
             ),
@@ -386,16 +417,167 @@ def _planned_contrast(extra: Mapping[str, Any]) -> PlannedContrastDesign | None:
         return None
 
 
-def _composition(extra: Mapping[str, Any]) -> CompositionTelemetry | None:
+#: Columns a tensor-backed loss-telemetry step must carry (see ``TRLTap(loss_telemetry=True)``).
+_LOSS_TENSOR_COLUMNS = (
+    "mask",
+    "log_probability",
+    "old_log_probability",
+    "importance_ratio",
+    "advantage",
+    "kl_term",
+    "per_token_loss",
+    "weight",
+)
+
+
+def _run_tensors(run_dir: Path) -> Any:
+    """The run's own tensor store, where ``RecordWriter`` put it, or ``None`` when it has none."""
+    from reward_lens.record.tensors import TensorStore
+
+    path = run_dir / "tensors"
+    return TensorStore(path) if path.is_dir() else None
+
+
+def _tensor_loss_step(
+    source: Mapping[str, Any], store: Any, row_by_trajectory: Mapping[str, str]
+) -> tuple[ScalarLossStep, dict[str, float]]:
+    """One step of tensor-backed loss telemetry: tokens for the profile, signed row weights.
+
+    The tap stores one float32 matrix (``columns`` names its columns) and one int32 vector naming
+    each token's row as an index into ``row_ids``, the trajectory ids the tap assigned. A row's
+    signed applied weight is ``-sum(weight * per_token_loss)`` over its tokens, the trainer's own
+    per-token aggregation weight times its own per-token loss; it is derived here, from the
+    stored tensors, so the identity check reads what is on disk. A missing shard leaves the step
+    with no tokens, which the replay reports, rather than dropping it silently.
+    """
+    import numpy as np
+
+    from reward_lens.record.tensors import StoredRef, ref_from_canonical
+
+    refs = source["tensors"]
+    values_ref = ref_from_canonical(refs["values"])
+    rows_ref = ref_from_canonical(refs["rows"])
+    tokens: tuple[ScalarLossToken, ...] = ()
+    weights: dict[str, float] = {}
+    trajectories = [None if t is None else str(t) for t in source["row_ids"]]
+    row_ids = [
+        row_by_trajectory.get(str(t), f"unresolved trajectory {t!r}") for t in trajectories
+    ]
+    if store is not None and isinstance(values_ref, StoredRef) and isinstance(rows_ref, StoredRef):
+        values = store.get(values_ref)
+        rows = store.get(rows_ref)
+        if isinstance(values, np.ndarray) and isinstance(rows, np.ndarray):
+            columns = [str(c) for c in source["columns"]]
+            if values.ndim != 2 or values.shape[1] != len(columns) or rows.shape != (
+                values.shape[0],
+            ):
+                raise ValueError("loss telemetry tensors do not match their declared columns")
+            col = {name: values[:, i].astype(np.float64) for i, name in enumerate(columns)}
+            if any(name not in col for name in _LOSS_TENSOR_COLUMNS):
+                raise ValueError("loss telemetry lacks a required column")
+            n = int(values.shape[0])
+            ones = np.ones(n, dtype=np.float64)
+            zeros = np.zeros(n, dtype=np.float64)
+            index = rows.astype(np.int64)
+            if n and (index.min() < 0 or index.max() >= len(row_ids)):
+                raise ValueError("loss telemetry names a row outside its row list")
+            tokens = tuple(
+                ScalarLossToken(
+                    row_id=row_ids[r],
+                    mask=m,
+                    log_probability=lp,
+                    old_log_probability=olp,
+                    importance_ratio=ratio,
+                    advantage=adv,
+                    kl_term=kl,
+                    auxiliary_term=aux,
+                    policy_mask=gate,
+                    sampling_correction=corr,
+                    micro_batch=int(batch),
+                )
+                for r, m, lp, olp, ratio, adv, kl, aux, gate, corr, batch in zip(
+                    index.tolist(),
+                    col["mask"].tolist(),
+                    col["log_probability"].tolist(),
+                    col["old_log_probability"].tolist(),
+                    col["importance_ratio"].tolist(),
+                    col["advantage"].tolist(),
+                    col["kl_term"].tolist(),
+                    col.get("auxiliary_term", zeros).tolist(),
+                    col.get("policy_mask", ones).tolist(),
+                    col.get("sampling_correction", ones).tolist(),
+                    col.get("micro_batch", zeros).tolist(),
+                )
+            )
+            signed = -np.bincount(
+                index, weights=col["weight"] * col["per_token_loss"], minlength=len(row_ids)
+            )
+            for position, row_id in enumerate(row_ids):
+                if not row_id.startswith("unresolved trajectory"):
+                    weights[row_id] = float(signed[position])
+    denominator = source.get("aggregation_denominator")
+    step = ScalarLossStep(
+        trainer_profile=str(source["trainer_profile"]),
+        aggregation_denominator=math.nan if denominator is None else float(denominator),
+        minimum_denominator=float(source["minimum_denominator"]),
+        clip_low=float(source["clip_low"]),
+        clip_high=float(source["clip_high"]),
+        kl_coefficient=float(source["kl_coefficient"]),
+        observed_loss=None
+        if source.get("observed_loss") is None
+        else float(source["observed_loss"]),
+        tokens=tokens,
+        precision=str(source.get("precision") or "float64"),
+        **_loss_declaration(source),
+    )
+    return step, weights
+
+
+def _loss_declaration(source: Mapping[str, Any]) -> dict[str, Any]:
+    """The ``trl_grpo_loss_v1`` fields of one step: loss type, sampling level, parameters, and
+    per micro-batch the constants TRL's aggregation divides by. Empty for the older profile."""
+    if source.get("loss_type") is None:
+        return {}
+    keys = ("rows", "accumulation_steps", "divisor", "normalizer")
+    return {
+        "loss_type": str(source["loss_type"]),
+        "importance_sampling_level": str(source.get("importance_sampling_level") or "token"),
+        "loss_parameters": {
+            str(k): float(v) for k, v in dict(source.get("loss_parameters") or {}).items()
+        },
+        "micro_batches": tuple(
+            {k: (None if mb.get(k) is None else float(mb[k])) for k in keys}
+            for mb in source.get("micro_batches") or ()
+        ),
+    }
+
+
+def _composition(
+    extra: Mapping[str, Any],
+    store: Any = None,
+    row_by_trajectory: Mapping[str, str] | None = None,
+) -> tuple[CompositionTelemetry | None, dict[str, float]]:
+    """Scalar-loss telemetry from the trace envelope, and any row weights derived from it.
+
+    Two layouts: token dicts inline (``tokens``), or the tap's tensor-backed layout
+    (``tensors``), read through the run's tensor store. A malformed envelope is no telemetry.
+    """
     value = extra.get("composition")
     steps = value.get("steps") if isinstance(value, Mapping) else None
     if not isinstance(steps, Mapping):
-        return None
+        return None, {}
     parsed: dict[int, ScalarLossStep] = {}
+    derived: dict[str, float] = {}
     try:
         for source_step, source in steps.items():
+            if isinstance(source, Mapping) and isinstance(source.get("tensors"), Mapping):
+                parsed[int(source_step)], weights = _tensor_loss_step(
+                    source, store, row_by_trajectory or {}
+                )
+                derived.update(weights)
+                continue
             if not isinstance(source, Mapping) or not isinstance(source.get("tokens"), list):
-                return None
+                return None, {}
             tokens = tuple(
                 ScalarLossToken(
                     row_id=str(token["row_id"]),
@@ -406,12 +588,13 @@ def _composition(extra: Mapping[str, Any]) -> CompositionTelemetry | None:
                     advantage=float(token["advantage"]),
                     kl_term=float(token["kl_term"]),
                     auxiliary_term=float(token["auxiliary_term"]),
+                    micro_batch=int(token.get("micro_batch", 0)),
                 )
                 for token in source["tokens"]
                 if isinstance(token, Mapping)
             )
             if len(tokens) != len(source["tokens"]):
-                return None
+                return None, {}
             parsed[int(source_step)] = ScalarLossStep(
                 trainer_profile=str(source["trainer_profile"]),
                 aggregation_denominator=float(source["aggregation_denominator"]),
@@ -423,10 +606,11 @@ def _composition(extra: Mapping[str, Any]) -> CompositionTelemetry | None:
                 if source.get("observed_loss") is None
                 else float(source["observed_loss"]),
                 tokens=tokens,
+                **_loss_declaration(source),
             )
     except (KeyError, TypeError, ValueError):
-        return None
-    return CompositionTelemetry(steps=parsed) if parsed else None
+        return None, {}
+    return (CompositionTelemetry(steps=parsed) if parsed else None), derived
 
 
 def _component_values(trajectory: Any) -> dict[str, float | None]:
@@ -524,8 +708,8 @@ def _declared_weights(run: Any, score_components: list[str]) -> tuple[dict[str, 
     return weights, ""
 
 
-def _declared_rows(root: Path, run_id: str) -> int | None:
-    manifest = root / "runs" / run_id.replace(":", "_") / "manifest.json"
+def _declared_rows(run_dir: Path) -> int | None:
+    manifest = run_dir / "manifest.json"
     if not manifest.is_file():
         return None
     try:

@@ -5,7 +5,7 @@ from __future__ import annotations
 import math
 from dataclasses import dataclass
 
-from .advantages import CompositionRecord
+from .advantages import CompositionRecord, scalar_loss_tolerance
 
 __all__ = [
     "AppliedWeightIdentity",
@@ -26,6 +26,9 @@ class AppliedWeightIdentity:
     sum_applied_weight: float | None
     negative_loss: float | None
     reason: str = ""
+    #: The absolute tolerance of the comparison: 1e-9, or the float32 rounding bound of the
+    #: step's recorded scalar-loss telemetry when that telemetry declares float32.
+    tolerance: float = 1e-9
 
 
 @dataclass(frozen=True)
@@ -91,13 +94,16 @@ def check_applied_weight_identity(record: CompositionRecord) -> tuple[AppliedWei
             continue
         applied = math.fsum(float(value) for value in values)
         negative_loss = -float(loss)
+        step_telemetry = telemetry.steps.get(step) if telemetry is not None else None
+        tolerance = 1e-9 if step_telemetry is None else scalar_loss_tolerance(step_telemetry)
         results.append(
             AppliedWeightIdentity(
                 step=step,
                 available=True,
-                passed=math.isclose(applied, negative_loss, rel_tol=1e-9, abs_tol=1e-9),
+                passed=math.isclose(applied, negative_loss, rel_tol=1e-9, abs_tol=tolerance),
                 sum_applied_weight=applied,
                 negative_loss=negative_loss,
+                tolerance=tolerance,
             )
         )
     return tuple(results)

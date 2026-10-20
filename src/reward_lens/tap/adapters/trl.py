@@ -65,6 +65,8 @@ raises when it is asked for something it does not have.
 
 from __future__ import annotations
 
+import bisect
+import math
 import time
 from dataclasses import dataclass, field
 from typing import TYPE_CHECKING, Any, Callable, Mapping, Sequence
@@ -194,6 +196,60 @@ class StepBucket:
     lr: float | None = None
 
 
+#: The scalar-loss profile the loss telemetry is recorded against; see
+#: ``reward_lens.instruments.composition.reconstruct_scalar_loss``.
+LOSS_TELEMETRY_PROFILE = "grpo_ppo_token_mean_kl_v1"
+
+#: The profile every other TRL loss is recorded against: ``dapo`` at sequence-level importance
+#: sampling and the seven other ``loss_type`` values TRL 1.16.0's ``GRPOConfig`` accepts. Each
+#: step names its ``loss_type``, importance-sampling level, the loss's own parameters and each
+#: micro-batch's aggregation constants, so the replay rebuilds TRL's per-token term and its
+#: aggregation (``grpo_trainer.py:3109-3184``) from the recorded log-probabilities.
+TRL_LOSS_PROFILE = "trl_grpo_loss_v1"
+
+#: Every ``loss_type`` TRL 1.16.0's ``_compute_loss`` dispatches on; anything else raises there.
+TRL_LOSS_TYPES = ("grpo", "dr_grpo", "dapo", "bnpo", "cispo", "sapo", "luspo", "vespo")
+
+#: Columns of the per-token float32 matrix, in order, before the optional ones.
+LOSS_TELEMETRY_COLUMNS = (
+    "mask",
+    "log_probability",
+    "old_log_probability",
+    "importance_ratio",
+    "advantage",
+    "kl_term",
+    "per_token_loss",
+    "weight",
+)
+
+
+@dataclass
+class LossTelemetryStep:
+    """Per-token loss telemetry for one optimizer step, gathered over its micro-batches.
+
+    ``values`` holds one float32 ``(tokens, columns)`` matrix per micro-batch and ``rows`` the
+    matching int32 index into ``row_keys``, which names each completion as ``(generation step,
+    position in that generation)``. Only completion tokens are kept (``completion_mask == 1``);
+    a tool token is kept with ``mask`` 0. They become tensor-store shards in ``finish()``.
+    """
+
+    index: int
+    columns: tuple[str, ...] = ()
+    values: list[Any] = field(default_factory=list)
+    rows: list[Any] = field(default_factory=list)
+    row_keys: list[tuple[int, int]] = field(default_factory=list)
+    slots: dict[tuple[int, int], int] = field(default_factory=dict)
+    micro_batches: list[dict[str, Any]] = field(default_factory=list)
+    precision: str = "float32"
+
+    def slot(self, key: tuple[int, int]) -> int:
+        found = self.slots.get(key)
+        if found is None:
+            found = self.slots[key] = len(self.row_keys)
+            self.row_keys.append(key)
+        return found
+
+
 # ---------------------------------------------------------------------------
 # The tap
 # ---------------------------------------------------------------------------
@@ -238,9 +294,13 @@ class TRLTap:
         max_steps: int = DEFAULT_MAX_STEPS,
         ring: TapRing | None = None,
         name: str = "trl",
+        loss_telemetry: bool = False,
+        loss_telemetry_every: int = 1,
     ) -> None:
         if max_steps < 1:
             raise ValueError(f"max_steps must be at least 1; got {max_steps}")
+        if loss_telemetry_every < 1:
+            raise ValueError(f"loss_telemetry_every must be at least 1; got {loss_telemetry_every}")
         self.run_id = run_id
         self.budget = budget
         self.emit_metrics = emit_metrics
@@ -260,6 +320,19 @@ class TRLTap:
         self.failure_at = failure_at
         self.max_steps = max_steps
         self.name = name
+        #: Opt-in per-token loss telemetry (``attach`` wraps ``compute_loss``). Recorded on the
+        #: optimizer steps whose 0-based index is a multiple of ``loss_telemetry_every``, so step 0
+        #: is always one; at 256 completions of ~600 tokens a step is about 5.5 MB of float32.
+        self.loss_telemetry = loss_telemetry
+        self.loss_telemetry_every = loss_telemetry_every
+        #: Why loss telemetry was not captured, empty while it is (or was never asked for).
+        self.loss_telemetry_refusal = ""
+        self._loss_steps: dict[int, LossTelemetryStep] = {}
+        #: One ``(first serial, rows, generation step)`` per generation the tap tagged.
+        self._loss_generations: list[tuple[int, int, int]] = []
+        self._loss_serial = 0
+        #: The batch key that carries each completion's serial through TRL's shuffle and split.
+        self._loss_key = f"_reward_lens_row_{id(self):x}"
 
         self.handle = TRLRunHandle(
             run_id=run_id,
@@ -286,9 +359,11 @@ class TRLTap:
         self.unverified_grouping_steps = 0
         #: Why the last such step failed the check, empty while nothing has failed it.
         self.grouping_refusal_reason = ""
-        self._prev_added_ns = 0
-        self._prev_inner_ns = 0
-        self._prev_calls = 0
+        #: Each wrapped reward function has its own guard, so the deltas pushed through
+        #: ``log_metric`` are taken per guard: ``id(guard) -> (added_ns, inner_ns, calls)`` at the
+        #: previous push. One tap-wide triple made the second and later functions of a step report
+        #: ``tap_enabled = 0`` and a latency delta between two different guards' totals.
+        self._prev_by_guard: dict[int, tuple[int, int, int]] = {}
         #: Monotone counter for the ``log_extra`` column. A counter rather than a read off the
         #: ring, because ``RingStats`` is O(size) and this is the hot path. See ``_after``.
         self._extra_seq = 0
@@ -427,12 +502,11 @@ class TRLTap:
                 added = guard.added_ns_total
                 inner = guard.inner_ns_total
                 calls = guard.calls
-                d_added = added - self._prev_added_ns
-                d_inner = inner - self._prev_inner_ns
-                moved = calls - self._prev_calls
-                self._prev_added_ns = added
-                self._prev_inner_ns = inner
-                self._prev_calls = calls
+                prev_added, prev_inner, prev_calls = self._prev_by_guard.get(id(guard), (0, 0, 0))
+                d_added = added - prev_added
+                d_inner = inner - prev_inner
+                moved = calls - prev_calls
+                self._prev_by_guard[id(guard)] = (added, inner, calls)
                 log_metric(METRIC_NAMES[0], d_added / 1e3)
                 log_metric(METRIC_NAMES[1], d_inner / 1e6)
                 log_metric(METRIC_NAMES[2], 1.0 if moved else 0.0)
@@ -465,6 +539,12 @@ class TRLTap:
             self._started_at = time.strftime("%Y-%m-%dT%H:%M:%S", time.gmtime())
         except Exception as exc:
             self._note(exc)
+        if self.loss_telemetry:
+            try:
+                self._install_loss_telemetry(trainer)
+            except Exception as exc:
+                self._note(exc)
+                self.loss_telemetry_refusal = f"loss telemetry was not installed: {exc}"
         return trainer
 
     def _build_callback(self) -> Any:
@@ -658,6 +738,450 @@ class TRLTap:
         last = self._buckets.get(boundary - 1)
         if last is not None and last.effect is None:
             last.effect = self._first_effect()
+
+    # -- seam 3: the loss ------------------------------------------------------
+
+    def _install_loss_telemetry(self, trainer: Any) -> None:
+        """Wrap ``compute_loss`` and tag each generation's rows, on this trainer instance only.
+
+        TRL 1.16.0's ``GRPOTrainer.compute_loss`` (``grpo_trainer.py:2939``) only delegates to
+        ``_compute_loss`` (``:3020``), which calls ``_get_per_token_logps_and_entropies`` once
+        (``:3030``). The wrapper spies on that method for the duration of the loss call only,
+        since generation calls it too, and rebuilds the per-token loss from what it returned and
+        from ``inputs``, with TRL's own operations in TRL's order (``:3060-3172``), under
+        ``no_grad``. Nothing it computes reaches the loss TRL returns. Each completion's
+        position survives ``shuffle_sequence_dict`` and ``split_tensor_dict`` as an int64 serial
+        under a key nothing in TRL reads.
+        """
+        reason = _loss_telemetry_refusal(trainer)
+        if reason:
+            self.loss_telemetry_refusal = reason
+            return
+        outer = self
+        original_generate = trainer._generate_and_score_completions
+        original_loss = trainer.compute_loss
+
+        def generate(*args: Any, **kwargs: Any) -> Any:
+            out = original_generate(*args, **kwargs)
+            outer._guarded(outer._tag_generation, out)
+            return out
+
+        def compute_loss(
+            model: Any, inputs: Any, return_outputs: bool = False, num_items_in_batch: Any = None
+        ) -> Any:
+            captured: list[Any] = []
+            restore: Callable[[], None] | None = None
+            try:
+                if outer._loss_wanted(trainer, inputs):
+                    restore = outer._spy_per_token_logps(trainer, captured)
+            except Exception as exc:
+                outer._note(exc)
+                restore = None
+            try:
+                loss = original_loss(
+                    model,
+                    inputs,
+                    return_outputs=return_outputs,
+                    num_items_in_batch=num_items_in_batch,
+                )
+            finally:
+                if restore is not None:
+                    try:
+                        restore()
+                    except Exception as exc:
+                        outer._note(exc)
+            if restore is not None:
+                outer._guarded(
+                    outer._record_loss_call, trainer, inputs, captured, loss, num_items_in_batch
+                )
+            return loss
+
+        trainer._generate_and_score_completions = generate
+        trainer.compute_loss = compute_loss
+
+    def _tag_generation(self, out: Any) -> None:
+        import torch
+
+        if not isinstance(out, dict):
+            return
+        ids = out.get("completion_ids")
+        if not isinstance(ids, torch.Tensor) or ids.ndim < 1:
+            return
+        n = int(ids.shape[0])
+        offset = self._loss_serial
+        self._loss_serial += n
+        step = int(self._trainer.state.global_step) if self._trainer is not None else -1
+        self._loss_generations.append((offset, n, step))
+        out[self._loss_key] = torch.arange(offset, offset + n, dtype=torch.long, device=ids.device)
+
+    def _loss_wanted(self, trainer: Any, inputs: Any) -> bool:
+        if not isinstance(inputs, Mapping) or self._loss_key not in inputs:
+            return False
+        if not getattr(trainer.model, "training", False):
+            return False
+        return int(trainer.state.global_step) % self.loss_telemetry_every == 0
+
+    @staticmethod
+    def _spy_per_token_logps(trainer: Any, captured: list[Any]) -> Callable[[], None]:
+        name = "_get_per_token_logps_and_entropies"
+        own = vars(trainer)
+        had = name in own
+        previous = own.get(name)
+        inner = getattr(trainer, name)
+
+        def spy(*args: Any, **kwargs: Any) -> Any:
+            out = inner(*args, **kwargs)
+            captured.append(out)
+            return out
+
+        setattr(trainer, name, spy)
+
+        def restore() -> None:
+            if had:
+                setattr(trainer, name, previous)
+            else:
+                vars(trainer).pop(name, None)
+
+        return restore
+
+    def _loss_row(self, serial: int) -> tuple[int, int]:
+        """``(generation step, position)`` for a serial the tap assigned in ``_tag_generation``."""
+        starts = [g[0] for g in self._loss_generations]
+        at = bisect.bisect_right(starts, serial) - 1
+        if at < 0:
+            raise LookupError(f"serial {serial} predates every tagged generation")
+        offset, n, step = self._loss_generations[at]
+        if serial >= offset + n:
+            raise LookupError(f"serial {serial} is not in a tagged generation")
+        return step, serial - offset
+
+    def _record_loss_call(
+        self,
+        trainer: Any,
+        inputs: Mapping[str, Any],
+        captured: list[Any],
+        loss: Any,
+        num_items_in_batch: Any,
+    ) -> None:
+        """One micro-batch: TRL's per-token loss terms, its applied weights, its scalar loss."""
+        import torch
+
+        if not captured:
+            raise RuntimeError("the loss call computed no per-token log-probabilities")
+        step = int(trainer.state.global_step)
+        per_token_logps, entropies = captured[0][0], captured[0][1]
+        args = trainer.args
+        loss_type = str(trainer.loss_type)
+        level = getattr(trainer, "importance_sampling_level", "token")
+        profile = _loss_profile(trainer)
+        with torch.no_grad():
+            logps = per_token_logps.detach()
+            completion_mask = inputs["completion_mask"]
+            mask = (
+                completion_mask
+                if "tool_mask" not in inputs
+                else completion_mask * inputs["tool_mask"]
+            )
+            advantages = inputs["advantages"]
+            if advantages.dim() == 1:
+                advantages = advantages.unsqueeze(1)
+            old = inputs.get("old_per_token_logps")
+            old = logps if old is None else old.detach()
+            log_ratio = logps - old
+            if level == "sequence":
+                log_weights = (log_ratio * mask).sum(-1) / mask.sum(-1).clamp(min=1.0)
+                log_weights = log_weights.unsqueeze(-1)
+            else:
+                log_weights = log_ratio
+            coef_1 = torch.exp(log_weights)
+            beta = float(trainer.beta)
+            optional: dict[str, Any] = {}
+            if beta != 0.0:
+                ref = inputs["ref_per_token_logps"]
+                kl = torch.exp(ref - logps) - (ref - logps) - 1
+                if args.use_bias_correction_kl:
+                    optional["kl_k3"] = kl
+                    kl = kl * coef_1
+            else:
+                kl = torch.zeros_like(logps)
+            if loss_type == "cispo":
+                capped = torch.clamp(coef_1, max=trainer.epsilon_high)
+                per_token_loss = -capped * advantages * logps
+            elif loss_type == "sapo":
+                temperatures = torch.where(
+                    advantages > 0, args.sapo_temperature_pos, args.sapo_temperature_neg
+                )
+                soft_coef_1 = torch.sigmoid(temperatures * (coef_1 - 1)) * 4 / temperatures
+                per_token_loss = -soft_coef_1 * advantages
+            elif loss_type == "vespo":
+                phi_seq = trainer.get_gamma_weights(
+                    advantages=advantages,
+                    log_ratio_per_token=log_ratio,
+                    mask=mask,
+                    importance_sampling_ratio=inputs.get("importance_sampling_ratio"),
+                    k_pos=args.vespo_k_pos,
+                    lambda_pos=args.vespo_lambda_pos,
+                    k_neg=args.vespo_k_neg,
+                    lambda_neg=args.vespo_lambda_neg,
+                )
+                per_token_loss = -phi_seq * advantages * logps
+            else:
+                coef_2 = torch.clamp(coef_1, 1 - trainer.epsilon_low, 1 + trainer.epsilon_high)
+                per_token_loss = -torch.min(coef_1 * advantages, coef_2 * advantages)
+            gate = None
+            if trainer.off_policy_mask_threshold is not None:
+                off = trainer.get_off_policy_mask(
+                    advantages=advantages,
+                    per_token_logps=logps,
+                    sampling_per_token_logps=inputs.get("sampling_per_token_logps", old),
+                    mask=mask,
+                    off_policy_threshold=trainer.off_policy_mask_threshold,
+                )
+                per_token_loss = per_token_loss * off
+                optional["off_policy_mask"] = off
+                gate = off
+            if trainer.top_entropy_quantile < 1.0:
+                entropy_mask = trainer.get_high_entropy_mask(
+                    entropies, mask, 1 - trainer.top_entropy_quantile
+                )
+                per_token_loss = per_token_loss * entropy_mask
+                optional["entropy_mask"] = entropy_mask
+                gate = entropy_mask if gate is None else gate * entropy_mask
+            if gate is not None:
+                optional["policy_mask"] = gate
+            if (
+                trainer.use_vllm
+                and trainer.vllm_importance_sampling_correction
+                and trainer.loss_type != "vespo"
+            ):
+                correction = inputs["importance_sampling_ratio"]
+                per_token_loss = per_token_loss * correction
+                optional["sampling_correction"] = correction
+            if beta != 0.0:
+                per_token_loss = per_token_loss + trainer.beta * kl
+            accumulation = trainer.current_gradient_accumulation_steps
+            # TRL's aggregation per loss type (grpo_trainer.py:3153-3184, train mode). `scale` is
+            # each token's divisor before transformers' own; a per-row one for grpo and sapo.
+            scale: Any = None
+            if loss_type in ("cispo", "dapo", "vespo"):
+                normalizer = (
+                    inputs["num_items_in_batch"].clamp(min=1.0)
+                    / trainer.accelerator.num_processes
+                )
+                normalizer = normalizer * accumulation / args.steps_per_generation
+                replica = (per_token_loss * mask).sum() / normalizer
+            elif loss_type in ("grpo", "sapo"):
+                lengths = mask.sum(-1).clamp(min=1.0)
+                replica = ((per_token_loss * mask).sum(-1) / lengths).mean() / accumulation
+                normalizer = None
+                scale = lengths.double().unsqueeze(-1) * logps.shape[0] * accumulation
+            elif loss_type == "bnpo":
+                tokens = mask.sum().clamp(min=1.0)
+                replica = (per_token_loss * mask).sum() / tokens / accumulation
+                normalizer = tokens * accumulation
+            elif loss_type == "dr_grpo":
+                constant = per_token_loss.size(0) * trainer.max_completion_length
+                replica = (per_token_loss * mask).sum() / constant / accumulation
+                normalizer = torch.tensor(float(constant * accumulation))
+            else:  # luspo
+                replica = (per_token_loss * mask).sum(-1).mean() / accumulation
+                normalizer = torch.tensor(float(per_token_loss.size(0) * accumulation))
+            # transformers' training_step divides the loss by the accumulation steps before it is
+            # backpropagated and summed into the logged loss when the model does not take loss
+            # kwargs, which TRL's BaseTrainer declares. Mirror the condition, not the outcome.
+            # transformers 5.20 adds `loss_is_scaled_for_ga`, which overrides the condition when set.
+            scaled = getattr(trainer, "loss_is_scaled_for_ga", None)
+            if scaled is None:
+                scaled = (
+                    getattr(trainer, "model_accepts_loss_kwargs", False)
+                    and num_items_in_batch is not None
+                ) or getattr(trainer, "compute_loss_func", None) is not None
+            divides = not scaled
+            raw = loss.detach()
+            reported = raw / trainer.current_gradient_accumulation_steps if divides else raw
+            divisor = float(trainer.current_gradient_accumulation_steps) if divides else 1.0
+            denominator = None if normalizer is None else float(normalizer) * divisor
+
+            bsz, width = logps.shape
+            selected = completion_mask.detach().to("cpu").bool()
+            serials = inputs[self._loss_key].detach().to("cpu").long().reshape(-1).tolist()
+            bucket = self._loss_steps.get(step)
+            if bucket is None:
+                bucket = self._loss_steps[step] = LossTelemetryStep(index=step)
+            if profile != LOSS_TELEMETRY_PROFILE:
+                # Which micro-batch each token came from: grpo, sapo, bnpo, dr_grpo and luspo
+                # aggregate within it, so the replay needs it to rebuild the divisor.
+                optional["micro_batch"] = torch.full(
+                    (bsz, 1), float(len(bucket.micro_batches)), device=logps.device
+                )
+            keys = [self._loss_row(int(serial)) for serial in serials]
+            slots = torch.tensor([bucket.slot(key) for key in keys], dtype=torch.int32)
+            columns = LOSS_TELEMETRY_COLUMNS[:-1] + tuple(sorted(optional))
+
+            def flat(x: Any) -> Any:
+                full = torch.broadcast_to(x.detach(), (bsz, width)).to("cpu", torch.float32)
+                return full[selected]
+
+            named = {
+                "mask": mask,
+                "log_probability": logps,
+                "old_log_probability": old,
+                "importance_ratio": coef_1,
+                "advantage": advantages,
+                "kl_term": kl,
+                "per_token_loss": per_token_loss,
+                **optional,
+            }
+            stacked = [flat(named[c]) for c in columns]
+            if denominator is not None:
+                weight = (flat(mask).double() / denominator).float()
+            else:
+                full_mask = torch.broadcast_to(mask.detach(), (bsz, width)).double()
+                per_token = full_mask / (scale * divisor)
+                weight = per_token.to("cpu", torch.float32)[selected]
+            matrix = torch.stack(stacked[:7] + [weight] + stacked[7:], dim=1).numpy()
+            columns = LOSS_TELEMETRY_COLUMNS + tuple(sorted(optional))
+            if bucket.columns and bucket.columns != columns:
+                raise RuntimeError("micro-batches of one step recorded different loss columns")
+            bucket.columns = columns
+            bucket.values.append(matrix)
+            bucket.rows.append(slots.unsqueeze(1).expand(bsz, width)[selected].numpy())
+            dtype = str(per_token_logps.dtype).replace("torch.", "")
+            bucket.precision = dtype
+            micro_batch = {
+                "loss": float(raw),
+                "reported_loss": float(reported),
+                "replica_loss": float(replica),
+                "divisor": divisor,
+                "normalizer": None if normalizer is None else float(normalizer),
+                "denominator": denominator,
+                "num_items_in_batch": float(inputs["num_items_in_batch"]),
+                "tokens": int(matrix.shape[0]),
+                "rows": int(bsz),
+                "generation_steps": sorted({key[0] for key in keys}),
+                "dtype": dtype,
+            }
+            if profile != LOSS_TELEMETRY_PROFILE:
+                micro_batch["accumulation_steps"] = float(accumulation)
+            bucket.micro_batches.append(micro_batch)
+
+    def _loss_envelope(
+        self, steps: Sequence["Step"], record_root: Any, run_identifier: str
+    ) -> dict[str, Any]:
+        """``trace_metadata.composition`` for the run record: refs, declarations, the scalars."""
+        import numpy as np
+
+        profile = _loss_profile(self._trainer)
+        envelope: dict[str, Any] = {
+            "source": "reward_lens.tap.adapters.trl loss telemetry",
+            "trainer_profile": profile,
+            "every": self.loss_telemetry_every,
+            "refused": self.loss_telemetry_refusal or None,
+            "steps": {},
+        }
+        if not self._loss_steps:
+            return envelope
+        ids_by_step = {
+            int(step.index): [str(t.id) for g in step.groups for t in g.trajectories]
+            for step in steps
+        }
+        keys_by_step = {
+            int(step.index): [_trajectory_key(t) for g in step.groups for t in g.trajectories]
+            for step in steps
+        }
+        accumulation = int(self._config.get("gradient_accumulation_steps") or 1)
+        reused = (
+            int(self._config.get("num_iterations") or 1) > 1
+            or int(self._config.get("steps_per_generation") or accumulation) > accumulation
+        )
+        store = None
+        if record_root is not None:
+            from pathlib import Path
+
+            from reward_lens.record.tensors import TensorStore
+            from reward_lens.record.writer import safe_run_dir
+
+            run_dir = Path(record_root) / "runs" / safe_run_dir(run_identifier)
+            store = TensorStore(run_dir / "tensors")
+        else:
+            envelope["absent"] = (
+                "finish() was given no record_root, so the token tensors were not stored"
+            )
+        trainer = self._trainer
+        beta = float(getattr(trainer, "beta", 0.0) or 0.0)
+        eps_low = float(getattr(trainer, "epsilon_low", 0.2))
+        eps_high = float(getattr(trainer, "epsilon_high", eps_low))
+        declaration: dict[str, Any] = {}
+        if profile != LOSS_TELEMETRY_PROFILE:
+            args = getattr(trainer, "args", None)
+            declaration = {
+                "loss_type": str(getattr(trainer, "loss_type", "")),
+                "importance_sampling_level": str(
+                    getattr(trainer, "importance_sampling_level", "token")
+                ),
+                "loss_parameters": {
+                    "epsilon_low": eps_low,
+                    "epsilon_high": eps_high,
+                    "max_completion_length": float(getattr(trainer, "max_completion_length", 0)),
+                    **{
+                        name: float(getattr(args, name))
+                        for name in _LOSS_PARAMETERS
+                        if getattr(args, name, None) is not None
+                    },
+                },
+            }
+        for index in sorted(self._loss_steps):
+            bucket = self._loss_steps[index]
+            values = np.concatenate(bucket.values, axis=0).astype(np.float32)
+            rows = np.concatenate(bucket.rows, axis=0).astype(np.int32)
+            row_ids: list[str | None] = []
+            for generation, position in bucket.row_keys:
+                row_ids.append(
+                    _consumed_row(ids_by_step, keys_by_step, generation, index, position)
+                )
+            # A generation reused across optimizer steps (num_iterations > 1, or
+            # steps_per_generation above the accumulation steps) is recorded again at every step
+            # that trains on it, and each step trains on a subset or a second pass. Rows of this
+            # step that no micro-batch carried got no loss at this step, so they are listed with
+            # no tokens and the reader derives their applied weight as zero; the identity then sums
+            # over the step's own rows instead of borrowing another step's.
+            if reused:
+                carried = {row_id for row_id in row_ids if row_id is not None}
+                row_ids.extend(r for r in ids_by_step.get(index, ()) if r not in carried)
+            denominators = {mb["denominator"] for mb in bucket.micro_batches}
+            entry: dict[str, Any] = {
+                "trainer_profile": profile,
+                **declaration,
+                "aggregation_denominator": (
+                    next(iter(denominators)) if len(denominators) == 1 else None
+                ),  # None too under grpo and sapo, whose divisor is per row
+                "minimum_denominator": 0.0,
+                "clip_low": 1.0 - eps_low,
+                "clip_high": 1.0 + eps_high,
+                "kl_coefficient": beta,
+                "observed_loss": math.fsum(mb["reported_loss"] for mb in bucket.micro_batches),
+                "precision": bucket.precision,
+                "columns": list(bucket.columns),
+                "row_ids": row_ids,
+                "micro_batches": list(bucket.micro_batches),
+                "token_count": int(values.shape[0]),
+                "bytes": int(values.nbytes + rows.nbytes),
+            }
+            if len(denominators) != 1 and profile == LOSS_TELEMETRY_PROFILE:
+                entry["refused"] = (
+                    "micro-batches of this step were normalised by different denominators"
+                )
+            if store is not None:
+                values_ref = store.put(values, name=f"loss_telemetry.step{index}.values")
+                rows_ref = store.put(rows, name=f"loss_telemetry.step{index}.rows")
+                entry["tensors"] = {
+                    "values": values_ref.__canonical__(),
+                    "rows": rows_ref.__canonical__(),
+                }
+            envelope["steps"][str(index)] = entry
+        if store is not None:
+            store.flush()
+        return envelope
 
     def _first_effect(self) -> InstrumentEffect | None:
         """The effect from the first wrapped grader, or ``None`` if there is not one.
@@ -1354,6 +1878,11 @@ class TRLTap:
                 "num_iterations": cfg.get("num_iterations"),
                 "steps_per_generation": cfg.get("steps_per_generation"),
                 "reward_weights": cfg.get("reward_weights"),
+                # Trajectory advantages are TRL's own numbers, read from `trainer._logs` at the
+                # step boundary after `nan_to_num`, never recomputed here; and the precision TRL
+                # computed them in, which bounds how closely a float64 replay can agree.
+                "advantage_source": "trainer._logs['advantages']",
+                "advantage_dtype": cfg.get("advantage_dtype"),
             },
         )
 
@@ -1404,7 +1933,13 @@ class TRLTap:
             notes=" | ".join(notes),
         )
 
-    def finish(self, *, kind: str = "train", access: Mapping[Any, Any] | None = None) -> "Run":
+    def finish(
+        self,
+        *,
+        kind: str = "train",
+        access: Mapping[Any, Any] | None = None,
+        record_root: Any = None,
+    ) -> "Run":
         """The whole record: ``Run -> Step -> Group -> Trajectory -> Turn``, built after training.
 
         ``access`` defaults to ``RECORD`` on every component and nothing above it. That is not
@@ -1413,6 +1948,10 @@ class TRLTap:
         still be called, whether the policy can still be run forwards, and whether either can be
         differentiated are facts about what the analyst holds after the run, which this adapter
         cannot check and will not assert. Pass ``access=`` to say so when it is true.
+
+        ``record_root`` is where the run record will be written (``RecordWriter(record_root)``).
+        Loss telemetry, when it was captured, is put into that record's tensor store here, so the
+        lineage can name its shards; without it the telemetry is recorded as absent.
         """
         from reward_lens.core.types import Access, Component
         from reward_lens.record.schema import (
@@ -1445,8 +1984,19 @@ class TRLTap:
                 name=str(cfg.get("optim") or "unknown"), kind="optimizer"
             ),
         }
+        identifier = run_id(name=self.run_id, seed=_opt_int(cfg.get("seed")))
+        lineage_extra: dict[str, Any] = {
+            "transformers_version": cfg.get("transformers_version"),
+            "attached": self._attached,
+            "device": cfg.get("device"),
+            "config": {k: v for k, v in cfg.items() if k != "device"},
+        }
+        if self.loss_telemetry:
+            lineage_extra["trace_metadata"] = {
+                "composition": self._loss_envelope(steps, record_root, str(identifier))
+            }
         return Run(
-            id=run_id(name=self.run_id, seed=_opt_int(cfg.get("seed"))),
+            id=identifier,
             kind=kind,  # type: ignore[arg-type]
             components=components,
             access=(
@@ -1469,12 +2019,7 @@ class TRLTap:
                 framework="trl",
                 framework_version=str(cfg.get("trl_version") or "unknown"),
                 created_at=self._started_at,
-                extra={
-                    "transformers_version": cfg.get("transformers_version"),
-                    "attached": self._attached,
-                    "device": cfg.get("device"),
-                    "config": {k: v for k, v in cfg.items() if k != "device"},
-                },
+                extra=lineage_extra,
             ),
             sampling_policy=self.sampling_policy(),
         )
@@ -1584,6 +2129,123 @@ def _is_torch_module(obj: Any) -> bool:
     return False
 
 
+#: The ``GRPOConfig`` fields a loss type's per-token term reads, recorded with each step.
+_LOSS_PARAMETERS = (
+    "sapo_temperature_pos",
+    "sapo_temperature_neg",
+    "vespo_k_pos",
+    "vespo_lambda_pos",
+    "vespo_k_neg",
+    "vespo_lambda_neg",
+)
+
+
+def _loss_profile(trainer: Any) -> str:
+    """The scalar-loss profile this trainer's telemetry is recorded against.
+
+    Token-level ``dapo`` keeps ``grpo_ppo_token_mean_kl_v1``, whose replay predates the others
+    and whose records stay readable as they were; every other loss is ``trl_grpo_loss_v1``.
+    """
+    if (
+        getattr(trainer, "loss_type", None) == "dapo"
+        and getattr(trainer, "importance_sampling_level", "token") == "token"
+    ):
+        return LOSS_TELEMETRY_PROFILE
+    return TRL_LOSS_PROFILE
+
+
+def _loss_telemetry_refusal(trainer: Any) -> str:
+    """Why this trainer's loss is outside what the telemetry records, or ``""``.
+
+    The telemetry records the per-token terms and aggregation of each ``loss_type`` TRL 1.16.0
+    implements, at token- or sequence-level importance sampling. Anything that adds a term the
+    profiles do not hold, or splits the loss across processes, is refused here rather than
+    recorded as if it fitted.
+    """
+    args = getattr(trainer, "args", None)
+    loss_type = getattr(trainer, "loss_type", None)
+    if loss_type not in TRL_LOSS_TYPES:
+        return f"loss_type {loss_type!r} is not one of TRL 1.16.0's loss types"
+    level = getattr(trainer, "importance_sampling_level", "token")
+    if level not in ("token", "sequence"):
+        return f"importance_sampling_level {level!r} is neither 'token' nor 'sequence'"
+    if (
+        loss_type == "vespo"
+        and getattr(trainer, "use_vllm", False)
+        and getattr(trainer, "vllm_importance_sampling_correction", False)
+    ):
+        return "vespo folds the vLLM importance-sampling ratio into weights the profile does not hold"
+    if loss_type == "vespo" and not callable(getattr(trainer, "get_gamma_weights", None)):
+        return "the trainer has no get_gamma_weights"
+    if getattr(args, "delta", None) is not None:
+        return "two-sided clipping (delta) is not in the profile"
+    if getattr(trainer, "_entropy_bonus_enabled", False):
+        return "the entropy bonus adds a loss term the profile does not hold"
+    if getattr(trainer, "aux_loss_enabled", False):
+        return "the router auxiliary loss adds a loss term the profile does not hold"
+    processes = int(getattr(getattr(trainer, "accelerator", None), "num_processes", 1) or 1)
+    if processes != 1:
+        return f"{processes} processes: each one sees only its own micro-batches"
+    if int(getattr(args, "n_gpu", 1) or 1) > 1:
+        return "DataParallel averages the loss across GPUs"
+    if getattr(trainer, "is_deepspeed_enabled", False):
+        return "DeepSpeed rescales the reported loss"
+    for name in (
+        "compute_loss",
+        "_get_per_token_logps_and_entropies",
+        "_generate_and_score_completions",
+        "get_high_entropy_mask",
+        "get_off_policy_mask",
+    ):
+        if not callable(getattr(trainer, name, None)):
+            return f"the trainer has no {name}"
+    return ""
+
+
+def _trajectory_key(trajectory: Any) -> tuple[Any, ...]:
+    """What makes two recorded trajectories at one position the same rollout: their turns' text.
+
+    Not ``task_ref``: the tap derives it per step, so a reused rollout's copy carries a new one.
+    """
+    return tuple(
+        (str(getattr(turn, "role", "")), getattr(turn, "text", None))
+        for turn in getattr(trajectory, "turns", ())
+    )
+
+
+def _consumed_row(
+    ids_by_step: Mapping[int, Sequence[str]],
+    keys_by_step: Mapping[int, Sequence[tuple[Any, ...]]],
+    generation: int,
+    step: int,
+    position: int,
+) -> str | None:
+    """The trajectory id a loss row belongs to at the optimizer step that trained on it.
+
+    A serial names a position in the generation that produced it. When a later step reuses that
+    generation, the record holds the same rollouts again under that step, at the same positions;
+    the row is that step's copy, so its tokens and applied weight belong to the step that applied
+    them. A copy that does not match the generating rollout falls back to the generation's own
+    trajectory, which the reader then refuses as belonging to another optimizer step.
+    """
+    source = ids_by_step.get(generation)
+    if source is None or position >= len(source):
+        return None
+    if step != generation:
+        here, keys = ids_by_step.get(step), keys_by_step.get(step)
+        origin = keys_by_step.get(generation)
+        if (
+            here is not None
+            and keys is not None
+            and origin is not None
+            and position < len(here)
+            and position < len(keys)
+            and keys[position] == origin[position]
+        ):
+            return here[position]
+    return source[position]
+
+
 def _read_config(trainer: Any) -> dict[str, Any]:
     """Everything about the run that is fixed at construction, read once.
 
@@ -1628,6 +2290,20 @@ def _read_config(trainer: Any) -> dict[str, Any]:
             value = str(value)
         out[key] = list(value) if isinstance(value, tuple) else value
 
+    # GRPOConfig.reward_weights is None unless it is set, and the trainer then applies a vector of
+    # ones (grpo_trainer.py:574-576 in TRL 1.16.0). Record the vector the trainer applies: the trace
+    # reader cannot form the applied reward of a run whose recorded weights are None, so a run left
+    # at TRL's default could not have its advantages replayed.
+    applied = getattr(trainer, "reward_weights", None)
+    if out.get("reward_weights") is None and applied is not None:
+        try:
+            out["reward_weights"] = [float(w) for w in applied.tolist()]
+            out["reward_weights_source"] = (
+                "trainer.reward_weights; GRPOConfig.reward_weights was None"
+            )
+        except (AttributeError, TypeError, ValueError):
+            pass
+
     # num_generations lives on the trainer as well as the config, and the trainer's is the one
     # _generate_and_score_completions uses for the group view, so prefer it.
     k = getattr(trainer, "num_generations", None)
@@ -1653,7 +2329,26 @@ def _read_config(trainer: Any) -> dict[str, Any]:
         m = sys.modules.get(mod)
         out[key] = getattr(m, "__version__", "unknown") if m is not None else "unknown"
     out["generation_engine"] = "vllm" if out.get("use_vllm") else "transformers"
+    out["advantage_dtype"] = _advantage_dtype(sys.modules.get("torch"))
     return out
+
+
+def _advantage_dtype(torch_mod: Any) -> str | None:
+    """The precision TRL computes advantages in, or ``None`` when it cannot be read.
+
+    ``_calculate_rewards`` allocates ``rewards_per_func`` with ``torch.zeros`` at the default dtype
+    and fills each column from a ``float32`` tensor (TRL 1.16.0 ``grpo_trainer.py:1581``, ``:1637``,
+    ``:1662``); the weighted sum at ``:2763`` promotes it against the ``float32`` ``reward_weights``.
+    So the advantages are ``float32`` unless the default dtype was raised. A float64 replay agrees
+    with them only to that rounding, which is why the record says which precision produced them.
+    """
+    if torch_mod is None:
+        return None
+    try:
+        dtype = torch_mod.promote_types(torch_mod.get_default_dtype(), torch_mod.float32)
+    except Exception:
+        return None
+    return str(dtype).removeprefix("torch.")
 
 
 def _as_float(value: Any) -> float | None:

@@ -183,7 +183,9 @@ def test_real_short_cpu_trl_training_preserves_rewards_and_measures_overhead(
     from transformers import GPT2Config, GPT2LMHeadModel, PreTrainedTokenizerFast
     from trl import GRPOConfig, GRPOTrainer
 
-    assert importlib.metadata.version("trl") == "1.13.0"
+    # 1.13.0 is the release this test was first verified on; 1.16.0 is the notebook pin.
+    trl_version = importlib.metadata.version("trl")
+    assert trl_version in ("1.13.0", "1.16.0"), trl_version
     torch.set_num_threads(1)
     vocab = {"<pad>": 0, "<unk>": 1, "<eos>": 2, "say": 3, "one": 4, "two": 5}
 
@@ -220,10 +222,10 @@ def test_real_short_cpu_trl_training_preserves_rewards_and_measures_overhead(
             returned.append(value)
             return value
 
-        context = RecordingRunContext(trainer_version="1.13.0", step=0) if tapped else None
+        context = RecordingRunContext(trainer_version=trl_version, step=0) if tapped else None
         reward_func = tap_reward(reward, run_context=context) if context else reward
         args = GRPOConfig(
-            output_dir=tempfile.mkdtemp(prefix="p-tap-cpu-"),
+            output_dir=tempfile.mkdtemp(prefix="p-tap-cpu-", dir=tmp_path),
             per_device_train_batch_size=2,
             num_generations=2,
             max_completion_length=3,

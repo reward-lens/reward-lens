@@ -10,6 +10,7 @@ violation. A user who wants the grouping logs it with `log_extra` and names the 
 
 from __future__ import annotations
 
+import re
 from pathlib import Path
 from typing import Any, Mapping, Sequence
 
@@ -155,7 +156,7 @@ class TrlCompletionsReader:
             subject_ref=_subject_ref(tables),
             depends_on=("digest:training_semantics", "digest:samples", "digest:policy"),
             framework="trl",
-            framework_version=trl_parquet.TRL_VERSION,
+            framework_version=_recorded_trl_version(root),
             integrity=results,
             limitations=(
                 ()
@@ -273,6 +274,35 @@ def _series(
         ),
     }
     return {name: ordered[name] for name in SERIES_NAMES}
+
+
+#: The line TRL writes under "Framework versions" in the model card it saves beside a run.
+_MODEL_CARD_TRL = re.compile(r"^\s*-\s*TRL:\s*(\S+)\s*$", re.MULTILINE)
+
+
+def _recorded_trl_version(root: Path) -> str:
+    """The TRL version the run's own model card states, or "unknown".
+
+    The parquet carries no version, and `TRL_VERSION` is the release the layout was verified
+    against, not the one that wrote this run. The run directory's model card is read first; a run
+    still training has only its checkpoints' cards, which count only when they agree.
+    """
+    run_dir = root if root.is_dir() else root.parent
+    if run_dir.name == "completions":
+        run_dir = run_dir.parent
+
+    def stated(card: Path) -> str | None:
+        try:
+            found = _MODEL_CARD_TRL.search(card.read_text(encoding="utf-8", errors="replace"))
+        except OSError:
+            return None
+        return found.group(1) if found else None
+
+    version = stated(run_dir / "README.md")
+    if version is not None:
+        return version
+    versions = {stated(card) for card in run_dir.glob("checkpoint-*/README.md")} - {None}
+    return versions.pop() if len(versions) == 1 else "unknown"
 
 
 def _subject_ref(tables: tuple[Any, ...]) -> str:

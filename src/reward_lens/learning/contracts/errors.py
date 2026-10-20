@@ -30,10 +30,12 @@ class ContractUndeclaredKey(LearningContractError):
 class TrainerUnsupported(LearningContractError):
     """TRAINER_UNSUPPORTED: controlled intervention supports TRL 1.10.0 only."""
 
-    def __init__(self, version: str) -> None:
+    def __init__(self, version: str, expected: str = "1.10.0") -> None:
         self.version = version
+        self.expected = expected
         super().__init__(
-            f"TRAINER_UNSUPPORTED: TRL version {version!r}; expected '1.10.0'; install trl==1.10.0"
+            f"TRAINER_UNSUPPORTED: TRL version {version!r}; expected {expected!r}; "
+            f"install trl=={expected}"
         )
 
 

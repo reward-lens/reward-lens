@@ -179,7 +179,8 @@ def test_real_pinned_trl_110_cpu_trainer_restores_full_state_after_each_arm(tmp_
     from transformers import GPT2Config, GPT2LMHeadModel, PreTrainedTokenizerFast
     from trl import GRPOConfig, GRPOTrainer
 
-    assert importlib.metadata.version("trl") == "1.10.0"
+    if importlib.metadata.version("trl") != "1.10.0":
+        pytest.skip("the full-parameter GPT-2 conformance run is pinned to trl==1.10.0")
     os.environ["CUDA_VISIBLE_DEVICES"] = ""
     os.environ["ACCELERATE_USE_CPU"] = "true"
     os.environ["TOKENIZERS_PARALLELISM"] = "false"

@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import math
+import sys
 from dataclasses import dataclass, replace
 from pathlib import Path
 from typing import Any
@@ -162,8 +163,127 @@ def test_price_arithmetic_delegates_to_the_existing_ledger_implementation(
         return "price-result"
 
     monkeypatch.setattr(composition.advantages, "selection_differential", supplied)
-    assert composition.price_differential(record()) == "price-result"
+    result = composition.price_differential(record())
+    assert result.available is True
+    assert result.differential == "price-result"
+    assert result.steps_used == (0,)
+    assert result.steps_skipped == {}
     assert calls
+
+
+def stepped_trace(steps: int = 5, weighted: tuple[int, ...] = (1, 3)) -> TraceRecord:
+    """Five steps of one two-row group each; applied weights are kept only for ``weighted``."""
+    rows = tuple(
+        TraceRow(
+            index=2 * step + offset,
+            step=step,
+            group_id=f"g-{step}",
+            row_id=f"s{step}-r{offset}",
+            components={"correct": float(offset), "bonus": 0.25 * (step + 1) * (1 - offset)},
+            reward_applied=float(offset),
+            advantage=1.0 - 2.0 * offset,
+        )
+        for step in range(steps)
+        for offset in (0, 1)
+    )
+    weights = {
+        row.row_id: (0.5 if row.row_id.endswith("r0") else -0.5)
+        for row in rows
+        if row.step in weighted
+    }
+    base = trace()
+    return replace(
+        base,
+        rows=rows,
+        series={
+            **base.series,
+            "reward_applied": Series(
+                name="reward_applied",
+                values=tuple(row.reward_applied for row in rows),
+                weights=(1.0, 1.0),
+                components=("correct", "bonus"),
+            ),
+        },
+        metadata=TraceMetadata(applied_weights=weights or None),
+    )
+
+
+def test_price_differential_uses_the_steps_that_carry_weights_and_names_the_skipped_ones() -> None:
+    pytest.importorskip("scipy")
+    import numpy as np
+
+    from reward_lens.measure.ledger.price import selection_differential
+    from reward_lens.record.schema import SelectionQuantity, SelectionWeights
+
+    record_ = composition.CompositionRecord(trace=stepped_trace())
+    result = composition.price_differential(record_)
+    assert result is not None
+    assert result.available is True
+    assert result.partial is True
+    assert result.steps_used == (1, 3)
+    assert sorted(result.steps_skipped) == [0, 2, 4]
+    assert all("applied weight" in why for why in result.steps_skipped.values())
+    assert "computed over 2 of 5 steps" in result.reason
+    assert "steps 0, 2, 4" in result.reason
+    kept = [row for row in record_.trace.rows if row.step in (1, 3)]
+    direct = selection_differential(
+        np.asarray([[row.components["correct"], row.components["bonus"]] for row in kept]),
+        SelectionWeights(
+            np.asarray([record_.recorded_weights[row.row_id] for row in kept]),
+            SelectionQuantity.APPLIED_WEIGHT,
+            "recorded",
+        ),
+        np.asarray([row.group_id for row in kept], dtype=object),
+        ("correct", "bonus"),
+    )
+    assert result.differential.n_scored == 4
+    assert result.differential.n_groups == 2
+    assert result.differential.value == pytest.approx(direct.value)
+
+
+def test_price_differential_with_no_applied_weights_names_the_missing_input_not_none() -> None:
+    result = composition.price_differential(
+        composition.CompositionRecord(trace=stepped_trace(weighted=()))
+    )
+    assert result is not None
+    assert result.available is False
+    assert result.differential is None
+    assert "applied weights" in result.reason
+    assert sorted(result.steps_skipped) == [0, 1, 2, 3, 4]
+    # A join-supplied weight map replaces the trace's, so weights for other rows price nothing.
+    other = composition.CompositionRecord(
+        trace=stepped_trace(weighted=(1,)), applied_weights={"s9-r0": 0.1}
+    )
+    refused = composition.price_differential(other)
+    assert refused.available is False
+    assert "no finite applied weight recorded for 2 of 2 rows" in refused.reason
+    assert "steps 0-4" in refused.reason
+
+
+@pytest.mark.parametrize("package", ["scipy", "numpy"])
+def test_price_differential_without_an_optional_package_refuses_and_names_the_extra(
+    monkeypatch: pytest.MonkeyPatch, package: str
+) -> None:
+    monkeypatch.setitem(sys.modules, package, None)
+    result = composition.price_differential(composition.CompositionRecord(trace=stepped_trace()))
+    assert result is not None
+    assert result.available is False
+    assert result.differential is None
+    assert result.requires_extra == "trace"
+    assert package in result.reason
+    assert "pip install 'reward-lens[trace]'" in result.reason
+
+
+def test_the_trace_extra_lists_every_package_the_price_differential_imports() -> None:
+    import tomllib
+
+    root = Path(__file__).resolve().parents[2]
+    extras = tomllib.loads((root / "pyproject.toml").read_text())["project"][
+        "optional-dependencies"
+    ]
+    names = {entry.split(">")[0].split("=")[0].strip() for entry in extras["trace"]}
+    assert {"numpy", "scipy"} <= names
+    assert set(composition.advantages._PRICE_PACKAGES) <= names
 
 
 def test_applied_weight_identity_passes_and_failure_carries_both_disagreeing_numbers() -> None:
@@ -332,5 +452,166 @@ def test_discovered_public_panel_refuses_an_actual_trace_without_the_missing_los
     )
     scalar = next(entry for entry in entries if entry.entry_id == "trace.composition.scalar_loss")
     assert advantages.kind == "absence"
-    assert "recorded estimator" in advantages.absence.missing_access
+    # The join now reads each group's estimator from the trace's own `group_estimators`, so the
+    # refusal names the input this fixture really lacks: its abstaining rows have no finite
+    # applied reward. Before, every run-record trace was refused for a missing estimator.
+    assert "no recorded estimator" not in advantages.absence.missing_access
+    assert "lacks a finite applied reward" in advantages.absence.missing_access
     assert scalar.absence.missing_access == "no numerical scalar-loss telemetry was recorded"
+
+
+def test_policy_gates_and_sampling_correction_scale_only_the_policy_term() -> None:
+    """TRL multiplies its entropy/off-policy gates and the vLLM importance-sampling ratio into the
+    policy term before it adds beta * KL; the profile records both factors per token."""
+    step = record().trace.metadata.composition.steps[0]
+    first, second = step.tokens
+
+    def rebuilt(*tokens: Any, **changes: Any) -> Any:
+        variant = replace(step, tokens=tokens, **changes)
+        return composition.reconstruct_scalar_loss(
+            record(telemetry=composition.CompositionTelemetry({0: variant}))
+        ).steps[0]
+
+    # Explicit factors of one are the profile as it always was.
+    same = rebuilt(replace(first, policy_mask=1.0, sampling_correction=1.0), second)
+    assert same.agreement is True and same.reconstructed_loss == pytest.approx(0.15)
+    # Halving the first token's policy term: (-0.5 + 0.5 * 0.2 + 0.1) / 2 = -0.15, was -0.4.
+    corrected = rebuilt(replace(first, sampling_correction=0.5), second)
+    assert corrected.reconstructed_loss == pytest.approx(0.4)
+    assert corrected.agreement is False and corrected.observed_loss == pytest.approx(0.15)
+    # Gating the second token leaves its KL term: (0 + 0.5 * 0.2) / 2 = 0.05, was 0.55.
+    gated = rebuilt(first, replace(second, policy_mask=0.0))
+    assert gated.reconstructed_loss == pytest.approx(-0.35)
+    refused_gate = rebuilt(replace(first, policy_mask=1.5), second)
+    assert not refused_gate.available and "policy mask" in refused_gate.reason
+    refused_correction = rebuilt(replace(first, sampling_correction=-0.1), second)
+    assert not refused_correction.available and "sampling correction" in refused_correction.reason
+
+
+def test_a_float32_step_is_compared_at_its_rounding_bound_and_no_wider() -> None:
+    step = record().trace.metadata.composition.steps[0]
+    exact = composition.reconstruct_scalar_loss(record()).steps[0]
+    assert exact.tolerance == 1e-9
+
+    def rebuilt(**changes: Any) -> Any:
+        variant = replace(step, **changes)
+        return composition.reconstruct_scalar_loss(
+            record(telemetry=composition.CompositionTelemetry({0: variant}))
+        ).steps[0]
+
+    rounded = rebuilt(precision="float32", observed_loss=0.15 + 1e-7)
+    assert 1e-9 < rounded.tolerance < 1e-5 and rounded.agreement is True
+    assert rebuilt(observed_loss=0.15 + 1e-7).agreement is False
+    assert rebuilt(precision="float32", observed_loss=0.15 + 1e-3).agreement is False
+    float32 = composition.CompositionTelemetry({0: replace(step, precision="float32")})
+    identity = composition.check_applied_weight_identity(record(telemetry=float32))[0]
+    assert identity.passed is True and identity.tolerance == rounded.tolerance
+
+
+# A group that a float32 trainer pays one total (1.0) through different component splits. Each row
+# is (a, b, c) under the weights below: summed in float64 the four totals differ by about 1e-8,
+# summed in float32 (as TRL does, weight by weight, left to right) they are all exactly 1.0.
+EQUAL_IN_FLOAT32 = (
+    (0.0, 0.4, 0.4000000059604645),
+    (0.0, 0.8, 0.30000001192092896),
+    (0.05, 0.30000001192092896, 0.4000000059604645),
+    (0.05, 0.699999988079071, 0.3),
+)
+WEIGHTS = (1.0, 0.5, 2.0)
+
+
+def trl_group(
+    splits: tuple[tuple[float, ...], ...],
+    recorded: tuple[float, ...],
+    *,
+    precision: str | None = "float32",
+    weights: tuple[float, ...] = WEIGHTS,
+) -> Any:
+    """A record whose totals are built the way the trace layer builds them: in float64."""
+    names = tuple("abcdefgh"[: len(weights)])
+    totals = []
+    for split in splits:
+        total = 0.0
+        for weight, value in zip(weights, split):
+            total += weight * value
+        totals.append(total)
+    rows = tuple(
+        TraceRow(
+            index=index,
+            step=0,
+            group_id="g-1",
+            row_id=f"row-{index}",
+            components=dict(zip(names, split)),
+            reward_applied=totals[index],
+            advantage=recorded[index],
+        )
+        for index, split in enumerate(splits)
+    )
+    base = trace(recorded=recorded, applied=tuple(totals))
+    series = dict(base.series)
+    series["reward_applied"] = Series(
+        name="reward_applied", values=tuple(totals), weights=weights, components=names
+    )
+    extra = {"reward_weights": list(weights)}
+    if precision is not None:
+        extra["advantage_dtype"] = precision
+    return composition.CompositionRecord(
+        trace=replace(base, rows=rows, series=series),
+        estimators={
+            "g-1": EstimatorSpec(
+                family="grpo",
+                group_centred=True,
+                std_normalised=True,
+                std_epsilon=1e-4,
+                std_ddof=1,
+                degenerate_policy="keep",
+                extra=extra,
+            )
+        },
+    )
+
+
+def test_totals_equal_in_the_trainers_float32_arithmetic_replay_as_a_zero_advantage() -> None:
+    float64_sums = {
+        sum(weight * value for weight, value in zip(WEIGHTS, split)) for split in EQUAL_IN_FLOAT32
+    }
+    assert len(float64_sums) == 4
+    agreement = composition.recompute_advantages(trl_group(EQUAL_IN_FLOAT32, (0.0,) * 4))
+    assert agreement.reconstructed == (0.0, 0.0, 0.0, 0.0)
+    assert agreement.agreement == 1.0
+    assert agreement.max_residual == 0.0
+    # The same rows from a record that declares float64 arithmetic keep the float64 totals, so the
+    # replay is not forced onto the trainer's rounding when the trainer did not round.
+    exact = composition.recompute_advantages(
+        trl_group(EQUAL_IN_FLOAT32, (0.0,) * 4, precision=None)
+    )
+    assert max(abs(value) for value in exact.reconstructed) > 1e-5
+
+
+def test_a_residual_above_float32_roundoff_is_a_disagreement_below_the_old_bound() -> None:
+    # 2e-4 is far above float32 roundoff for a zero advantage and far below the 1.5e-2 that the
+    # near-constant group's worst-case bound used to allow.
+    recorded = (2e-4, 0.0, 0.0, 0.0)
+    agreement = composition.recompute_advantages(trl_group(EQUAL_IN_FLOAT32, recorded))
+    assert agreement.agreement == pytest.approx(3 / 4)
+    assert agreement.max_residual == pytest.approx(2e-4)
+    assert agreement.tolerance_at_max_residual < 1e-6
+    assert max(agreement.tolerances) < 1e-6
+
+
+def test_a_float32_trainers_own_rounding_still_agrees_at_the_tightened_tolerance() -> None:
+    np = pytest.importorskip("numpy")
+    rng = np.random.default_rng(7)
+    f32 = np.float32
+    splits = tuple(tuple(float(f32(v)) for v in rng.uniform(0, 1, 3)) for _ in range(8))
+    for name, group in (("mixed", splits), ("constant", tuple((0.7, 0.0, 0.0) for _ in range(8)))):
+        weights = np.asarray(WEIGHTS, dtype=f32)
+        per_func = np.asarray(group, dtype=f32)
+        totals = (per_func * weights).sum(axis=1, dtype=f32)
+        centred = totals - totals.mean(dtype=f32)
+        advantages = centred / (totals.std(ddof=1, dtype=f32) + f32(1e-4))
+        agreement = composition.recompute_advantages(
+            trl_group(group, tuple(float(v) for v in advantages))
+        )
+        assert agreement.agreement == 1.0, (name, agreement.max_residual, agreement.tolerances[:1])
+        assert agreement.max_residual <= agreement.tolerance_at_max_residual
