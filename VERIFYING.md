@@ -12,7 +12,7 @@ reward-lens import --verify ./assay-bundle
 The offline verification checks the manifest digest and the Ed25519 signature.
 It identifies the signer. It does not establish that an outcome check was right.
 
-reward-lens 3.1.0 signs its exports with Ed25519. Selecting the Sigstore
+reward-lens signs its exports with Ed25519. Selecting the Sigstore
 backend refuses with `RL0704`, even when the optional `sigstore` extra is
 installed: external-identity signing is unavailable in offline mode.
 

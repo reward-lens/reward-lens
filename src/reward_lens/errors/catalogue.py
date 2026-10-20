@@ -1136,7 +1136,7 @@ _SPECS: tuple[ErrorSpec, ...] = (
     _spec(
         "RL0710",
         "the reward has a shape this build does not adapt",
-        "{entry} has the {shape} shape, which reward-lens 3.1.0 does not adapt: {detail}",
+        "{entry} has the {shape} shape, which this build does not adapt: {detail}",
         [
             "wrap it in a function that takes a prompt and a completion and returns a float, then "
             "point the project file's reward entry at the wrapper: run: reward-lens init . "
@@ -1424,7 +1424,7 @@ _LONG_FORMS: dict[str, tuple[str, dict[int, str]]] = {
         {0: "install the extra that carries it: run: pip install 'reward-lens[<the extra>]'"},
     ),
     "RL0710": (
-        "the reward entry the message names has a shape reward-lens 3.1.0 does not adapt, and the "
+        "the reward entry the message names has a shape this build does not adapt, and the "
         "message says which shape was found and what about it could not be adapted",
         {},
     ),
