@@ -8,7 +8,7 @@ import pathlib
 import tarfile
 import zipfile
 
-VERSION = "3.1.0"
+VERSION = "3.2.0"
 WHEEL = f"reward_lens-{VERSION}-py3-none-any.whl"
 SDIST = f"reward_lens-{VERSION}.tar.gz"
 REQUIRED_WHEEL = (

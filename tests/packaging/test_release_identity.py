@@ -65,6 +65,10 @@ def test_every_package_version_place_holds_the_package_version() -> None:
     assert TOOL.uv_lock_problem(VERSION) == []
 
 
+def test_the_reviewed_frontend_lockfile_digest_is_current() -> None:
+    assert TOOL.lock_digest_problem() == []
+
+
 def test_every_release_pin_names_one_release() -> None:
     assert TOOL.problems_in_places(TOOL.PIN_PLACES, PINS) == []
 

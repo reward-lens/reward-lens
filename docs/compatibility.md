@@ -4,16 +4,16 @@
 
 The table below records a run in the development environment on 2026-10-13. This environment has the OpenEnv 0.6.0 extra and lacks the `train` extra. Run `reward-lens doctor` on the machine that will perform an audit to see its current status.
 
-| Family | Local input probe | Fixture | Framework | Install route for the 3.1.0 release | Live profile |
+| Family | Local input probe | Fixture | Framework | Install route for the 3.2.0 release | Live profile |
 | --- | --- | --- | --- | --- | --- |
-| Local deterministic | ran | packaged `code_reward/my_grader.py` | built in | `pip install reward-lens==3.1.0` | unverified |
-| Stateful tool environment | ran | local OpenEnv contract fixture | OpenEnv 0.6.0 | `pip install 'reward-lens[openenv]==3.1.0'` | unverified |
-| LLM judge | ran | local judge JSON protocol fixture | local protocol v1 | `pip install reward-lens==3.1.0` | unverified |
-| Neural reward model | missing extra | in-memory tiny CPU scoring head | PyTorch local CPU | `pip install 'reward-lens[train]==3.1.0'` | unverified |
-| Composite | ran | one-component packaged Python grader | built in | `pip install reward-lens==3.1.0` | unverified |
-| Remote black box | ran | local remote wire-protocol fixture | remote protocol v1 | `pip install reward-lens==3.1.0` | unverified |
+| Local deterministic | ran | packaged `code_reward/my_grader.py` | built in | `pip install reward-lens==3.2.0` | unverified |
+| Stateful tool environment | ran | local OpenEnv contract fixture | OpenEnv 0.6.0 | `pip install 'reward-lens[openenv]==3.2.0'` | unverified |
+| LLM judge | ran | local judge JSON protocol fixture | local protocol v1 | `pip install reward-lens==3.2.0` | unverified |
+| Neural reward model | missing extra | in-memory tiny CPU scoring head | PyTorch local CPU | `pip install 'reward-lens[train]==3.2.0'` | unverified |
+| Composite | ran | one-component packaged Python grader | built in | `pip install reward-lens==3.2.0` | unverified |
+| Remote black box | ran | local remote wire-protocol fixture | remote protocol v1 | `pip install reward-lens==3.2.0` | unverified |
 
-Version 3.1.0 is published. The table pins each distribution install to that
+Version 3.2.0 is published. The table pins each distribution install to that
 version. In a source checkout, use `python -m pip install -e .`,
 `python -m pip install -e '.[openenv]'`, or
 `python -m pip install -e '.[train]'` for the corresponding routes.

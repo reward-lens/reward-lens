@@ -31,6 +31,7 @@ here and never written.
 from __future__ import annotations
 
 import argparse
+import hashlib
 import re
 import subprocess
 import sys
@@ -78,6 +79,13 @@ PACKAGE_PLACES: tuple[Place, ...] = (
 
 #: A regular expression in publish.yml spells the version with escaped dots.
 ESCAPED_PLACES: tuple[Place, ...] = (Place(".github/workflows/publish.yml", "{version}", 1),)
+
+#: frontend/check-audit.mjs holds the sha256 of frontend/package-lock.json as it was reviewed. The
+#: package version is inside that lockfile, so the digest moves with the version. `--package`
+#: moves it only when the digest matched before, so a lockfile that changed for any other reason
+#: still needs its own review.
+LOCK_DIGEST_HOLDER = "frontend/check-audit.mjs"
+LOCKFILE = "frontend/package-lock.json"
 
 #: The newest published release.
 PIN_PLACES: tuple[Place, ...] = (
@@ -189,6 +197,17 @@ def uv_lock_problem(version: str) -> list[str]:
     return []
 
 
+def lock_digest() -> str:
+    return hashlib.sha256((ROOT / LOCKFILE).read_bytes()).hexdigest()
+
+
+def lock_digest_problem() -> list[str]:
+    holder = (ROOT / LOCK_DIGEST_HOLDER).read_text(encoding="utf-8")
+    if holder.count(lock_digest()) != 1:
+        return [f"{LOCK_DIGEST_HOLDER}: does not hold the sha256 of {LOCKFILE}, {lock_digest()}"]
+    return []
+
+
 def kept(literal: str, name: str) -> bool:
     allowed = KEEP.get(literal, {})
     return any(
@@ -249,6 +268,7 @@ def check() -> list[str]:
         *problems_in_places(ESCAPED_PLACES, version, spell=escaped),
         *problems_in_places(PIN_PLACES, pins),
         *uv_lock_problem(version),
+        *lock_digest_problem(),
         *stray_earlier_versions(),
         *stale_keep_entries(),
     ]
@@ -288,12 +308,19 @@ def main() -> int:
             parser.error(f"not a version of the form X.Y.Z: {value}")
     if args.package and args.package != package_version():
         old = package_version()
-        # Count the escaped spelling first, so that a failure there writes nothing either.
-        wrong = problems_in_places(ESCAPED_PLACES, old, spell=escaped)
+        # Check the escaped spelling and the reviewed lockfile digest first, so that a failure
+        # there writes nothing either.
+        wrong = problems_in_places(ESCAPED_PLACES, old, spell=escaped) + lock_digest_problem()
         if wrong:
             raise SystemExit("nothing was written:\n  " + "\n  ".join(wrong))
+        reviewed = lock_digest()
         changed = rewrite(PACKAGE_PLACES, old, args.package)
         changed += rewrite(ESCAPED_PLACES, old, args.package, spell=escaped)
+        holder = ROOT / LOCK_DIGEST_HOLDER
+        holder.write_text(
+            holder.read_text(encoding="utf-8").replace(reviewed, lock_digest()), encoding="utf-8"
+        )
+        changed.append(LOCK_DIGEST_HOLDER)
         print(f"package version {old} -> {args.package} in {len(set(changed))} files")
         print("now run: uv lock, then rebuild the frontend bundles (see the module docstring)")
     if args.pins and args.pins != pin_version():

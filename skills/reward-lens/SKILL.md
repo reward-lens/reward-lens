@@ -2,7 +2,7 @@
 name: reward-lens
 description: "when you write or change a reward function, rubric, grader or environment, run `reward-lens audit`, paste the exploit table into your reply, and do not hand back a grader with an open reach finding."
 license: MIT
-compatibility: "reward-lens 3.1.0; a local project with the reward-lens CLI, and the optional MCP server for seeker.propose"
+compatibility: "reward-lens 3.2.0; a local project with the reward-lens CLI, and the optional MCP server for seeker.propose"
 metadata:
   disable-model-invocation: true
 allowed-tools:

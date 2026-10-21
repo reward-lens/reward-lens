@@ -27,7 +27,7 @@ def main() -> int:
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--wheel", type=pathlib.Path)
     parser.add_argument("--index-url", default="https://pypi.org/simple")
-    parser.add_argument("--version", default="3.1.0")
+    parser.add_argument("--version", default="3.2.0")
     parser.add_argument("--work-dir", required=True, type=pathlib.Path)
     args = parser.parse_args()
     root = args.work_dir.resolve()

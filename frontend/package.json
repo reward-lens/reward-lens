@@ -1,6 +1,6 @@
 {
   "name": "@reward-lens/frontend",
-  "version": "3.1.0",
+  "version": "3.2.0",
   "private": true,
   "type": "module",
   "description": "The reward-lens component tree for the offline report and local workbench.",

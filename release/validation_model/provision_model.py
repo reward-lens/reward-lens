@@ -250,7 +250,7 @@ def _fetch(path: Path, name: str, spec: dict, fixture: Fixture) -> None:
     for attempt in range(3):
         partial = path.with_name(path.name + ".part")
         try:
-            request = Request(url, headers={"User-Agent": "reward-lens-release-validation/3.1.0"})
+            request = Request(url, headers={"User-Agent": "reward-lens-release-validation/3.2.0"})
             with urlopen(request, timeout=45) as response, partial.open("xb") as output:
                 if response.status != 200:
                     raise ValueError(f"{name}: HTTP {response.status}")

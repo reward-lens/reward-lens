@@ -86,7 +86,7 @@ runs:
         record="$(relative_path "${INPUT_RECORD_PATH}")"
         sarif="$(relative_path "${INPUT_SARIF_PATH}")"
         if [[ "${INPUT_COMMAND}" == "reward-lens" ]]; then
-          tool=(uvx "reward-lens==3.1.0")
+          tool=(uvx "reward-lens==3.2.0")
         else
           tool=("${INPUT_COMMAND}")
         fi

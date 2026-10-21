@@ -5568,7 +5568,7 @@ wheels = [
 
 [[package]]
 name = "reward-lens"
-version = "3.1.0"
+version = "3.2.0"
 source = { editable = "." }
 dependencies = [
     { name = "click" },
@@ -5762,7 +5762,7 @@ requires-dist = [
     { name = "peft", marker = "extra == 'organisms'", specifier = ">=0.7.0" },
     { name = "pyarrow", marker = "extra == 'record'", specifier = ">=15.0" },
     { name = "pyarrow", marker = "extra == 'trace'", specifier = ">=15.0" },
-    { name = "pydantic", specifier = ">=2.13" },
+    { name = "pydantic", specifier = ">=2.12" },
     { name = "pydantic", marker = "extra == 'mcp'", specifier = ">=2.12.0" },
     { name = "pydantic-settings", specifier = ">=2.13" },
     { name = "pyjwt", extras = ["crypto"], marker = "extra == 'mcp'", specifier = ">=2.10.1" },

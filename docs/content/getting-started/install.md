@@ -1,11 +1,11 @@
 # Install
 
 Python 3.11 or newer is required. The release checks cover Python 3.11, 3.12,
-and 3.13 on Linux. Version 3.1.0 is available on
-[PyPI](https://pypi.org/project/reward-lens/3.1.0/). Install that exact version with:
+and 3.13 on Linux. Version 3.2.0 is available on
+[PyPI](https://pypi.org/project/reward-lens/3.2.0/). Install that exact version with:
 
 ```bash
-python -m pip install reward-lens==3.1.0
+python -m pip install reward-lens==3.2.0
 ```
 
 For a source checkout, run `python -m pip install .` instead. The base package

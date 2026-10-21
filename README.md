@@ -2,11 +2,11 @@
 
 `reward-lens` turns a reward system into an auditable assay record and an offline report. It is for work where the reward written in code may differ from the objective a policy learned to optimize.
 
-<!-- 3.1.0-route -->
-## 3.1.0: audit a reward system
+<!-- 3.2.0-route -->
+## 3.2.0: audit a reward system
 
-reward-lens 3.1.0 audits a reward system and writes an assay record and an offline report.
-This is the published 3.1.0 product route.
+reward-lens 3.2.0 audits a reward system and writes an assay record and an offline report.
+This is the published 3.2.0 product route.
 Install the package from PyPI with the exact version below, or build a
 source checkout with `pip install .`.
 
@@ -17,15 +17,15 @@ reward-lens doctor
 ```
 
 The example has deliberate defects: its audit exits 2 with an unresolved decision. Add `--format json` to receive the command envelope. `trace`, `compare`, `forecast`, and `improve` require their declared inputs; missing access produces a refusal. Each command's inputs, output and refusals are documented with a worked example: [audit](docs/content/commands/audit.md), [trace](docs/content/commands/trace.md), [compare](docs/content/commands/compare.md), [forecast](docs/content/commands/forecast.md) and [improve](docs/content/commands/improve.md). Compatibility with the inherited 3.0 library surface is documented below.
-<!-- /3.1.0-route -->
+<!-- /3.2.0-route -->
 
 ## Versions and installation
 
-Version 3.1.0 is available on [PyPI](https://pypi.org/project/reward-lens/3.1.0/)
-and in the [GitHub release](https://github.com/reward-lens/reward-lens/releases/tag/v3.1.0). Install its exact version with:
+Version 3.2.0 is available on [PyPI](https://pypi.org/project/reward-lens/3.2.0/)
+and in the [GitHub release](https://github.com/reward-lens/reward-lens/releases/tag/v3.2.0). Install its exact version with:
 
 ```bash
-python -m pip install reward-lens==3.1.0
+python -m pip install reward-lens==3.2.0
 ```
 
 To build this source revision before or after publication, use a checked-out commit:
@@ -60,7 +60,7 @@ The accompanying [GRPO Reward Trace](https://github.com/reward-lens/grpo-reward-
 
 ## Compatibility and history
 
-The 3.1.0 source keeps the supported `reward_lens` import name, the `reward-lens` and `rlens` command names, and established serialized keys. [`docs/compatibility.md`](docs/compatibility.md) records the six retained v3 behavior fixes and their public tests.
+The 3.2.0 source keeps the supported `reward_lens` import name, the `reward-lens` and `rlens` command names, and established serialized keys. [`docs/compatibility.md`](docs/compatibility.md) records the six retained v3 behavior fixes and their public tests.
 
 This repository was assembled from reviewed source snapshots. [`docs/publication-history.md`](docs/publication-history.md) explains the reconstructed import history, source revisions, and its limits. Commit dates in that import history are not evidence of public preregistration, experiment execution, or package release dates.
 
