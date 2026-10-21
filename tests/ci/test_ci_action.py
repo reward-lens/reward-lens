@@ -9,6 +9,7 @@ from __future__ import annotations
 
 import json
 import os
+import re
 import subprocess
 import venv
 from pathlib import Path
@@ -44,7 +45,7 @@ def _wheel_cli(tmp_path: Path) -> tuple[Path, Path]:
         text=True,
         capture_output=True,
     )
-    wheel = next(wheelhouse.glob("reward_lens-3.1.0-*.whl"))
+    wheel = next(wheelhouse.glob("reward_lens-*.whl"))
     environment = tmp_path / "installed"
     venv.EnvBuilder(with_pip=True).create(environment)
     python = environment / "bin" / "python"
@@ -128,7 +129,9 @@ def test_action_is_composite_and_uses_verified_node24_upload_action() -> None:
     action = _action()
     assert action["runs"]["using"] == "composite"
     assert action["inputs"]["command"]["default"] == "reward-lens"
-    assert 'uvx "reward-lens==3.1.0"' in _ci_step(action)["run"]
+    # An exact pin. tests/packaging/test_release_identity.py checks that it names the same
+    # release as the install lines.
+    assert re.search(r'uvx "reward-lens==[0-9]+\.[0-9]+\.[0-9]+"', _ci_step(action)["run"])
     assert 'GITHUB_EVENT_NAME:-}" == "pull_request_target"' in _ci_step(action)["run"]
     upload = next(step for step in action["runs"]["steps"] if "uses" in step)
     assert upload["uses"] == "github/codeql-action/upload-sarif@v4"

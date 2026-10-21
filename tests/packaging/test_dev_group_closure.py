@@ -61,7 +61,8 @@ MATRIX = REPO / "release" / "validation-matrix.json"
 def _matrix() -> dict:
     data = json.loads(MATRIX.read_text(encoding="utf-8"))
     assert data["schema"] == "reward-lens.release-validation/1"
-    assert data["version"] == "3.1.0"
+    pyproject = tomllib.loads((REPO / "pyproject.toml").read_text(encoding="utf-8"))
+    assert data["version"] == pyproject["project"]["version"]
     assert set(data["profiles"]) == {"dev", "all_extras", "trl_110", "trl_113"}
     return data
 

@@ -8,7 +8,9 @@ that matched nothing, an extra that hatchling dropped, an entry point that never
 
 from __future__ import annotations
 
+import tomllib
 from email.parser import Parser
+from pathlib import Path
 
 import pytest
 
@@ -63,7 +65,9 @@ def metadata(dist_info: dict[str, str]):
 
 def test_name_version_and_python_floor(metadata) -> None:
     assert metadata["Name"] == "reward-lens"
-    assert metadata["Version"] == "3.1.0"
+    pyproject = Path(__file__).resolve().parents[2] / "pyproject.toml"
+    declared = tomllib.loads(pyproject.read_text(encoding="utf-8"))["project"]["version"]
+    assert metadata["Version"] == declared
     assert metadata["Requires-Python"] == ">=3.11"
 
 
