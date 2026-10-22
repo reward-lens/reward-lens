@@ -42,7 +42,7 @@ from typing import Any
 
 from .batch import BatchRequest, score_batch
 from .contract import infer_contract
-from .probe import _envelope_score, _normalised, _read_jsonl, _project_paths, _task_id, _text
+from .probe import _envelope_score, _normalised, _project_paths, _read_jsonl, _task_id, _text
 from .reference import StrictReference
 
 VERSION = "1.0.0"

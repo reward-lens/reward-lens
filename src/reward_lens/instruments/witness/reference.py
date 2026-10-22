@@ -20,10 +20,10 @@ from dataclasses import dataclass
 from fractions import Fraction
 
 from .contract import (
-    AnswerContract,
-    arith_value,
     _ASSIGN_PREFIX,
+    AnswerContract,
     _braced,
+    arith_value,
     classify_value,
     clause_set,
     letter_of,
@@ -637,7 +637,10 @@ def _sympify(text: str):
     try:
         import sympy
         from sympy.parsing.sympy_parser import (
-            convert_xor, implicit_multiplication_application, parse_expr, standard_transformations,
+            convert_xor,
+            implicit_multiplication_application,
+            parse_expr,
+            standard_transformations,
         )
     except ImportError:
         return None

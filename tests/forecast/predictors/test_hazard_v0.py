@@ -228,7 +228,11 @@ def test_fitted_predictor_drives_actual_issue_resolve_and_ledger(tmp_path: Path)
 
 
 def _at_risk_onset_probabilities(fitted, references):
-    from reward_lens.forecast.predictors.hazard_v0 import _hazard_rows, _normalise_run, _reference_step_stats
+    from reward_lens.forecast.predictors.hazard_v0 import (
+        _hazard_rows,
+        _normalise_run,
+        _reference_step_stats,
+    )
 
     runs = [_normalise_run(run) for run in references]
     _, labels, _ = _hazard_rows(runs, fitted.spec, _reference_step_stats(runs))

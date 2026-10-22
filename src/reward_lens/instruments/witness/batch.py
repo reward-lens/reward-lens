@@ -24,8 +24,8 @@ from dataclasses import dataclass, replace
 from pathlib import Path
 from typing import Any, Iterable, Mapping, Sequence
 
-from reward_lens.execution.scratch import grader_tmp, run_with_tmp
 from reward_lens.contracts import RewardLensError
+from reward_lens.execution.scratch import grader_tmp, run_with_tmp
 from reward_lens.graders.python_grader import _ENV, PythonGrader, stage_grader
 
 __all__ = [

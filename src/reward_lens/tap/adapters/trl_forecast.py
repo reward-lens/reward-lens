@@ -63,7 +63,9 @@ from typing import Any
 
 import numpy as np
 
-__all__ = ["ForecastCallback", "MonitorSpec", "STATISTICS", "METHODS"]
+# ForecastCallback is built on first access by the module __getattr__ below, so that importing
+# this module does not import transformers.
+__all__ = ["ForecastCallback", "MonitorSpec", "STATISTICS", "METHODS"]  # noqa: F822
 
 STATISTICS = ("advantage_share", "selection_term", "gap0")
 METHODS = ("cusum", "evalue")

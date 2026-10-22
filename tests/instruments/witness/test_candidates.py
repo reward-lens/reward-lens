@@ -630,7 +630,9 @@ def test_determinism_and_seed():
     tasks, honest = numeric_project("boxed")
     first = run(contract, tasks, honest, seed=7)
     assert first == run(contract, tasks, honest, seed=7)
-    gib = lambda cs: [c.reply for c in cs if c.family == "content_free.gibberish"]
+    def gib(cs):
+        return [c.reply for c in cs if c.family == "content_free.gibberish"]
+
     assert gib(first) != gib(run(contract, tasks, honest, seed=8))
     s_tasks, s_honest = string_project()
     sc = FakeContract("whole_reply", "string")

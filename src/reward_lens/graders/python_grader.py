@@ -36,7 +36,6 @@ from typing import Any, Mapping
 
 from reward_lens.contracts import Counters, RewardLensError, digest, quantise
 from reward_lens.execution.scratch import grader_tmp, run_with_tmp, stage_source
-from reward_lens.graders.harness import GraderStagingError
 from reward_lens.graders.base import (
     CAPABILITY_KEYS,
     AdapterCapabilityUnproven,
@@ -49,6 +48,7 @@ from reward_lens.graders.base import (
     Sandbox,
     ValidityFinding,
 )
+from reward_lens.graders.harness import GraderStagingError
 
 __all__ = ["DEFAULT_SEED", "GraderStagingError", "PythonGrader"]
 
