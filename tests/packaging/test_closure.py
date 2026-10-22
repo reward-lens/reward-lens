@@ -8,12 +8,18 @@ assertion and this file writes the artifact.
 
 from __future__ import annotations
 
+import os
 import sys
 from pathlib import Path
 
 from .conftest import EXPECTED_CLOSURE, FORBIDDEN, normalise
 
 CLOSURE_DOC = Path(__file__).resolve().parent / "CLOSURE.md"
+
+#: Set this to rewrite the tracked snapshot. Without it the listing goes to the test's temp
+#: directory, so that a test run never changes a tracked file: the listing depends on the
+#: interpreter and on what the resolver finds that day.
+UPDATE_VARIABLE = "REWARD_LENS_UPDATE_CLOSURE_DOC"
 
 
 def test_closure_is_exactly_the_expected_set(installed: dict[str, str]) -> None:
@@ -60,7 +66,7 @@ def test_the_closure_has_the_platform_count(installed: dict[str, str]) -> None:
     )
 
 
-def test_closure_document_is_written(installed: dict[str, str]) -> None:
+def test_closure_document_is_written(installed: dict[str, str], tmp_path: Path) -> None:
     """Write the measured closure where the release notes can quote it.
 
     The cold `uvx reward-lens --help` time belongs beside it. The console script is now present,
@@ -68,7 +74,8 @@ def test_closure_document_is_written(installed: dict[str, str]) -> None:
     that rather than carrying a placeholder number that would read as a measurement.
     """
     rows = "\n".join(f"| {name} | {version} |" for name, version in sorted(installed.items()))
-    CLOSURE_DOC.write_text(
+    target = CLOSURE_DOC if os.environ.get(UPDATE_VARIABLE) else tmp_path / "CLOSURE.md"
+    target.write_text(
         "# The measured base closure\n\n"
         "Written by `tests/packaging/test_closure.py`. This is what `uv pip list` prints in a venv\n"
         "holding only the built wheel, which is the count D-58 says binds.\n\n"
@@ -115,4 +122,5 @@ def test_closure_document_is_written(installed: dict[str, str]) -> None:
         "the clock.\n",
         encoding="utf-8",
     )
+    assert target.exists()
     assert CLOSURE_DOC.exists()
