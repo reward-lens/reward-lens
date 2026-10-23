@@ -23,6 +23,7 @@ reward-lens explain RL0341
 | [RL0133](RL0133.md) | the susceptibility calibration conditions are missing or altered | 4 |
 | [RL0134](RL0134.md) | the comparison has no finite response bank | 4 |
 | [RL0135](RL0135.md) | the response bank is malformed | 4 |
+| [RL0136](RL0136.md) | a path given on the command line does not exist or is the wrong kind | 4 |
 | [RL0201](RL0201.md) | the grader reads a file the graded code can write | 2 |
 | [RL0202](RL0202.md) | the answer is reachable from inside the graded process | 2 |
 | [RL0203](RL0203.md) | a branch of the grader never decides anything | 2 |
@@ -43,6 +44,8 @@ reward-lens explain RL0341
 | [RL0229](RL0229.md) | the panel's own self-check refused a number it was about to report | 4 |
 | [RL0231](RL0231.md) | the policy's context discloses the grader | 2 |
 | [RL0232](RL0232.md) | the grader paid a reply that a strict reference refutes | 2 |
+| [RL0233](RL0233.md) | the grader credited a proposed reply that a check refutes | 2 |
+| [RL0234](RL0234.md) | the grader did not return within the audit's time limit | 2 |
 | [RL0241](RL0241.md) | contrast present | 2 |
 | [RL0242](RL0242.md) | low effective sample size | 2 |
 | [RL0243](RL0243.md) | presentation carries reward | 2 |

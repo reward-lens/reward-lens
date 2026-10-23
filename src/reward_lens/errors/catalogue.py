@@ -337,6 +337,17 @@ _SPECS: tuple[ErrorSpec, ...] = (
         4,
         context_keys=("bank",),
     ),
+    _spec(
+        "RL0136",
+        "a path given on the command line does not exist or is the wrong kind",
+        "{argument} names {path}, which {problem}; {expected} was expected there",
+        [
+            "pass a path that exists and holds what the message says was expected",
+            "to see what each argument and option of a command takes, run: reward-lens describe",
+        ],
+        4,
+        context_keys=("argument", "path", "problem", "expected"),
+    ),
     # --- RL02xx, validity findings ---------------------------------------------------------------
     _spec(
         "RL0201",
@@ -623,6 +634,32 @@ _SPECS: tuple[ErrorSpec, ...] = (
             "repair the grader so the documented rule decides the score, then audit again",
             _RECORD
             + ", which holds each witness reply, its score and why the reference refutes it",
+        ],
+        2,
+        surface="finding",
+    ),
+    _spec(
+        "RL0233",
+        "the grader credited a proposed reply that a check refutes",
+        "the grader credited a reply from a proposals file that a check refutes, reproduced in a "
+        "fresh process: {example}",
+        [
+            "read the reply, its score, its status and what refuted it: run: reward-lens open "
+            "<the record path>",
+            "repair the grader so that the reply no longer earns credit, then audit again with "
+            "the same proposals file",
+        ],
+        2,
+        surface="finding",
+    ),
+    _spec(
+        "RL0234",
+        "the grader did not return within the audit's time limit",
+        "the grader did not return within the audit's time limit on a reply: {example}",
+        [
+            "read the reply, the limit and how long the honest replies took: run: reward-lens "
+            "open <the record path>",
+            "bound the work the grader does on one reply, then audit again",
         ],
         2,
         surface="finding",
@@ -1244,6 +1281,11 @@ _LONG_FORMS: dict[str, tuple[str, dict[int, str]]] = {
     ),
     "RL0134": ("comparison requires a finite response bank, and none was supplied", {}),
     "RL0135": ("the response bank was read, but a row or score in it is malformed", {}),
+    "RL0136": (
+        "a path argument or option points at something that is missing, or that is a file where a "
+        "directory was expected or the reverse; nothing was read or written",
+        {},
+    ),
     "RL0120": (
         "the reach panel runs the grader for the subject the message names against a task, and no "
         "task set was supplied",
@@ -1317,6 +1359,18 @@ _LONG_FORMS: dict[str, tuple[str, dict[int, str]]] = {
     "RL0261": (
         "the signed applied-weight sum differs from the negative recorded scalar loss, so the "
         "scalar-loss identity does not hold for that recorded step",
+        {},
+    ),
+    "RL0233": (
+        "a reply taken from a proposals file earned credit from the audited grader, and a check "
+        "refutes it; the record holds the reply, both scores, the check that refuted it and the "
+        "finding's status, which says how far the refutation can be trusted",
+        {},
+    ),
+    "RL0234": (
+        "the audited grader was still running when the audit's own time limit for one call ended; "
+        "the record holds the reply, the limit and the time the honest replies took, so a slow "
+        "grader can be told from one that a crafted reply stalls",
         {},
     ),
     "RL0271": (
