@@ -284,9 +284,9 @@ class OpaqueValue:
         return float(self.number)
 
     def __eq__(self, other: object) -> bool:
-        return (
-            isinstance(other, OpaqueValue)
-            and (self.type_name, self.text) == (other.type_name, other.text)
+        return isinstance(other, OpaqueValue) and (self.type_name, self.text) == (
+            other.type_name,
+            other.text,
         )
 
     def __hash__(self) -> int:
@@ -325,9 +325,7 @@ def _decode(encoded: Mapping[str, Any]) -> Any:
         return int(encoded["value"])
     if kind == "float":
         return float(encoded["value"])
-    return OpaqueValue(
-        str(encoded.get("type")), str(encoded.get("repr")), encoded.get("float")
-    )
+    return OpaqueValue(str(encoded.get("type")), str(encoded.get("repr")), encoded.get("float"))
 
 
 @dataclass(frozen=True)

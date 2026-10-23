@@ -231,9 +231,7 @@ def _trl_terms(telemetry: ScalarLossStep) -> tuple[list[_TokenTerm], str]:
             _finite(normalizer) and float(normalizer) > 0
         ):
             return [], "a micro-batch declares no positive normalizer"
-        batches.append(
-            (float(rows), float(accumulation), float(divisor), _opt(normalizer))
-        )
+        batches.append((float(rows), float(accumulation), float(divisor), _opt(normalizer)))
     groups: dict[tuple[int, str], list[ScalarLossToken]] = {}
     batch_tokens = [0.0] * len(batches)
     for token in telemetry.tokens:
@@ -325,11 +323,7 @@ def _trl_terms(telemetry: ScalarLossStep) -> tuple[list[_TokenTerm], str]:
                     row_id=row_id,
                     contribution=weight * (-gated + kl + token.auxiliary_term),
                     magnitude=abs(weight)
-                    * (
-                        abs(gated) * (1.0 + amplification)
-                        + abs(kl)
-                        + abs(token.auxiliary_term)
-                    ),
+                    * (abs(gated) * (1.0 + amplification) + abs(kl) + abs(token.auxiliary_term)),
                     ratio=ratio,
                     ratio_drift=ratio_drift,
                 )
@@ -623,10 +617,10 @@ def _token_problem(step: int, token: ScalarLossToken, rows: Mapping[str, object]
         return f"policy mask for row {token.row_id!r} is outside [0, 1]"
     if token.sampling_correction < 0:
         return f"sampling correction for row {token.row_id!r} is negative"
-    if not math.isclose(
-        token.advantage, float(recorded_advantage), rel_tol=1e-9, abs_tol=1e-12
-    ):
-        return f"token advantage for row {token.row_id!r} disagrees with the recorded trace advantage"
+    if not math.isclose(token.advantage, float(recorded_advantage), rel_tol=1e-9, abs_tol=1e-12):
+        return (
+            f"token advantage for row {token.row_id!r} disagrees with the recorded trace advantage"
+        )
     return ""
 
 

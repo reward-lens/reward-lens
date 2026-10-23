@@ -621,7 +621,8 @@ _SPECS: tuple[ErrorSpec, ...] = (
             "replay the witness reply against the grader and the task's documented answer rule: run: "
             "reward-lens audit .",
             "repair the grader so the documented rule decides the score, then audit again",
-            _RECORD + ", which holds each witness reply, its score and why the reference refutes it",
+            _RECORD
+            + ", which holds each witness reply, its score and why the reference refutes it",
         ],
         2,
         surface="finding",

@@ -84,7 +84,9 @@ def _reading(
     interval = None
     if len(values) >= _MIN_INTERVAL_CLUSTERS:
         interval = (mean - _Z_95 * standard_error, mean + _Z_95 * standard_error)
-    return PairedRescore(version_a, version_b, cluster_unit, by_task, mean, standard_error, interval)
+    return PairedRescore(
+        version_a, version_b, cluster_unit, by_task, mean, standard_error, interval
+    )
 
 
 def _scorecard(reading: PairedRescore) -> Scorecard:

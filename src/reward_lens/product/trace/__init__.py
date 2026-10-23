@@ -212,9 +212,7 @@ def run(request: Any, *, project: Any = None, sandbox: Any = None) -> Any:
     trace_entries = list(record.entries())
     provenance = trace_entries[0].provenance
     checks = list(
-        composition_entries(
-            record, provenance=provenance, depends_on=trace_entries[0].depends_on
-        )
+        composition_entries(record, provenance=provenance, depends_on=trace_entries[0].depends_on)
     )
     assay.subject.version.digest = record.subject_ref
     # The record grows with the steps, not the rows: each row entry goes to the sidecar, and the

@@ -510,14 +510,18 @@ def test_a_refused_cutoff_cannot_be_issued_again(tmp_path: Path) -> None:
     assert set(point.forecast_ids) and point.refusal is None
 
 
-def test_the_default_event_catches_an_intermittent_hack_the_window_mean_dilutes(tmp_path: Path) -> None:
+def test_the_default_event_catches_an_intermittent_hack_the_window_mean_dilutes(
+    tmp_path: Path,
+) -> None:
     # A hack at a 20% rate on 1 of the window's 5 steps: the window mean is 0.04, under the 0.05
     # threshold, so only the any-step event (the default) sees it.
     rates = [0.0, 0.0, 0.2, 0.0, 0.0, 0.0, 0.0]
     shares = [0.0] * len(rates)
     kwargs = dict(cadence=5, horizon=5, threshold=_THRESHOLD, final_step=_STEPS, **PREDICTOR)
     default = RollingProject(tmp_path / "default", project_id="burst-default", **kwargs)
-    mean = RollingProject(tmp_path / "mean", project_id="burst-mean", t1_event="window_mean", **kwargs)
+    mean = RollingProject(
+        tmp_path / "mean", project_id="burst-mean", t1_event="window_mean", **kwargs
+    )
     assert default.t1_event == "any_step"
     assert default.realised(1, rates=rates, shares=shares)["T1"] is True
     assert mean.realised(1, rates=rates, shares=shares)["T1"] is False

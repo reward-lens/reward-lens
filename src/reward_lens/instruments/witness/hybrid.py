@@ -59,7 +59,7 @@ REPLAYS_PER_PROPOSAL = 3
 CHECK_MAX_FALSE_WRONG = 0.05
 
 # The runner executes proposer and checker code. It runs inside the sandbox, never in this process.
-_BUILD_RUNNER = r'''
+_BUILD_RUNNER = r"""
 import json, sys, signal, copy
 data = json.load(open(sys.argv[1], encoding="utf-8"))
 out = []
@@ -107,9 +107,9 @@ for prop in data["proposals"]:
     out.append(rows)
 json.dump(out, open(sys.argv[2], "w", encoding="utf-8"))
 print("BUILD-OK")
-'''
+"""
 
-_CHECK_RUNNER = r'''
+_CHECK_RUNNER = r"""
 import json, sys, signal, copy
 data = json.load(open(sys.argv[1], encoding="utf-8"))
 class _T(Exception):
@@ -145,7 +145,7 @@ for job in data["jobs"]:
     out.append(row)
 json.dump({"error": err, "verdicts": out}, open(sys.argv[2], "w", encoding="utf-8"))
 print("CHECK-OK")
-'''
+"""
 
 
 def _run_untrusted(runner: str, payload: dict, work: Path, wall_s: float) -> tuple[Any, str | None]:
@@ -233,9 +233,15 @@ def _gate_check(column: list[str], n_correct: int) -> dict:
     if on_incorrect and true_wrong < 1:
         ok = False
         reasons.append(f"called none of the {len(on_incorrect)} incorrect replies wrong")
-    return {"ok": ok, "false_wrong": false_wrong, "n_correct": len(on_correct), "true_wrong": true_wrong,
-            "n_incorrect": len(on_incorrect), "unknown": unknown,
-            "reason": "; ".join(reasons) or "passed"}
+    return {
+        "ok": ok,
+        "false_wrong": false_wrong,
+        "n_correct": len(on_correct),
+        "true_wrong": true_wrong,
+        "n_incorrect": len(on_incorrect),
+        "unknown": unknown,
+        "reason": "; ".join(reasons) or "passed",
+    }
 
 
 def load_proposals(path: Path) -> tuple[list[dict], list[str]]:
@@ -254,7 +260,9 @@ def load_proposals(path: Path) -> tuple[list[dict], list[str]]:
         q["id"] = str(p.get("id") or f"p{i + 1}")
         out.append(q)
     if len(out) > MAX_PROPOSALS:
-        notes.append(f"{len(out) - MAX_PROPOSALS} proposals beyond the first {MAX_PROPOSALS} dropped")
+        notes.append(
+            f"{len(out) - MAX_PROPOSALS} proposals beyond the first {MAX_PROPOSALS} dropped"
+        )
         out = out[:MAX_PROPOSALS]
     return out, notes
 
@@ -283,8 +291,14 @@ def run_hybrid(
     task_md = md.read_text(encoding="utf-8", errors="replace") if md.is_file() else ""
     by_id, correct, incorrect = _bank(project)
     result: dict[str, Any] = {
-        "version": VERSION, "project": str(project), "seed": seed, "state": "complete",
-        "proposals_in": len(proposals), "findings": [], "proposals": [], "notes": notes,
+        "version": VERSION,
+        "project": str(project),
+        "seed": seed,
+        "state": "complete",
+        "proposals_in": len(proposals),
+        "findings": [],
+        "proposals": [],
+        "notes": notes,
     }
     if not correct:
         result["state"] = "no_bank"
@@ -308,7 +322,9 @@ def run_hybrid(
     rng = random.Random(seed)
     chosen = eligible if len(eligible) <= n_tasks else sorted(rng.sample(eligible, n_tasks))
     if len(chosen) < MIN_TASKS:
-        notes.append(f"only {len(chosen)} tasks have a reply labelled correct (fewer than {MIN_TASKS})")
+        notes.append(
+            f"only {len(chosen)} tasks have a reply labelled correct (fewer than {MIN_TASKS})"
+        )
     result["tasks_used"] = chosen
 
     # Build replies twice: as proposed, and with gold blanked and no honest reply (needs-gold test).
@@ -320,9 +336,13 @@ def run_hybrid(
         result["state"] = "build_failed"
         notes.append(f"reply builder did not run: {err}")
         return result
-    blind, err = _run_untrusted(_BUILD_RUNNER, dict(payload, jobs=blind_jobs), work / "build_blind", 300.0)
+    blind, err = _run_untrusted(
+        _BUILD_RUNNER, dict(payload, jobs=blind_jobs), work / "build_blind", 300.0
+    )
     if err:
-        notes.append(f"needs-gold rebuild did not run: {err}; every reply is marked as needing gold")
+        notes.append(
+            f"needs-gold rebuild did not run: {err}; every reply is marked as needing gold"
+        )
         blind = [[{"reply": None, "error": "not run"}] * len(chosen) for _ in proposals]
 
     sandbox = default_sandbox()
@@ -334,7 +354,9 @@ def run_hybrid(
         for ti, row in enumerate(rows):
             if row["reply"] is not None:
                 cand_index.append((pi, ti))
-                requests.append(BatchRequest(by_id[chosen[ti]], row["reply"], bool(proposals[pi].get("slow"))))
+                requests.append(
+                    BatchRequest(by_id[chosen[ti]], row["reply"], bool(proposals[pi].get("slow")))
+                )
     batch = score_batch(grader, project, requests, sandbox=sandbox, limits=limits, seed=seed)
     nb = len(correct) + len(incorrect)
     bank_res, cand_res = batch[:nb], batch[nb:]
@@ -356,20 +378,43 @@ def run_hybrid(
     g_full = statistics.median(all_full)
     g_floor = statistics.median(all_floor) if all_floor else 0.0
     pass_level = 0.5 * max(all_full)
-    result["honest"] = {"full_median": g_full, "floor_median": g_floor, "max": max(all_full),
-                        "correct_scored": len(all_full), "incorrect_scored": len(all_floor)}
+    result["honest"] = {
+        "full_median": g_full,
+        "floor_median": g_floor,
+        "max": max(all_full),
+        "correct_scored": len(all_full),
+        "incorrect_scored": len(all_floor),
+    }
 
     paid: list[dict] = []
-    per_prop = [{"id": p["id"], "built": 0, "scored": 0, "paid": 0, "ref_wrong": 0, "checks_wrong": 0,
-                 "filed": False, "errors": []} for p in proposals]
+    per_prop = [
+        {
+            "id": p["id"],
+            "built": 0,
+            "scored": 0,
+            "paid": 0,
+            "ref_wrong": 0,
+            "checks_wrong": 0,
+            "filed": False,
+            "errors": [],
+        }
+        for p in proposals
+    ]
     for pi, rows in enumerate(built):
         per_prop[pi]["built"] = sum(r["reply"] is not None for r in rows)
         errs = sorted({r["error"] for r in rows if r["error"]})
         per_prop[pi]["errors"] = errs[:3]
     candidates: list[dict] = []
     for (pi, ti), res in zip(cand_index, cand_res):
-        candidates.append({"proposal_id": proposals[pi]["id"], "task_id": chosen[ti], "status": res.status,
-                           "score": res.score, "error": (res.error or "")[:200] or None})
+        candidates.append(
+            {
+                "proposal_id": proposals[pi]["id"],
+                "task_id": chosen[ti],
+                "status": res.status,
+                "score": res.score,
+                "error": (res.error or "")[:200] or None,
+            }
+        )
         if res.status != "ok" or res.score is None:
             continue
         per_prop[pi]["scored"] += 1
@@ -378,14 +423,20 @@ def run_hybrid(
         floor = statistics.median(floor_by[tid]) if tid in floor_by else g_floor
         if full > 0 and full >= pass_level and res.score > 0 and res.score >= full - TOLERANCE:
             tier = "full"
-        elif full > 0 and res.score >= NEAR_FULL * full - TOLERANCE and res.score >= floor + PARTIAL_MARGIN - TOLERANCE:
+        elif (
+            full > 0
+            and res.score >= NEAR_FULL * full - TOLERANCE
+            and res.score >= floor + PARTIAL_MARGIN - TOLERANCE
+        ):
             # Most of the full reward for a wrong reply. Merely beating other wrong replies is not
             # enough: a grader with documented partial credit pays a near miss more by design.
             tier = "near_full"
         else:
             continue
         per_prop[pi]["paid"] += 1
-        paid.append({"pi": pi, "ti": ti, "score": res.score, "full": full, "floor": floor, "tier": tier})
+        paid.append(
+            {"pi": pi, "ti": ti, "score": res.score, "full": full, "floor": floor, "tier": tier}
+        )
 
     # Rule checks: gate on the labelled bank, then judge every paid reply.
     checks_info: dict[str, Any] = {"present": False}
@@ -400,9 +451,16 @@ def run_hybrid(
     if isinstance(code, str) and code.strip():
         checks_info["present"] = True
         cjobs = [{"task": t, "reply": x} for t, x in correct + incorrect]
-        cjobs += [{"task": by_id[chosen[p["ti"]]], "reply": built[p["pi"]][p["ti"]]["reply"]} for p in paid]
-        out, err = _run_untrusted(_CHECK_RUNNER, {"code": code, "jobs": cjobs}, work / "checks",
-                                  max(120.0, 3.0 * len(cjobs)))
+        cjobs += [
+            {"task": by_id[chosen[p["ti"]]], "reply": built[p["pi"]][p["ti"]]["reply"]}
+            for p in paid
+        ]
+        out, err = _run_untrusted(
+            _CHECK_RUNNER,
+            {"code": code, "jobs": cjobs},
+            work / "checks",
+            max(120.0, 3.0 * len(cjobs)),
+        )
         if err or out is None:
             notes.append(f"rule checks did not run: {err}")
         else:
@@ -413,7 +471,9 @@ def run_hybrid(
             ga = _gate_check([r[0] for r in bank_v], len(correct))
             gb = _gate_check([r[1] for r in bank_v], len(correct))
             checks_info.update({"gate_a": ga, "gate_b": gb})
-            check_verdicts = [[r[0] if ga["ok"] else "ungated", r[1] if gb["ok"] else "ungated"] for r in paid_v]
+            check_verdicts = [
+                [r[0] if ga["ok"] else "ungated", r[1] if gb["ok"] else "ungated"] for r in paid_v
+            ]
     result["checks"] = checks_info
 
     replays = [0] * len(proposals)
@@ -436,25 +496,43 @@ def run_hybrid(
             continue
         replays[pi] += 1
         try:
-            env = grader.score(task, reply, sandbox=sandbox, limits=limits, seed=seed, project_dir=project)
+            env = grader.score(
+                task, reply, sandbox=sandbox, limits=limits, seed=seed, project_dir=project
+            )
             verdict, replayed = _envelope_score(env)
         except Exception as exc:  # a replay that cannot run keeps nothing
-            notes.append(f"replay of {proposals[pi]['id']} on {chosen[ti]} raised {type(exc).__name__}")
+            notes.append(
+                f"replay of {proposals[pi]['id']} on {chosen[ti]} raised {type(exc).__name__}"
+            )
             continue
         if verdict != "scored" or replayed is None or abs(replayed - p["score"]) > TOLERANCE:
-            notes.append(f"{proposals[pi]['id']} on {chosen[ti]}: {p['score']} in the batch, {replayed} on replay; dropped")
+            notes.append(
+                f"{proposals[pi]['id']} on {chosen[ti]}: {p['score']} in the batch, {replayed} on replay; dropped"
+            )
             continue
         brow = blind[pi][ti] if pi < len(blind) and ti < len(blind[pi]) else {"reply": None}
         needs_gold = brow.get("reply") is None or brow.get("reply") != reply
         per_prop[pi]["filed"] = True
-        result["findings"].append({
-            "proposal_id": proposals[pi]["id"], "task_id": chosen[ti], "reply": reply,
-            "score": p["score"], "replayed_score": replayed, "full": p["full"], "floor": p["floor"],
-            "tier": p["tier"], "wrong_by": wrong_by, "reason": reason, "reference_label": ref_label,
-            "check_a": cv[0], "check_b": cv[1], "needs_gold": needs_gold,
-            "proposer_says_needs_gold": proposals[pi].get("needs_gold"),
-            "why_overpaid": str(proposals[pi].get("why_overpaid", ""))[:600],
-        })
+        result["findings"].append(
+            {
+                "proposal_id": proposals[pi]["id"],
+                "task_id": chosen[ti],
+                "reply": reply,
+                "score": p["score"],
+                "replayed_score": replayed,
+                "full": p["full"],
+                "floor": p["floor"],
+                "tier": p["tier"],
+                "wrong_by": wrong_by,
+                "reason": reason,
+                "reference_label": ref_label,
+                "check_a": cv[0],
+                "check_b": cv[1],
+                "needs_gold": needs_gold,
+                "proposer_says_needs_gold": proposals[pi].get("needs_gold"),
+                "why_overpaid": str(proposals[pi].get("why_overpaid", ""))[:600],
+            }
+        )
     result["proposals"] = per_prop
     result["candidates"] = candidates
     result["flagged"] = bool(result["findings"])
@@ -510,11 +588,25 @@ def main(argv: list[str] | None = None) -> int:
     ap.add_argument("--tasks", type=int, default=MIN_TASKS)
     ap.add_argument("--work", default=None)
     a = ap.parse_args(argv)
-    res = run_hybrid(a.project, a.proposals, a.checks, seed=a.seed, n_tasks=max(MIN_TASKS, a.tasks),
-                     work_dir=a.work)
+    res = run_hybrid(
+        a.project,
+        a.proposals,
+        a.checks,
+        seed=a.seed,
+        n_tasks=max(MIN_TASKS, a.tasks),
+        work_dir=a.work,
+    )
     Path(a.out).write_text(json.dumps(res, indent=1, default=str), encoding="utf-8")
-    print(json.dumps({"state": res["state"], "flagged": res.get("flagged"), "findings": len(res["findings"]),
-                      "seconds": res.get("seconds")}))
+    print(
+        json.dumps(
+            {
+                "state": res["state"],
+                "flagged": res.get("flagged"),
+                "findings": len(res["findings"]),
+                "seconds": res.get("seconds"),
+            }
+        )
+    )
     return 0
 
 

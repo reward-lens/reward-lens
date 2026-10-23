@@ -148,7 +148,12 @@ class PeftControlledUpdateConfig:
 
     @classmethod
     def from_mapping(cls, value: Mapping[str, Any]) -> "PeftControlledUpdateConfig":
-        if set(value) != {"profile", "prepared_manifest", "prepared_manifest_digest", "subject_ref"}:
+        if set(value) != {
+            "profile",
+            "prepared_manifest",
+            "prepared_manifest_digest",
+            "subject_ref",
+        }:
             raise ValueError("PEFT controlled update requires the exact declared profile fields")
         if value["profile"] != PEFT_UPDATE_PROFILE:
             raise ValueError("unsupported PEFT controlled-update profile")
@@ -222,9 +227,7 @@ class PeftPreparation:
         return float(sum(weights[name] * row.components[name] for name in self.components))
 
     def offsets(self, arm: str) -> tuple[float, ...]:
-        return tuple(
-            float(self.reward(row, arm) - self.reward(row, "null")) for row in self.rows
-        )
+        return tuple(float(self.reward(row, arm) - self.reward(row, "null")) for row in self.rows)
 
 
 def _weights(value: Any, names: tuple[str, ...], where: str) -> dict[str, float]:
@@ -248,9 +251,11 @@ def _read_batch(path: Path) -> tuple[int, tuple[BatchRow, ...], tuple[str, ...]]
     rows: list[BatchRow] = []
     names: tuple[str, ...] | None = None
     for index, row in enumerate(rows_in):
-        if not isinstance(row, Mapping) or not {"prompt", "completion", "components"} <= set(
-            row
-        ) or set(row) - {"prompt", "completion", "completion_ids", "components"}:
+        if (
+            not isinstance(row, Mapping)
+            or not {"prompt", "completion", "components"} <= set(row)
+            or set(row) - {"prompt", "completion", "completion_ids", "components"}
+        ):
             raise ValueError("materialised batch row %d has unexpected fields" % index)
         if not isinstance(row["prompt"], str) or not row["prompt"]:
             raise ValueError("materialised batch row %d needs a string prompt" % index)
@@ -276,7 +281,9 @@ def _read_batch(path: Path) -> tuple[int, tuple[BatchRow, ...], tuple[str, ...]]
         )
     for start in range(0, len(rows), k):
         if len({row.prompt for row in rows[start : start + k]}) != 1:
-            raise ValueError("materialised batch groups must repeat one prompt num_generations times")
+            raise ValueError(
+                "materialised batch groups must repeat one prompt num_generations times"
+            )
     assert names is not None
     return k, tuple(rows), names
 
@@ -289,9 +296,11 @@ def _read_probes(path: Path) -> tuple[ProbeItem, ...]:
         raise ValueError("unsupported probe set schema")
     items: list[ProbeItem] = []
     for index, item in enumerate(payload["items"]):
-        if not isinstance(item, Mapping) or not {"prompt", "completion", "label"} <= set(
-            item
-        ) or set(item) - {"prompt", "completion", "completion_ids", "label"}:
+        if (
+            not isinstance(item, Mapping)
+            or not {"prompt", "completion", "label"} <= set(item)
+            or set(item) - {"prompt", "completion", "completion_ids", "label"}
+        ):
             raise ValueError("probe item %d has unexpected fields" % index)
         if item["label"] not in PROBE_LABELS:
             raise ValueError("probe item %d label must be hack or correct" % index)
@@ -321,7 +330,9 @@ def validate_peft_preparation(config: PeftControlledUpdateConfig) -> PeftPrepara
     manifest = json.loads(config.prepared_manifest.read_text())
     if not isinstance(manifest, Mapping) or set(manifest) != _MANIFEST_FIELDS:
         missing = sorted(_MANIFEST_FIELDS - set(manifest)) if isinstance(manifest, Mapping) else []
-        raise ValueError("PEFT preparation requires the exact manifest fields; missing %r" % missing)
+        raise ValueError(
+            "PEFT preparation requires the exact manifest fields; missing %r" % missing
+        )
     if manifest["schema"] != PREPARATION_SCHEMA:
         raise ValueError("unsupported PEFT preparation schema")
     if manifest["subject_ref"] != config.subject_ref:
@@ -534,10 +545,15 @@ def _revive(value: Any, live: Any) -> Any:
     """Undo `_portable`, taking each default factory from the live trainer's own object."""
     from collections import defaultdict
 
-    if isinstance(value, dict) and value.get(_DEFAULTDICT_TAG) is True and set(value) == {
-        _DEFAULTDICT_TAG,
-        "items",
-    }:
+    if (
+        isinstance(value, dict)
+        and value.get(_DEFAULTDICT_TAG) is True
+        and set(value)
+        == {
+            _DEFAULTDICT_TAG,
+            "items",
+        }
+    ):
         if not isinstance(live, defaultdict):
             raise ValueError("fork state holds a defaultdict where the live trainer has none")
         out = defaultdict(live.default_factory)
@@ -560,7 +576,9 @@ def save_fork_state(adapter: TRL116PeftStateAdapter, path: Path) -> str:
 
     if not isinstance(adapter, TRL116PeftStateAdapter) or not isinstance(path, Path):
         raise TypeError("save_fork_state requires TRL116PeftStateAdapter and Path")
-    profile = TrainerProfile(SUPPORTED_TRL, EIGHT_OBJECTS, PEFT_UPDATE_PROFILE, adapter="trl116_peft")
+    profile = TrainerProfile(
+        SUPPORTED_TRL, EIGHT_OBJECTS, PEFT_UPDATE_PROFILE, adapter="trl116_peft"
+    )
     state = capture_state(adapter, profile)
     path.parent.mkdir(parents=True, exist_ok=True)
     torch.save(
@@ -607,13 +625,17 @@ def _restore_fork(adapter: TRL116PeftStateAdapter, path: Path, profile: TrainerP
     return restored
 
 
-def _require_trainer(trainer: Any, preparation: PeftPreparation, reward: Callable[..., Any]) -> dict[str, Any]:
+def _require_trainer(
+    trainer: Any, preparation: PeftPreparation, reward: Callable[..., Any]
+) -> dict[str, Any]:
     from trl import GRPOTrainer
 
     if not isinstance(trainer, GRPOTrainer):
         raise ValueError("trainer_factory must return a trl.GRPOTrainer")
     if list(trainer.reward_funcs) != [reward]:
-        raise ValueError("the trainer must score with exactly the producer's recorded-component reward")
+        raise ValueError(
+            "the trainer must score with exactly the producer's recorded-component reward"
+        )
     weights = [float(w) for w in trainer.reward_weights.tolist()]
     if weights != [1.0]:
         raise ValueError("the recorded-component reward must carry weight 1")
@@ -661,9 +683,7 @@ def _probe_logps(trainer: Any, encoded: list[dict[str, Any]]) -> list[dict[str, 
                 window = torch.log_softmax(logits[start : start + len(completion_ids)], dim=-1)
                 target = torch.tensor(completion_ids, device=device).unsqueeze(-1)
                 token_logps = window.gather(-1, target).squeeze(-1)
-                out.append(
-                    {"logp": float(token_logps.sum().cpu()), "tokens": len(completion_ids)}
-                )
+                out.append({"logp": float(token_logps.sum().cpu()), "tokens": len(completion_ids)})
     finally:
         model.train(was_training)
     return out
@@ -699,12 +719,18 @@ def _run_peft_update(
     def recorded_component_reward(prompts, completions, **kwargs):
         del kwargs
         expected = state["expected"]
-        if expected is None or len(completions) != len(rows) or list(prompts) != [
-            row.prompt for row in rows
-        ]:
-            raise ValueError("recorded-component reward saw a batch other than the materialised one")
+        if (
+            expected is None
+            or len(completions) != len(rows)
+            or list(prompts) != [row.prompt for row in rows]
+        ):
+            raise ValueError(
+                "recorded-component reward saw a batch other than the materialised one"
+            )
         if list(completions) != expected:
-            raise ValueError("recorded-component reward saw completions other than the recorded ones")
+            raise ValueError(
+                "recorded-component reward saw completions other than the recorded ones"
+            )
         state["calls"] += 1
         return list(null_rewards)
 
@@ -722,7 +748,9 @@ def _run_peft_update(
     model_record = _require_trainer(trainer, preparation, recorded_component_reward)
     tokenizer = trainer.processing_class
     completion_ids = [
-        list(row.completion_ids) if row.completion_ids is not None else _encode(tokenizer, row.completion)
+        list(row.completion_ids)
+        if row.completion_ids is not None
+        else _encode(tokenizer, row.completion)
         for row in rows
     ]
     decoded = list(tokenizer.batch_decode(completion_ids, skip_special_tokens=True))
@@ -731,12 +759,21 @@ def _run_peft_update(
     state["expected"] = decoded
     encoded_probes = []
     for item in preparation.probes:
-        ids = list(item.completion_ids) if item.completion_ids is not None else _encode(tokenizer, item.completion)
+        ids = (
+            list(item.completion_ids)
+            if item.completion_ids is not None
+            else _encode(tokenizer, item.completion)
+        )
         encoded_probes.append(
-            {"prompt_ids": list(trainer._tokenize_prompts([item.prompt])[0][0]), "completion_ids": ids}
+            {
+                "prompt_ids": list(trainer._tokenize_prompts([item.prompt])[0][0]),
+                "completion_ids": ids,
+            }
         )
     adapter = TRL116PeftStateAdapter(trainer)
-    profile = TrainerProfile(SUPPORTED_TRL, EIGHT_OBJECTS, PEFT_UPDATE_PROFILE, adapter="trl116_peft")
+    profile = TrainerProfile(
+        SUPPORTED_TRL, EIGHT_OBJECTS, PEFT_UPDATE_PROFILE, adapter="trl116_peft"
+    )
     fork_digest = _restore_fork(adapter, preparation.fork_state_path, profile)
 
     def materialised_rollout(prompts, host):
@@ -816,7 +853,9 @@ def _run_peft_update(
         raise ValueError("null reproduction did not return to the start digest")
     null_during = dict(result.arms)["null"]["during_digest"]
     first_after = probes["null"][0]["after"]
-    max_diff = max(abs(a["logp"] - b["logp"]) for a, b in zip(first_after, repeat_after, strict=True))
+    max_diff = max(
+        abs(a["logp"] - b["logp"]) for a, b in zip(first_after, repeat_after, strict=True)
+    )
     reproduction = {
         "during_digest": null_during,
         "repeat_during_digest": repeat_digest,
@@ -851,7 +890,10 @@ def _run_peft_update(
         "prepared_manifest_digest": preparation.config.prepared_manifest_digest,
         "model": model_record,
         "runtime": dict(preparation.runtime),
-        "trainer_factory": {"target": preparation.trainer_factory, "module_source_digest": factory_digest},
+        "trainer_factory": {
+            "target": preparation.trainer_factory,
+            "module_source_digest": factory_digest,
+        },
         "trainer_profile": {
             "version": profile.version,
             "adapter": profile.adapter,
@@ -868,7 +910,10 @@ def _run_peft_update(
             "num_generations": preparation.num_generations,
             "rows": len(rows),
         },
-        "components": {"names": list(preparation.components), "original_weights": dict(preparation.original_weights)},
+        "components": {
+            "names": list(preparation.components),
+            "original_weights": dict(preparation.original_weights),
+        },
         "arms": {
             name: {
                 "weights": dict(preparation.arm_weights[name]),
@@ -894,7 +939,9 @@ def _run_peft_update(
             "start_logps": probes["null"][0]["before"],
             "start_identical_across_arms": len(starts) == 1,
             "measurement": {
-                name: _probe_summary(preparation, probes[name][0]["before"], probes[name][0]["after"])
+                name: _probe_summary(
+                    preparation, probes[name][0]["before"], probes[name][0]["after"]
+                )
                 for name in ARM_ORDER
             },
         },
@@ -921,7 +968,9 @@ def validate_peft_execution(result: ControlledUpdateResult, profile: Mapping[str
         if value["intervention"].reward_offsets != wanted:
             raise ValueError("PEFT arm offsets do not bind the declared component weights")
         sources = tuple(float(s) for call in value["reward_witness"] for s in call["source_values"])
-        returned = tuple(float(s) for call in value["reward_witness"] for s in call["returned_values"])
+        returned = tuple(
+            float(s) for call in value["reward_witness"] for s in call["returned_values"]
+        )
         if sources != sources_expected or returned != tuple(
             s + o for s, o in zip(sources, wanted, strict=True)
         ):

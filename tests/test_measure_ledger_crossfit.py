@@ -372,7 +372,9 @@ def test_eta_from_ledgers_passes_the_cross_fit_through_to_effective_step_size():
     with pytest.raises(PredictorRefusal, match="PREDICTOR_PARAMETER_INVALID"):
         eta_from_ledgers(samples, cross_fit="steps")
     one_group = [
-        StepSample(s.index, s.names, s.features, s.advantages, np.zeros_like(s.group_ids), s.task_ids)
+        StepSample(
+            s.index, s.names, s.features, s.advantages, np.zeros_like(s.group_ids), s.task_ids
+        )
         for s in samples[:3]
     ]
     with pytest.raises(PredictorRefusal, match="PREDICTOR_ETA_ABSENT cross_fit='groups'"):

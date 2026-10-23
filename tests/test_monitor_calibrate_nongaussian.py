@@ -58,8 +58,9 @@ def test_calibrated_cusum_holds_its_run_length_on_fresh_draws(kind):
     ref, mu, sd = _reference(kind, 21)
     design = calibrate_cusum((ref - mu) / sd, 1.0, TARGET, n_runs=2000, seed=2)
     fresh = (_draw(np.random.default_rng(22), 400_000, kind) - mu) / sd
-    arl, se = arl_monte_carlo(design.h, design.k, n_runs=2000, max_steps=int(20 * TARGET),
-                              seed=23, in_control=fresh)
+    arl, se = arl_monte_carlo(
+        design.h, design.k, n_runs=2000, max_steps=int(20 * TARGET), seed=23, in_control=fresh
+    )
     assert abs(arl - TARGET) <= 2.576 * se + 0.12 * TARGET
 
 
@@ -71,8 +72,14 @@ def test_gaussian_designs_alarm_early_on_a_mostly_zero_stream_and_say_why():
     assert arl < 0.8 * TARGET
     gauss_cusum = design_cusum(1.0, TARGET)
     fresh = (_draw(np.random.default_rng(33), 400_000, "mostly_zero_counts") - mu) / sd
-    arl_c, _ = arl_monte_carlo(gauss_cusum.h, gauss_cusum.k, n_runs=2000,
-                               max_steps=int(20 * TARGET), seed=34, in_control=fresh)
+    arl_c, _ = arl_monte_carlo(
+        gauss_cusum.h,
+        gauss_cusum.k,
+        n_runs=2000,
+        max_steps=int(20 * TARGET),
+        seed=34,
+        in_control=fresh,
+    )
     assert arl_c < 0.8 * TARGET
 
 

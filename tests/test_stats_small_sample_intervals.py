@@ -125,11 +125,25 @@ SYMMETRIC = {"normal", "uniform"}
 #: (function, method, input, n, R). For a cluster cell the input names the cluster effect and
 #: n the number of clusters. "auto" is studentized here, because every statistic is a mean.
 CELLS = [
-    *[("bootstrap_ci", m, d, n, 1000) for m in ("auto", "expanded") for d in ("normal", "uniform") for n in (15, 30)],
-    *[("bootstrap_ci", m, d, n, 600) for m in ("auto", "expanded") for d in ("t5", "exponential", "zigamma") for n in (15, 30)],
+    *[
+        ("bootstrap_ci", m, d, n, 1000)
+        for m in ("auto", "expanded")
+        for d in ("normal", "uniform")
+        for n in (15, 30)
+    ],
+    *[
+        ("bootstrap_ci", m, d, n, 600)
+        for m in ("auto", "expanded")
+        for d in ("t5", "exponential", "zigamma")
+        for n in (15, 30)
+    ],
     *[("bca_bootstrap", "expanded", "normal", n, 1000) for n in (15, 30)],
     *[("bca_bootstrap", "expanded", "exponential", n, 600) for n in (15, 30)],
-    *[("cluster_bootstrap", "expanded", d, n, 1000) for d in ("uniform", "exponential") for n in (15, 30)],
+    *[
+        ("cluster_bootstrap", "expanded", d, n, 1000)
+        for d in ("uniform", "exponential")
+        for n in (15, 30)
+    ],
     # The completion bootstrap is pure Python and slow, so it is checked at its 15-cluster floor;
     # its studentized rule is the one the bootstrap_ci "auto" cells check at n = 30.
     ("completion_bootstrap", "auto", "uniform", 15, 400),
@@ -231,7 +245,9 @@ def test_cluster_mean_fast_path_matches_the_general_loop() -> None:
     labels = np.repeat(np.arange(12), rng.integers(1, 5, size=12))
     values = rng.exponential(size=labels.size)
     fast = cluster_bootstrap(values, labels, seed=4, n_resamples=1500)
-    slow = cluster_bootstrap(values, labels, statistic=lambda v: float(np.mean(v)), seed=4, n_resamples=1500)
+    slow = cluster_bootstrap(
+        values, labels, statistic=lambda v: float(np.mean(v)), seed=4, n_resamples=1500
+    )
     assert fast.ci_low == pytest.approx(slow.ci_low, rel=1e-12)
     assert fast.ci_high == pytest.approx(slow.ci_high, rel=1e-12)
     pct = cluster_bootstrap(values, labels, seed=4, n_resamples=1500, method="percentile")

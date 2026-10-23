@@ -213,9 +213,7 @@ class FinalNorm:
         return {"path": self.path, "kind": self.kind, "eps": self.eps, "gain": self.convention}
 
 
-def _rms_gain(
-    module: Any, weight: "torch.Tensor", eps: float
-) -> tuple["torch.Tensor", str] | None:
+def _rms_gain(module: Any, weight: "torch.Tensor", eps: float) -> tuple["torch.Tensor", str] | None:
     """The gain an RMSNorm module applies, read off its output on a fixed probe, or ``None``.
 
     The two conventions in use are ``weight`` (Llama, Qwen2, Qwen3) and ``1 + weight`` (Gemma,

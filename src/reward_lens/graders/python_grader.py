@@ -732,8 +732,9 @@ class PythonGrader:
         env = dict(_ENV, HOME=str(scratch), TMPDIR=str(scratch))
 
         try:
-            result: Result = run_with_tmp(sandbox, argv, limits=limits, cwd=cwd, env=env,
-                                          tmp=grader_tmp(scratch))
+            result: Result = run_with_tmp(
+                sandbox, argv, limits=limits, cwd=cwd, env=env, tmp=grader_tmp(scratch)
+            )
         except RewardLensError as exc:
             if exc.code in ("RL0401", "RL0402"):
                 return {

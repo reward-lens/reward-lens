@@ -139,7 +139,9 @@ class _Builder:
             limitations=self.limitations,
             result={"check": scope_claim, "step": int(step), **result},
             check=contracts.Check(
-                predicate=predicate, passed=bool(passed), scope_tested=f"step {int(step)}: {observed}"
+                predicate=predicate,
+                passed=bool(passed),
+                scope_tested=f"step {int(step)}: {observed}",
             ),
         )
 
@@ -173,10 +175,14 @@ class _Builder:
         ]
 
 
-def _advantage_entries(builder: _Builder, composition: Any, steps: list[int]) -> list[contracts.Entry]:
+def _advantage_entries(
+    builder: _Builder, composition: Any, steps: list[int]
+) -> list[contracts.Entry]:
     rows = builder.record.rows
     try:
-        agreement = composition.recompute_advantages(composition.CompositionRecord(trace=builder.record))
+        agreement = composition.recompute_advantages(
+            composition.CompositionRecord(trace=builder.record)
+        )
     except _INSTRUMENT_ERRORS as error:
         why = f"the advantage replay refused this record: {type(error).__name__}: {error}"
         return builder.absences("advantages", {step: why for step in steps})
@@ -235,7 +241,8 @@ def _advantage_entries(builder: _Builder, composition: Any, steps: list[int]) ->
                     "max_abs_residual": residual,
                     "abs_tolerance": tolerance,
                     "rel_tolerance": _RELATIVE,
-                    "rows_unpaired": sum(1 for row in rows if int(row.step) == step) - len(compared),
+                    "rows_unpaired": sum(1 for row in rows if int(row.step) == step)
+                    - len(compared),
                 },
                 predicate=(
                     "every recorded advantage equals its replayed value within the row's tolerance"
@@ -254,7 +261,9 @@ def _advantage_entries(builder: _Builder, composition: Any, steps: list[int]) ->
     return entries + builder.absences("advantages", missing)
 
 
-def _scalar_loss_entries(builder: _Builder, composition: Any, steps: list[int]) -> list[contracts.Entry]:
+def _scalar_loss_entries(
+    builder: _Builder, composition: Any, steps: list[int]
+) -> list[contracts.Entry]:
     try:
         reconstruction = composition.reconstruct_scalar_loss(
             composition.CompositionRecord(trace=builder.record)

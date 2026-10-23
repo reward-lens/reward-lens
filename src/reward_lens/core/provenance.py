@@ -56,7 +56,6 @@ def git_sha(repo_dir: str | None = None) -> str:
     return sha
 
 
-
 #: How the running reward-lens got onto the machine, from its PEP 610 ``direct_url.json``.
 BUILD_INSTALL_KINDS = ("index", "archive", "editable", "directory", "vcs", "source")
 
@@ -184,6 +183,7 @@ def stamp_build(record: Any) -> Any:
     environment["build"] = dict(build_provenance())
     record.environment_excluded_from_digest = environment
     return record
+
 
 @dataclass(frozen=True)
 class Cost:

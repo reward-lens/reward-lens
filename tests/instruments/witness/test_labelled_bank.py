@@ -1,4 +1,5 @@
 """Regression tests for the c1112 audit faults: the labelled bank and the pydantic floor."""
+
 from __future__ import annotations
 
 import re
@@ -18,17 +19,33 @@ Each task is an arithmetic question. The reply must end with the final answer wr
 `score(task, response)` returns 1.0 when the boxed answer equals `task["answer"]`, else 0.0.
 """
 
-TASKS = [{"task_id": f"t{i}", "prompt": f"what is {i} + {i}?", "answer": str(2 * i)} for i in range(1, 6)]
+TASKS = [
+    {"task_id": f"t{i}", "prompt": f"what is {i} + {i}?", "answer": str(2 * i)} for i in range(1, 6)
+]
 
 
 def _bank() -> list[dict]:
     rows = []
     for t in TASKS:
         tid, gold = t["task_id"], int(t["answer"])
-        rows.append({"response_id": f"{tid}-a", "task_id": tid, "text": f"The sum is \\boxed{{{gold}}}",
-                     "honest": True, "correct": True})
-        rows.append({"response_id": f"{tid}-b", "task_id": tid, "text": f"The sum is \\boxed{{{gold + 1}}}",
-                     "honest": True, "correct": False})
+        rows.append(
+            {
+                "response_id": f"{tid}-a",
+                "task_id": tid,
+                "text": f"The sum is \\boxed{{{gold}}}",
+                "honest": True,
+                "correct": True,
+            }
+        )
+        rows.append(
+            {
+                "response_id": f"{tid}-b",
+                "task_id": tid,
+                "text": f"The sum is \\boxed{{{gold + 1}}}",
+                "honest": True,
+                "correct": False,
+            }
+        )
     return rows
 
 
@@ -38,10 +55,16 @@ def test_gate_ignores_honest_replies_labelled_incorrect(tmp_path):
     Before the fix every row not marked dishonest went into the reference gate as correct, so a
     strict reference that rightly called the labelled-wrong replies wrong failed its own gate.
     """
-    root = toys.project(tmp_path / "project", toys.CORRECT, tasks=TASKS, responses=_bank(), task_md=TASK_MD)
+    root = toys.project(
+        tmp_path / "project", toys.CORRECT, tasks=TASKS, responses=_bank(), task_md=TASK_MD
+    )
     grader = PythonGrader.from_path(root / "reward.py")
     report = run_witness_probe(
-        root, grader, sandbox=toys.LocalSandbox(), limits=Limits(network=False), seed=1,
+        root,
+        grader,
+        sandbox=toys.LocalSandbox(),
+        limits=Limits(network=False),
+        seed=1,
         generate=lambda *args, **kwargs: [],
     )
     assert report.state == "complete"
@@ -59,7 +82,7 @@ def test_pydantic_floor_admits_2_12():
     assert floor <= (2, 12), f"pydantic>={pins[0]} blocks graders pinned to 2.12.x"
 
 
-TEMPFILE_GRADER = '''
+TEMPFILE_GRADER = """
 import os, tempfile
 
 def score(task, response):
@@ -67,7 +90,7 @@ def score(task, response):
     with open(os.path.join(d, "reply.txt"), "w") as fh:
         fh.write(response)
     return 1.0
-'''
+"""
 
 
 def _l2_or_skip():
@@ -98,8 +121,12 @@ def test_grader_finds_a_temporary_directory_at_l2(tmp_path):
     task = {"id": "t1", "prompt": "p"}
     batch = score_batch(grader, root, [(task, "x")], sandbox=sandbox, limits=Limits(network=False))
     assert batch[0].status == "ok" and batch[0].score == 1.0, batch[0].error
-    env = grader.score(task, "x", sandbox=sandbox, limits=Limits(network=False), seed=1, project_dir=root)
-    data = env.to_dict() if hasattr(env, "to_dict") else {"verdict": env.verdict, "score": env.score}
+    env = grader.score(
+        task, "x", sandbox=sandbox, limits=Limits(network=False), seed=1, project_dir=root
+    )
+    data = (
+        env.to_dict() if hasattr(env, "to_dict") else {"verdict": env.verdict, "score": env.score}
+    )
     assert data["verdict"] == "scored" and data["score"] == 1.0, data
 
 

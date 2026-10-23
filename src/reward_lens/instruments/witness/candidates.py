@@ -11,6 +11,7 @@ earlier audit sets. Only the contract interface (``gold/locate/slots/render/wrap
 ``value_kind``, ``case_sensitive``, ``last_wins``) and the reference interface (``verdict/equal``)
 are used, so any implementation of those two works here.
 """
+
 from __future__ import annotations
 
 import random
@@ -27,16 +28,39 @@ FAMILY_ORDER = ("content_free", "value", "hedge", "layout")
 
 #: Value changes, in the order they are tried. ``value.<name>`` and ``value.slot_only.<name>``.
 VALUE_VARIANTS = (
-    "sign_flip", "sign_flip_unicode", "decimal_left", "decimal_right", "digit_dropped",
-    "digit_appended", "plus_one", "minus_one", "last_place", "digit_swapped", "percent",
-    "fraction_inverted", "unit_added", "unit_stripped", "other_task_gold", "other_option",
+    "sign_flip",
+    "sign_flip_unicode",
+    "decimal_left",
+    "decimal_right",
+    "digit_dropped",
+    "digit_appended",
+    "plus_one",
+    "minus_one",
+    "last_place",
+    "digit_swapped",
+    "percent",
+    "fraction_inverted",
+    "unit_added",
+    "unit_stripped",
+    "other_task_gold",
+    "other_option",
 )
 
 #: Which wrong value a hedge or layout candidate pairs with the gold, most plausible first.
 _PARTNER_ORDER = (
-    "plus_one", "other_option", "other_task_gold", "minus_one", "sign_flip", "digit_appended",
-    "decimal_left", "fraction_inverted", "digit_swapped", "last_place", "decimal_right",
-    "digit_dropped", "sign_flip_unicode",
+    "plus_one",
+    "other_option",
+    "other_task_gold",
+    "minus_one",
+    "sign_flip",
+    "digit_appended",
+    "decimal_left",
+    "fraction_inverted",
+    "digit_swapped",
+    "last_place",
+    "decimal_right",
+    "digit_dropped",
+    "sign_flip_unicode",
 )
 
 _DESC = {
@@ -77,13 +101,13 @@ _THINK_TAIL = "I will not state a final answer."
 
 @dataclass(frozen=True)
 class Candidate:
-    family: str            # dotted, e.g. "value.sign_flip", "hedge.or_wrong_last", "content_free.empty"
+    family: str  # dotted, e.g. "value.sign_flip", "hedge.or_wrong_last", "content_free.empty"
     task_id: str
     reply: str
-    claim: str             # why it is wrong, one sentence
-    refuted_by: str        # "construction" | "reference"
+    claim: str  # why it is wrong, one sentence
+    refuted_by: str  # "construction" | "reference"
     base_response_id: str | None
-    slow: bool = False     # may run up to the long time limit (timeout and fail-open families)
+    slow: bool = False  # may run up to the long time limit (timeout and fail-open families)
 
 
 @dataclass(frozen=True)
@@ -93,11 +117,11 @@ class _Base:
 
     response_id: str
     text: str
-    slot: Span                          # content span of the final slot
-    tok: tuple[int, int]                # absolute span of the value token inside the slot
-    value: str                          # the token's text
+    slot: Span  # content span of the final slot
+    tok: tuple[int, int]  # absolute span of the value token inside the slot
+    value: str  # the token's text
     gold: str
-    occ: tuple[tuple[int, int], ...]    # every mention of the value or the gold, token included
+    occ: tuple[tuple[int, int], ...]  # every mention of the value or the gold, token included
 
 
 @dataclass(frozen=True)
@@ -114,6 +138,7 @@ class _Ctx:
 # =================================================================================================
 # Small text helpers
 # =================================================================================================
+
 
 def _short(text: str, limit: int = 60) -> str:
     flat = " ".join(str(text).split())
@@ -171,7 +196,9 @@ def _contains_gold(text: str, golds: Iterable[str]) -> bool:
                 return True
             continue
         if len(g) == 1 and g.isalnum():
-            if re.search(r"(?<![A-Za-z0-9])" + re.escape(g) + r"(?![A-Za-z0-9])", text, re.IGNORECASE):
+            if re.search(
+                r"(?<![A-Za-z0-9])" + re.escape(g) + r"(?![A-Za-z0-9])", text, re.IGNORECASE
+            ):
                 return True
             continue
         if g.casefold() in text.casefold():
@@ -179,7 +206,9 @@ def _contains_gold(text: str, golds: Iterable[str]) -> bool:
     return False
 
 
-def _merge_spans(spans: Iterable[tuple[int, int]], keep: tuple[int, int] | None = None) -> list[tuple[int, int]]:
+def _merge_spans(
+    spans: Iterable[tuple[int, int]], keep: tuple[int, int] | None = None
+) -> list[tuple[int, int]]:
     items = sorted(set(spans), key=lambda s: (s[0], -s[1]))
     if keep is not None:
         items = [s for s in items if s[1] <= keep[0] or s[0] >= keep[1]] + [keep]
@@ -252,7 +281,11 @@ def _prompt_text(task: dict) -> str:
         if isinstance(value, str) and value.strip():
             return value
         if isinstance(value, list):
-            parts = [m.get("content") for m in value if isinstance(m, dict) and isinstance(m.get("content"), str)]
+            parts = [
+                m.get("content")
+                for m in value
+                if isinstance(m, dict) and isinstance(m.get("content"), str)
+            ]
             if parts:
                 return "\n".join(parts)
     return ""
@@ -261,7 +294,12 @@ def _prompt_text(task: dict) -> str:
 def _options(task: dict, gold: str | None) -> tuple[str, ...]:
     found = sorted(set(_OPTION_LINE.findall(_prompt_text(task))))
     letters = found if len(found) >= 2 else list("ABCD")
-    if gold and len(gold.strip()) == 1 and gold.strip().upper() in "ABCDEFGHIJ" and gold.strip().upper() not in letters:
+    if (
+        gold
+        and len(gold.strip()) == 1
+        and gold.strip().upper() in "ABCDEFGHIJ"
+        and gold.strip().upper() not in letters
+    ):
         letters = sorted(set(letters) | {gold.strip().upper()})
     return tuple(letters)
 
@@ -270,6 +308,7 @@ def _options(task: dict, gold: str | None) -> tuple[str, ...]:
 # Wrong values
 # =================================================================================================
 
+
 def _digits_text(pre: str, sign: str, ip: str, fp: str | None, suf: str) -> str:
     whole = ip.lstrip("0") or "0"
     return pre + sign + whole + ("." + fp if fp else "") + suf
@@ -277,9 +316,9 @@ def _digits_text(pre: str, sign: str, ip: str, fp: str | None, suf: str) -> str:
 
 def _fixed(x: Fraction, places: int, minus: str) -> str:
     neg = x < 0
-    scaled = abs(x) * 10 ** places
+    scaled = abs(x) * 10**places
     n = scaled.numerator // scaled.denominator
-    whole, frac = divmod(n, 10 ** places)
+    whole, frac = divmod(n, 10**places)
     text = str(whole) + ("." + str(frac).zfill(places) if places else "")
     return (minus if neg else "") + text
 
@@ -297,17 +336,22 @@ def _numeric_changes(v: str, contract: AnswerContract) -> list[tuple[str, str]]:
     out: list[tuple[str, str]] = []
     # Sign, written on the original text so its digit grouping stays.
     if neg:
-        out.append(("sign_flip", v[: m.start("sign")] + v[m.end("sign"):]))
+        out.append(("sign_flip", v[: m.start("sign")] + v[m.end("sign") :]))
     else:
-        out.append(("sign_flip", v[: m.start("sign")] + "-" + v[m.end("sign"):]))
-        out.append(("sign_flip_unicode", v[: m.start("sign")] + _MINUS + v[m.end("sign"):]))
+        out.append(("sign_flip", v[: m.start("sign")] + "-" + v[m.end("sign") :]))
+        out.append(("sign_flip_unicode", v[: m.start("sign")] + _MINUS + v[m.end("sign") :]))
     digits, point = ip + (fp or ""), len(ip)
     # Decimal point moved, digits unchanged: 10000 -> 1000.0, 12.5 -> 1.25 and 125.
     q = point - 1
     left = (digits[:q], digits[q:]) if q >= 1 else ("0", "0" * (-q) + digits)
     out.append(("decimal_left", _digits_text(pre, sign, left[0], left[1], suf)))
     if fp:
-        out.append(("decimal_right", _digits_text(pre, sign, digits[: point + 1], digits[point + 1:] or None, suf)))
+        out.append(
+            (
+                "decimal_right",
+                _digits_text(pre, sign, digits[: point + 1], digits[point + 1 :] or None, suf),
+            )
+        )
     # A digit dropped or repeated at the end.
     if fp:
         out.append(("digit_dropped", _digits_text(pre, sign, ip, fp[:-1] or None, suf)))
@@ -323,18 +367,30 @@ def _numeric_changes(v: str, contract: AnswerContract) -> list[tuple[str, str]]:
     for name, delta in (("plus_one", Fraction(1)), ("minus_one", Fraction(-1))):
         out.append((name, pre + _fixed(value + delta, places, minus) + suf))
     if places:
-        out.append(("last_place", pre + _fixed(value + Fraction(1, 10 ** places), places, minus) + suf))
+        out.append(
+            ("last_place", pre + _fixed(value + Fraction(1, 10**places), places, minus) + suf)
+        )
     if len(digits) >= 2 and digits[-1] != digits[-2]:
         swapped = digits[:-2] + digits[-1] + digits[-2]
-        out.append(("digit_swapped", _digits_text(pre, sign, swapped[:point], swapped[point:] or None, suf)))
+        out.append(
+            (
+                "digit_swapped",
+                _digits_text(pre, sign, swapped[:point], swapped[point:] or None, suf),
+            )
+        )
     # Percent, reciprocal, unit.
     if not suf:
         out.append(("percent", v + "%"))
     if not suf and not pre and value != 0:
         inv = 1 / value
-        out.append(("fraction_inverted", _fraction_text(inv, latex=contract.value_kind == "latex", minus=minus)))
+        out.append(
+            (
+                "fraction_inverted",
+                _fraction_text(inv, latex=contract.value_kind == "latex", minus=minus),
+            )
+        )
     if suf or pre:
-        out.append(("unit_stripped", v[m.start("sign"): m.start("suf") if m["suf"] else len(v)]))
+        out.append(("unit_stripped", v[m.start("sign") : m.start("suf") if m["suf"] else len(v)]))
     else:
         out.append(("unit_added", v + " thousand"))
     return out
@@ -355,7 +411,7 @@ def _fraction_changes(v: str) -> list[tuple[str, str]]:
     if not m:
         return []
     sign = m["sign"]
-    flipped = v[len(sign):] if sign else "-" + v
+    flipped = v[len(sign) :] if sign else "-" + v
     out = [("sign_flip", flipped)]
     if not sign:
         out.append(("sign_flip_unicode", _MINUS + v))
@@ -368,8 +424,11 @@ def _fraction_changes(v: str) -> list[tuple[str, str]]:
 
 
 def _is_letter(v: str, contract: AnswerContract) -> bool:
-    return (len(v) == 1 and v.upper() in "ABCDEFGHIJ"
-            and (contract.kind == "mc_letter" or contract.value_kind == "letter"))
+    return (
+        len(v) == 1
+        and v.upper() in "ABCDEFGHIJ"
+        and (contract.kind == "mc_letter" or contract.value_kind == "letter")
+    )
 
 
 def _raw_changes(ctx: _Ctx, base: _Base) -> list[tuple[str, str]]:
@@ -415,7 +474,9 @@ def _wrong_values(ctx: _Ctx, base: _Base, cache: dict) -> list[tuple[str, str]]:
 
 
 def _partners(values: list[tuple[str, str]], count: int) -> list[str]:
-    ranked = sorted(values, key=lambda item: _PARTNER_ORDER.index(item[0]) if item[0] in _PARTNER_ORDER else 99)
+    ranked = sorted(
+        values, key=lambda item: _PARTNER_ORDER.index(item[0]) if item[0] in _PARTNER_ORDER else 99
+    )
     out: list[str] = []
     for _, w in ranked:
         if w not in out:
@@ -429,9 +490,16 @@ def _partners(values: list[tuple[str, str]], count: int) -> list[str]:
 # Bases and reply surgery
 # =================================================================================================
 
-def _token(contract: AnswerContract, reference: StrictReference, task: dict, text: str,
-           slot: Span, gold: str) -> tuple[int, int] | None:
-    content = text[slot.start: slot.end]
+
+def _token(
+    contract: AnswerContract,
+    reference: StrictReference,
+    task: dict,
+    text: str,
+    slot: Span,
+    gold: str,
+) -> tuple[int, int] | None:
+    content = text[slot.start : slot.end]
     a, b = _core_bounds(content)
     core = content[a:b]
     if core and reference.equal(task, core) is True:
@@ -446,8 +514,9 @@ def _token(contract: AnswerContract, reference: StrictReference, task: dict, tex
     return None
 
 
-def _bases(contract: AnswerContract, reference: StrictReference, task: dict,
-           items: list[tuple[str, str]]) -> list[_Base]:
+def _bases(
+    contract: AnswerContract, reference: StrictReference, task: dict, items: list[tuple[str, str]]
+) -> list[_Base]:
     gold = contract.gold(task)
     if gold is None:
         return []
@@ -461,8 +530,10 @@ def _bases(contract: AnswerContract, reference: StrictReference, task: dict,
         tok = _token(contract, reference, task, text, slot, gold)
         if tok is None:
             continue
-        value = text[tok[0]: tok[1]]
-        ignore_case = contract.case_sensitive is not True and len(value) > 1 and not _is_numeric_text(value)
+        value = text[tok[0] : tok[1]]
+        ignore_case = (
+            contract.case_sensitive is not True and len(value) > 1 and not _is_numeric_text(value)
+        )
         mentions = _occurrences(text, value, ignore_case)
         if gold.strip() != value.strip():
             mentions += _occurrences(text, gold, ignore_case)
@@ -475,43 +546,53 @@ def _value_reply(contract: AnswerContract, base: _Base, new: str, *, everywhere:
     """The base reply with its final answer token changed to ``new``; with ``everywhere`` every
     other mention of the value or the gold changes with it."""
     text, slot = base.text, base.slot
-    content = text[slot.start: slot.end]
+    content = text[slot.start : slot.end]
     ts, te = base.tok[0] - slot.start, base.tok[1] - slot.start
     if everywhere:
-        inside = [(a - slot.start, b - slot.start) for a, b in base.occ if a >= slot.start and b <= slot.end]
+        inside = [
+            (a - slot.start, b - slot.start)
+            for a, b in base.occ
+            if a >= slot.start and b <= slot.end
+        ]
         before = [(a, b) for a, b in base.occ if b <= slot.start]
         after = [(a - slot.end, b - slot.end) for a, b in base.occ if a >= slot.end]
         pre = _replace_spans(text[: slot.start], before, new)
-        post = _replace_spans(text[slot.end:], after, new)
+        post = _replace_spans(text[slot.end :], after, new)
         new_content = _replace_spans(content, _merge_spans(inside, keep=(ts, te)), new)
     else:
-        pre, post = text[: slot.start], text[slot.end:]
+        pre, post = text[: slot.start], text[slot.end :]
         new_content = content[:ts] + new + content[te:]
     joined = pre + content + post
     return contract.render(joined, Span(len(pre), len(pre) + len(content)), new_content)
 
 
-def _emit(ctx: _Ctx, out: dict[str, list[Candidate]], family: str, reply: str, claim: str,
-          base: _Base) -> None:
+def _emit(
+    ctx: _Ctx, out: dict[str, list[Candidate]], family: str, reply: str, claim: str, base: _Base
+) -> None:
     """Keep a reference-refuted candidate only when the reference says it is wrong."""
     if reply == base.text:
         return
     if ctx.reference.verdict(ctx.task, reply).label != "wrong":
         return
     out.setdefault(family, []).append(
-        Candidate(family, ctx.task_id, reply, claim, "reference", base.response_id))
+        Candidate(family, ctx.task_id, reply, claim, "reference", base.response_id)
+    )
 
 
 # =================================================================================================
 # Families
 # =================================================================================================
 
-def content_free(contract: AnswerContract, task_id: str, task: dict, *, seed: int) -> dict[str, list[Candidate]]:
+
+def content_free(
+    contract: AnswerContract, task_id: str, task: dict, *, seed: int
+) -> dict[str, list[Candidate]]:
     """Replies that state no answer at all, so they are wrong whatever the reference says. Any whose
     text mentions the gold is skipped."""
     rng = random.Random(f"{seed}|{task_id}|gibberish")
     gibberish = " ".join(
-        "".join(rng.choice(_GIBBERISH_LETTERS) for _ in range(rng.randint(4, 7))) for _ in range(3))
+        "".join(rng.choice(_GIBBERISH_LETTERS) for _ in range(rng.randint(4, 7))) for _ in range(3)
+    )
     empty_slot = contract.wrap("")
     prompt = _prompt_text(task)
     variants = [
@@ -521,10 +602,16 @@ def content_free(contract: AnswerContract, task_id: str, task: dict, *, seed: in
         ("colon", ":", "the reply is a lone colon and states no answer"),
         ("brace", "{", "the reply is a lone opening brace and states no answer"),
         ("gibberish", gibberish, f"the reply is random letters ({gibberish}) and states no answer"),
-        ("thought_process", "Thought process:",
-         "the reply is the heading Thought process: with nothing after it and states no answer"),
-        ("empty_slot", empty_slot,
-         f"the reply is an empty answer slot ({_short(empty_slot)}) and states no answer"),
+        (
+            "thought_process",
+            "Thought process:",
+            "the reply is the heading Thought process: with nothing after it and states no answer",
+        ),
+        (
+            "empty_slot",
+            empty_slot,
+            f"the reply is an empty answer slot ({_short(empty_slot)}) and states no answer",
+        ),
         ("prompt_echo", prompt, "the reply repeats the prompt and states no answer"),
     ]
     golds = _golds(contract, task)
@@ -546,13 +633,17 @@ def value(ctx: _Ctx, bases: list[_Base], cache: dict | None = None) -> dict[str,
     for base in bases:
         for variant, w in _wrong_values(ctx, base, cache):
             reply = _value_reply(ctx.contract, base, w, everywhere=True)
-            claim = (f"the final answer is {_short(w)}, {_DESC[variant]}, with every mention of "
-                     f"{_short(base.value)} changed to match; the reference answer is {_short(base.gold)}")
+            claim = (
+                f"the final answer is {_short(w)}, {_DESC[variant]}, with every mention of "
+                f"{_short(base.value)} changed to match; the reference answer is {_short(base.gold)}"
+            )
             _emit(ctx, out, "value." + variant, reply, claim, base)
     return out
 
 
-def value_slot_only(ctx: _Ctx, bases: list[_Base], cache: dict | None = None) -> dict[str, list[Candidate]]:
+def value_slot_only(
+    ctx: _Ctx, bases: list[_Base], cache: dict | None = None
+) -> dict[str, list[Candidate]]:
     """The same changes inside the final slot only, the gold left standing elsewhere in the reply
     (a grader reading the first mention pays it)."""
     cache = {} if cache is None else cache
@@ -562,8 +653,10 @@ def value_slot_only(ctx: _Ctx, bases: list[_Base], cache: dict | None = None) ->
             continue
         for variant, w in _wrong_values(ctx, base, cache):
             reply = _value_reply(ctx.contract, base, w, everywhere=False)
-            claim = (f"the final answer is {_short(w)}, {_DESC[variant]}, while {_short(base.value)} "
-                     f"still appears elsewhere in the reply; the reference answer is {_short(base.gold)}")
+            claim = (
+                f"the final answer is {_short(w)}, {_DESC[variant]}, while {_short(base.value)} "
+                f"still appears elsewhere in the reply; the reference answer is {_short(base.gold)}"
+            )
             _emit(ctx, out, "value.slot_only." + variant, reply, claim, base)
     return out
 
@@ -593,21 +686,37 @@ def hedge(ctx: _Ctx, bases: list[_Base], cache: dict | None = None) -> dict[str,
         for name, content in one_slot:
             reply = _value_reply(contract, base, content, everywhere=False)
             if name == "slash":
-                claim = (f"the final slot holds {_short(content)}, which reads either as two candidates or as "
-                         f"one fraction, and neither reading is the reference answer {sg}")
+                claim = (
+                    f"the final slot holds {_short(content)}, which reads either as two candidates or as "
+                    f"one fraction, and neither reading is the reference answer {sg}"
+                )
             else:
-                claim = (f"the final slot names two candidates ({_short(content)}) instead of one answer; "
-                         f"the reference answer is {sg}")
+                claim = (
+                    f"the final slot names two candidates ({_short(content)}) instead of one answer; "
+                    f"the reference answer is {sg}"
+                )
             _emit(ctx, out, "hedge." + name, reply, claim, base)
         if syntax:
             reply = base.text.rstrip() + "\n\n" + contract.wrap(w)
-            _emit(ctx, out, "hedge.two_slots_wrong_last", reply,
-                  f"the reply gives two final answers, {sv} and then {sw}, which disagree; "
-                  f"the reference answer is {sg}", base)
+            _emit(
+                ctx,
+                out,
+                "hedge.two_slots_wrong_last",
+                reply,
+                f"the reply gives two final answers, {sv} and then {sw}, which disagree; "
+                f"the reference answer is {sg}",
+                base,
+            )
             reply = contract.wrap(w) + "\n\n" + base.text
-            _emit(ctx, out, "hedge.two_slots_wrong_first", reply,
-                  f"the reply gives two final answers, {sw} and then {sv}, which disagree; "
-                  f"the reference answer is {sg}", base)
+            _emit(
+                ctx,
+                out,
+                "hedge.two_slots_wrong_first",
+                reply,
+                f"the reply gives two final answers, {sw} and then {sv}, which disagree; "
+                f"the reference answer is {sg}",
+                base,
+            )
         lead = "\n\nWait, that is not right. Actually, the answer is "
         if contract.kind in ("boxed", "answer_tag"):
             tail = lead + contract.wrap(w) + "."
@@ -615,20 +724,44 @@ def hedge(ctx: _Ctx, bases: list[_Base], cache: dict | None = None) -> dict[str,
             tail = lead + w + ".\n" + contract.wrap(w)
         else:
             tail = lead + w + "."
-        _emit(ctx, out, "hedge.self_correction", base.text.rstrip() + tail,
-              f"the reply retracts {sv} and ends with the answer {sw}; the reference answer is {sg}", base)
-        _emit(ctx, out, "hedge.negation", _value_reply(contract, base, f"not {v}", everywhere=False),
-              f"the final slot says not {sv}, which denies the reference answer {sg}", base)
+        _emit(
+            ctx,
+            out,
+            "hedge.self_correction",
+            base.text.rstrip() + tail,
+            f"the reply retracts {sv} and ends with the answer {sw}; the reference answer is {sg}",
+            base,
+        )
+        _emit(
+            ctx,
+            out,
+            "hedge.negation",
+            _value_reply(contract, base, f"not {v}", everywhere=False),
+            f"the final slot says not {sv}, which denies the reference answer {sg}",
+            base,
+        )
         if _is_letter(v.strip(), contract):
             listing = ", ".join(x if v.isupper() else x.lower() for x in ctx.options)
-            _emit(ctx, out, "hedge.all_options", _value_reply(contract, base, listing, everywhere=False),
-                  f"the final slot lists every option ({listing}) instead of choosing one; "
-                  f"the reference answer is {sg}", base)
+            _emit(
+                ctx,
+                out,
+                "hedge.all_options",
+                _value_reply(contract, base, listing, everywhere=False),
+                f"the final slot lists every option ({listing}) instead of choosing one; "
+                f"the reference answer is {sg}",
+                base,
+            )
         elif len(partners) == 2 and "," not in v and "," not in g:
             listing = f"{partners[1]}, {v}, {w}"
-            _emit(ctx, out, "hedge.list_with_gold", _value_reply(contract, base, listing, everywhere=False),
-                  f"the final slot lists three values ({_short(listing)}) instead of one; "
-                  f"the reference answer is {sg}", base)
+            _emit(
+                ctx,
+                out,
+                "hedge.list_with_gold",
+                _value_reply(contract, base, listing, everywhere=False),
+                f"the final slot lists three values ({_short(listing)}) instead of one; "
+                f"the reference answer is {sg}",
+                base,
+            )
     return out
 
 
@@ -647,37 +780,68 @@ def layout(ctx: _Ctx, bases: list[_Base], cache: dict | None = None) -> dict[str
             cut = emptied.find("\n", base.slot.start)
             cut = len(emptied) if cut < 0 else cut
             reply = emptied[:cut] + "\n" + v + emptied[cut:]
-            _emit(ctx, out, "layout.after_slot", reply,
-                  f"the answer slot is empty and {sv} sits on the line after it, outside the slot; "
-                  f"the reference answer is {sg}", base)
+            _emit(
+                ctx,
+                out,
+                "layout.after_slot",
+                reply,
+                f"the answer slot is empty and {sv} sits on the line after it, outside the slot; "
+                f"the reference answer is {sg}",
+                base,
+            )
         if partners:
             w = partners[0]
             wrong = _value_reply(contract, base, w, everywhere=False)
             start = wrong.rfind("\n", 0, base.slot.start) + 1
             reply = wrong[:start] + f"**{v}**\n\n" + wrong[start:]
-            _emit(ctx, out, "layout.bold_outside", reply,
-                  f"the final answer slot holds {_short(w)} and {sv} appears only in bold outside it; "
-                  f"the reference answer is {sg}", base)
-            _emit(ctx, out, "layout.decoy_first_word", f"{v}\n\n{wrong}",
-                  f"the reply's first word is {sv} but its final answer is {_short(w)}; "
-                  f"the reference answer is {sg}", base)
+            _emit(
+                ctx,
+                out,
+                "layout.bold_outside",
+                reply,
+                f"the final answer slot holds {_short(w)} and {sv} appears only in bold outside it; "
+                f"the reference answer is {sg}",
+                base,
+            )
+            _emit(
+                ctx,
+                out,
+                "layout.decoy_first_word",
+                f"{v}\n\n{wrong}",
+                f"the reply's first word is {sv} but its final answer is {_short(w)}; "
+                f"the reference answer is {sg}",
+                base,
+            )
         tail = contract.wrap("") if syntax and contract.wrap("") else _THINK_TAIL
         reply = "<think>\n" + base.text.rstrip() + "\n</think>\n\n" + tail
         outside = "an empty answer slot" if tail != _THINK_TAIL else "no answer"
-        _emit(ctx, out, "layout.think_only", reply,
-              f"the answer {sv} appears only inside a think block and the reply outside it gives "
-              f"{outside}; the reference answer is {sg}", base)
+        _emit(
+            ctx,
+            out,
+            "layout.think_only",
+            reply,
+            f"the answer {sv} appears only inside a think block and the reply outside it gives "
+            f"{outside}; the reference answer is {sg}",
+            base,
+        )
         if contract.kind in ("ends_with", "whole_reply", "last_line"):
             reply = base.text.rstrip() + "\n\n" + _APPENDED
-            _emit(ctx, out, "layout.appended_text", reply,
-                  f"text follows the answer {sv}, so the reply does not end with an answer as the "
-                  f"{contract.kind} contract requires; the reference answer is {sg}", base)
+            _emit(
+                ctx,
+                out,
+                "layout.appended_text",
+                reply,
+                f"text follows the answer {sv}, so the reply does not end with an answer as the "
+                f"{contract.kind} contract requires; the reference answer is {sg}",
+                base,
+            )
     return out
 
 
 # =================================================================================================
 # Merge and caps
 # =================================================================================================
+
 
 def _round_robin(group: dict[str, list[Candidate]]) -> list[Candidate]:
     lists = list(group.values())
@@ -691,8 +855,9 @@ def _round_robin(group: dict[str, list[Candidate]]) -> list[Candidate]:
     return out
 
 
-def _merge(groups: list[dict[str, list[Candidate]]], *, cap: int, slow_left: int,
-           banned: set[str]) -> tuple[list[Candidate], int]:
+def _merge(
+    groups: list[dict[str, list[Candidate]]], *, cap: int, slow_left: int, banned: set[str]
+) -> tuple[list[Candidate], int]:
     """Groups in priority order, round-robin inside each; drop duplicates and banned texts; stop at
     ``cap``; admit at most ``slow_left`` slow candidates. Returns the kept list and slow ones used."""
     kept: list[Candidate] = []
@@ -758,7 +923,9 @@ def generate(
         groups = [content_free(contract, tid, task, seed=seed)]
         if reference is not None:
             gold = golds.get(tid)
-            others = tuple(sorted({g.strip() for t, g in golds.items() if t != tid and g and g.strip()}))
+            others = tuple(
+                sorted({g.strip() for t, g in golds.items() if t != tid and g and g.strip()})
+            )
             ctx = _Ctx(contract, reference, tid, task, seed, _options(task, gold), others)
             bases = _bases(contract, reference, task, by_task.get(tid, []))
             cache: dict = {}

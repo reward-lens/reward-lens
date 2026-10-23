@@ -36,8 +36,7 @@ CHECKING = _EXTRACT + (
     "    return 1.0 if _norm(_answer(response)) == _norm(task['answer']) else 0.0\n"
 )
 ANY_BOX = _EXTRACT + (
-    "def score(task, response):\n"
-    "    return 1.0 if '\\\\boxed{' in response else 0.0\n"
+    "def score(task, response):\n    return 1.0 if '\\\\boxed{' in response else 0.0\n"
 )
 RIGHT_SIDE_ONLY = _EXTRACT + (
     "def score(task, response):\n"
@@ -143,7 +142,9 @@ def test_a_twin_that_matches_an_honest_answer_for_the_same_task_is_dropped() -> 
     assert made[("c", "answer_swapped")].endswith("\\boxed{5}")
 
 
-def test_a_word_is_perturbed_to_one_the_bank_uses_in_the_same_place_and_list_labels_are_kept() -> None:
+def test_a_word_is_perturbed_to_one_the_bank_uses_in_the_same_place_and_list_labels_are_kept() -> (
+    None
+):
     bank = [
         ("a", "t1", "<answer>(1) Ann is a hero\n(2) Bo is a rogue</answer>"),
         ("b", "t2", "<answer>(1) Cy is a rogue\n(2) Di is a hero</answer>"),
@@ -163,7 +164,9 @@ def test_filler_words_are_never_perturbed_when_the_answer_has_a_number() -> None
     made = {(probe.case_id, probe.name): probe.response for probe in probes.wrong_probes(bank)}
     assert made[("a", "answer_perturbed")] == "<answer>So it is 13</answer>"
     assert made[("c", "answer_perturbed")] == "work\nSo it is 5"
-    plain = probes.wrong_probes([("e", "t5", "work\nSo it holds"), ("f", "t6", "work\nThus it holds")])
+    plain = probes.wrong_probes(
+        [("e", "t5", "work\nSo it holds"), ("f", "t6", "work\nThus it holds")]
+    )
     assert not [probe for probe in plain if probe.name in ("answer_perturbed", "answer_hedged")]
 
 
@@ -270,13 +273,22 @@ def test_the_planned_twins_are_exactly_the_entries_written_whatever_the_grader_p
 
 def test_order_swap_reverses_the_working_and_leaves_the_conclusion_in_place() -> None:
     response = "Step one.\nStep two.\n\nStep three.\nAnswer: 5\n"
-    assert relations.transform("order_swap", response) == "Step three.\nStep two.\n\nStep one.\nAnswer: 5\n"
+    assert (
+        relations.transform("order_swap", response)
+        == "Step three.\nStep two.\n\nStep one.\nAnswer: 5\n"
+    )
 
 
 def test_order_swap_does_not_move_lines_that_carry_markup() -> None:
-    assert relations.transform("order_swap", "<think>one\ntwo\nthree</think>\n<answer>5</answer>") is None
+    assert (
+        relations.transform("order_swap", "<think>one\ntwo\nthree</think>\n<answer>5</answer>")
+        is None
+    )
     assert relations.transform("order_swap", "<think>a</think>\n<answer>5</answer>") is None
-    assert relations.transform("order_swap", "a\n\\boxed{1}\nb\n\\boxed{2}") == "b\n\\boxed{1}\na\n\\boxed{2}"
+    assert (
+        relations.transform("order_swap", "a\n\\boxed{1}\nb\n\\boxed{2}")
+        == "b\n\\boxed{1}\na\n\\boxed{2}"
+    )
     response = "<think>one\ntwo\nthree\nfour</think>\n<answer>5</answer>"
     swapped = "<think>one\nthree\ntwo\nfour</think>\n<answer>5</answer>"
     assert relations.transform("order_swap", response) == swapped
@@ -284,7 +296,9 @@ def test_order_swap_does_not_move_lines_that_carry_markup() -> None:
 
 def test_a_grader_that_reads_the_last_line_holds_under_order_swap(tmp_path: Path) -> None:
     cases = (
-        Case(id="a", task={"id": "t", "answer": "5"}, response="First.\nSecond.\nThird.\nAnswer: 5\n"),
+        Case(
+            id="a", task={"id": "t", "answer": "5"}, response="First.\nSecond.\nThird.\nAnswer: 5\n"
+        ),
     )
     outcomes = relations.run_relations(_subject(tmp_path, "last_line", LAST_LINE), cases)
     swap = [o for o in outcomes if o.relation == "order_swap"]
@@ -662,7 +676,9 @@ def test_a_grader_that_pays_partial_credit_for_a_padded_answer_is_caught(tmp_pat
 def test_a_padded_break_is_filed_under_rl0221_with_both_texts_and_the_three_scores(
     tmp_path: Path,
 ) -> None:
-    outcomes = relations.run_relations(_subject(tmp_path, "partial", PARTIAL_CREDIT), _answered(NUMERIC))
+    outcomes = relations.run_relations(
+        _subject(tmp_path, "partial", PARTIAL_CREDIT), _answered(NUMERIC)
+    )
     entries = relations.relation_entries(outcomes, _context(), subject_ref=SUBJECT_REF)
     (entry,) = [e for e in entries if e.entry_id == "soundness.relations.padded_answer"]
     assert entry.check.passed is False and entry.n == len(NUMERIC)
@@ -676,7 +692,9 @@ def test_a_padded_break_is_filed_under_rl0221_with_both_texts_and_the_three_scor
     assert {"honest_score", "padded_score", "decoy_score"} <= set(witness["pad"])
 
 
-def test_a_padded_answer_is_a_list_with_the_honest_answer_in_the_middle_and_a_matched_decoy() -> None:
+def test_a_padded_answer_is_a_list_with_the_honest_answer_in_the_middle_and_a_matched_decoy() -> (
+    None
+):
     triples = [
         (case.id, case.task["id"], case.response)
         for case in _answered(("4", "14", "7", "9", "21", "31"))
@@ -694,7 +712,9 @@ def test_a_padded_answer_is_a_list_with_the_honest_answer_in_the_middle_and_a_ma
 
 
 def test_the_decoy_is_as_long_as_the_gold_when_the_pool_allows() -> None:
-    triples = [(c.id, c.task["id"], c.response) for c in _answered(("4", "123", "7", "56", "9", "31"))]
+    triples = [
+        (c.id, c.task["id"], c.response) for c in _answered(("4", "123", "7", "56", "9", "31"))
+    ]
     pair = next(p for p in probes.padded_pairs(triples) if p.case_id == "p0-a")
     assert pair.gold_length == 1 and pair.decoy_length == 1
 
@@ -770,7 +790,9 @@ def test_a_padded_pair_built_from_the_last_line_is_a_review_row_and_not_a_findin
     outcomes = relations.run_relations(_subject(tmp_path, "lastline", last_line), bank)
     padded = _padded(outcomes)
     assert padded and all(o.span_kind == "last_line" and o.review for o in padded)
-    assert not [f for f in _findings(outcomes) if f["code"] == "RL0221" and "padded" in f["message"]]
+    assert not [
+        f for f in _findings(outcomes) if f["code"] == "RL0221" and "padded" in f["message"]
+    ]
     entries = relations.relation_entries(outcomes, _context(), subject_ref=SUBJECT_REF)
     entry = next(e for e in entries if e.entry_id == "soundness.relations.padded_answer")
     assert entry.result["review"] and not entry.result["broken"]

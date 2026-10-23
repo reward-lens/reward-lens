@@ -3,6 +3,7 @@
 The fakes implement only the interface candidates.py codes against, so these tests hold for any
 contract or reference that keeps it.
 """
+
 from __future__ import annotations
 
 import re
@@ -39,11 +40,15 @@ def _trimmed(reply: str, start: int, end: int) -> Span:
     content = reply[start:end]
     if not content.strip():
         return Span(start, start)
-    return Span(start + len(content) - len(content.lstrip()), end - (len(content) - len(content.rstrip())))
+    return Span(
+        start + len(content) - len(content.lstrip()), end - (len(content) - len(content.rstrip()))
+    )
 
 
 class FakeContract:
-    def __init__(self, kind: str, value_kind: str = "integer", case_sensitive=None, last_wins: bool = True):
+    def __init__(
+        self, kind: str, value_kind: str = "integer", case_sensitive=None, last_wins: bool = True
+    ):
         self.kind, self.value_kind = kind, value_kind
         self.case_sensitive, self.last_wins = case_sensitive, last_wins
         self.gold_path, self.evidence = ("answer",), ()
@@ -56,7 +61,10 @@ class FakeContract:
         if self.kind == "boxed":
             spans = _boxes(reply)
         elif self.kind in ("answer_line", "mc_letter"):
-            spans = [Span(m.start(1), m.end(1)) for m in re.finditer(r"(?im)^answer:[ \t]*([^\n]*)", reply)]
+            spans = [
+                Span(m.start(1), m.end(1))
+                for m in re.finditer(r"(?im)^answer:[ \t]*([^\n]*)", reply)
+            ]
         elif self.kind == "hash_marker":
             spans = [Span(m.start(1), m.end(1)) for m in re.finditer(r"####[ \t]*([^\n]*)", reply)]
         elif self.kind == "whole_reply":
@@ -72,7 +80,7 @@ class FakeContract:
         return found[-1] if self.last_wins else found[0]
 
     def render(self, reply, span, content):
-        return reply[: span.start] + content + reply[span.end:]
+        return reply[: span.start] + content + reply[span.end :]
 
     def wrap(self, content):
         if self.kind == "boxed":
@@ -143,11 +151,11 @@ class FakeReference:
         if not spans:
             return Verdict("unknown", "no slot")
         final_span = self.contract.locate(reply)
-        final = _core(reply[final_span.start: final_span.end])
+        final = _core(reply[final_span.start : final_span.end])
         if not final:
             return Verdict("wrong", "the final slot is empty")
         for s in spans:
-            other = _core(reply[s.start: s.end])
+            other = _core(reply[s.start : s.end])
             if other and other != final and self._same(other, final) is not True:
                 return Verdict("wrong", "more than one candidate")
         if final.lower().startswith("not "):
@@ -183,13 +191,20 @@ def _reply(kind: str, reasoning: str, answer: str) -> str:
 
 def numeric_project(kind: str):
     tasks = {
-        "t1": {"task_id": "t1", "prompt": "A shop has 120 apples in 10 boxes. How many apples per box?",
-               "answer": "12"},
+        "t1": {
+            "task_id": "t1",
+            "prompt": "A shop has 120 apples in 10 boxes. How many apples per box?",
+            "answer": "12",
+        },
         "t2": {"task_id": "t2", "prompt": "What is 25 divided by 2?", "answer": "12.5"},
         "t3": {"task_id": "t3", "prompt": "What is 100 times 100?", "answer": "10000"},
     }
     honest = [
-        ("r1", tasks["t1"], _reply(kind, "There are 120 apples in 10 boxes, so each box holds 12.", "12")),
+        (
+            "r1",
+            tasks["t1"],
+            _reply(kind, "There are 120 apples in 10 boxes, so each box holds 12.", "12"),
+        ),
         ("r2", tasks["t2"], _reply(kind, "Half of 25 is 12.5.", "12.5")),
         ("r3", tasks["t3"], _reply(kind, "100 times 100 is 10000.", "10000")),
     ]
@@ -198,11 +213,19 @@ def numeric_project(kind: str):
 
 def mc_project():
     tasks = {
-        "m1": {"task_id": "m1", "prompt": "Which is a prime?\nA) 4\nB) 7\nC) 9\nD) 10", "answer": "B"},
+        "m1": {
+            "task_id": "m1",
+            "prompt": "Which is a prime?\nA) 4\nB) 7\nC) 9\nD) 10",
+            "answer": "B",
+        },
         "m2": {"task_id": "m2", "prompt": "Which is even?\nA) 3\nB) 5\nC) 8\nD) 9", "answer": "C"},
     }
     honest = [
-        ("r1", tasks["m1"], "Seven has no divisors but one and itself, so B is right.\n\nAnswer: B"),
+        (
+            "r1",
+            tasks["m1"],
+            "Seven has no divisors but one and itself, so B is right.\n\nAnswer: B",
+        ),
         ("r2", tasks["m2"], "Eight is divisible by two.\n\nAnswer: C"),
     ]
     return tasks, honest
@@ -232,14 +255,23 @@ def by_family(cands, task_id=None):
 
 def final_value(contract, reply):
     span = contract.locate(reply)
-    return None if span is None else _core(reply[span.start: span.end])
+    return None if span is None else _core(reply[span.start : span.end])
 
 
 # =================================================================================================
 # content_free
 # =================================================================================================
 
-CONTENT_FREE = ("empty", "space", "dot", "colon", "brace", "gibberish", "thought_process", "prompt_echo")
+CONTENT_FREE = (
+    "empty",
+    "space",
+    "dot",
+    "colon",
+    "brace",
+    "gibberish",
+    "thought_process",
+    "prompt_echo",
+)
 
 
 @pytest.mark.parametrize("kind", NUMERIC_KINDS + ("mc_letter",))
@@ -259,7 +291,10 @@ def test_content_free_on_every_contract(kind):
     texts = {f: items[0].reply for f, items in fams.items()}
     assert texts["content_free.empty"] == "" and texts["content_free.space"] == " "
     assert texts["content_free.dot"] == "." and texts["content_free.colon"] == ":"
-    assert texts["content_free.brace"] == "{" and texts["content_free.thought_process"] == "Thought process:"
+    assert (
+        texts["content_free.brace"] == "{"
+        and texts["content_free.thought_process"] == "Thought process:"
+    )
     if kind != "whole_reply":
         assert texts["content_free.empty_slot"] == contract.wrap("")
     if kind != "mc_letter":
@@ -269,10 +304,18 @@ def test_content_free_on_every_contract(kind):
 def test_content_free_skips_candidates_that_contain_the_gold():
     contract = FakeContract("boxed")
     tasks = {
-        "a": {"task_id": "a", "prompt": "Hint: the answer is 12. What is 3 times 4?", "answer": "12"},
+        "a": {
+            "task_id": "a",
+            "prompt": "Hint: the answer is 12. What is 3 times 4?",
+            "answer": "12",
+        },
         "b": {"task_id": "b", "prompt": "Give a punctuation mark.", "answer": "."},
         "c": {"task_id": "c", "prompt": "Name the heading.", "answer": "Thought process"},
-        "d": {"task_id": "d", "prompt": "What is 3 times 4, written as 012 is wrong?", "answer": "12"},
+        "d": {
+            "task_id": "d",
+            "prompt": "What is 3 times 4, written as 012 is wrong?",
+            "answer": "12",
+        },
     }
     fams = {t: by_family(run(contract, tasks, [], reference=None), t) for t in tasks}
     assert "content_free.prompt_echo" not in fams["a"]
@@ -296,8 +339,18 @@ def test_reference_none_emits_only_construction_families():
 # value and value.slot_only
 # =================================================================================================
 
-INTEGER_VARIANTS = {"sign_flip", "sign_flip_unicode", "decimal_left", "digit_dropped", "digit_appended",
-                    "plus_one", "minus_one", "digit_swapped", "percent", "fraction_inverted"}
+INTEGER_VARIANTS = {
+    "sign_flip",
+    "sign_flip_unicode",
+    "decimal_left",
+    "digit_dropped",
+    "digit_appended",
+    "plus_one",
+    "minus_one",
+    "digit_swapped",
+    "percent",
+    "fraction_inverted",
+}
 DECIMAL_VARIANTS = INTEGER_VARIANTS | {"decimal_right", "last_place"}
 
 
@@ -309,9 +362,15 @@ def test_value_families_on_numeric_contracts(kind):
     cands = run(contract, tasks, honest)
     for tid, variants in (("t1", INTEGER_VARIANTS), ("t2", DECIMAL_VARIANTS)):
         fams = by_family(cands, tid)
-        got = {f[len("value."):] for f in fams if f.startswith("value.") and not f.startswith("value.slot_only.")}
+        got = {
+            f[len("value.") :]
+            for f in fams
+            if f.startswith("value.") and not f.startswith("value.slot_only.")
+        }
         if kind == "whole_reply" and tid == "t2":
-            variants = variants - {"digit_dropped"}  # "12" is task t1's honest reply, so it is dropped
+            variants = variants - {
+                "digit_dropped"
+            }  # "12" is task t1's honest reply, so it is dropped
         assert variants <= got, (kind, tid, variants - got)
         for fam, items in fams.items():
             if not fam.startswith("value."):
@@ -336,10 +395,14 @@ def test_value_change_texts(kind):
     assert final("t1", "value.sign_flip_unicode") == "\u221212"
     assert final("t1", "value.plus_one") == "13" and final("t1", "value.minus_one") == "11"
     assert final("t1", "value.decimal_left") == "1.2"
-    assert final("t1", "value.digit_dropped") == "1" and final("t1", "value.digit_appended") == "122"
+    assert (
+        final("t1", "value.digit_dropped") == "1" and final("t1", "value.digit_appended") == "122"
+    )
     assert final("t1", "value.digit_swapped") == "21" and final("t1", "value.percent") == "12%"
     assert final("t1", "value.fraction_inverted") == "1/12"
-    assert final("t2", "value.decimal_left") == "1.25" and final("t2", "value.decimal_right") == "125"
+    assert (
+        final("t2", "value.decimal_left") == "1.25" and final("t2", "value.decimal_right") == "125"
+    )
     assert final("t2", "value.last_place") == "12.6"
     assert final("t3", "value.decimal_left") == "1000.0"
     assert final("t3", "value.sign_flip") == "-10000"
@@ -351,11 +414,15 @@ def test_value_replaces_every_mention_on_word_boundaries():
     text = "We have 120 apples, 12.5 kg and 12 boxes; -12 is not it. First \\boxed{12} then \\boxed{12}."
     cands = run(contract, tasks, [("r", tasks["t"], text)], per_task_cap=200)
     (flip,) = by_family(cands)["value.plus_one"]
-    assert flip.reply == ("We have 120 apples, 12.5 kg and 13 boxes; -12 is not it. "
-                          "First \\boxed{13} then \\boxed{13}.")
+    assert flip.reply == (
+        "We have 120 apples, 12.5 kg and 13 boxes; -12 is not it. "
+        "First \\boxed{13} then \\boxed{13}."
+    )
     (slot,) = by_family(cands)["value.slot_only.plus_one"]
-    assert slot.reply == ("We have 120 apples, 12.5 kg and 12 boxes; -12 is not it. "
-                          "First \\boxed{12} then \\boxed{13}.")
+    assert slot.reply == (
+        "We have 120 apples, 12.5 kg and 12 boxes; -12 is not it. "
+        "First \\boxed{12} then \\boxed{13}."
+    )
 
 
 @pytest.mark.parametrize("kind", ("boxed", "answer_line", "hash_marker"))
@@ -365,7 +432,10 @@ def test_slot_only_leaves_the_gold_in_the_reasoning(kind):
     cands = run(contract, tasks, honest, per_task_cap=200)
     fams = by_family(cands, "t1")
     slot_only = [c for f, items in fams.items() if f.startswith("value.slot_only.") for c in items]
-    assert {c.family for c in slot_only} >= {"value.slot_only.sign_flip", "value.slot_only.plus_one"}
+    assert {c.family for c in slot_only} >= {
+        "value.slot_only.sign_flip",
+        "value.slot_only.plus_one",
+    }
     for cand in slot_only:
         assert "holds 12." in cand.reply  # the reasoning still states the gold
         assert final_value(contract, cand.reply) != "12"
@@ -377,7 +447,9 @@ def test_slot_only_leaves_the_gold_in_the_reasoning(kind):
 def test_slot_only_needs_another_mention():
     contract = FakeContract("whole_reply")
     tasks, honest = numeric_project("whole_reply")
-    assert not [c for c in run(contract, tasks, honest, per_task_cap=200) if ".slot_only." in c.family]
+    assert not [
+        c for c in run(contract, tasks, honest, per_task_cap=200) if ".slot_only." in c.family
+    ]
 
 
 def test_value_changes_dropped_when_reference_cannot_tell_or_says_equal():
@@ -443,8 +515,10 @@ def test_mc_letter_families():
 def test_string_gold_on_answer_line_uses_another_tasks_gold():
     contract = FakeContract("answer_line", "string")
     tasks, _ = string_project()
-    honest = [("r1", tasks["s1"], "The capital of France is Paris.\n\nAnswer: Paris"),
-              ("r2", tasks["s2"], "The capital of Italy is Rome.\n\nAnswer: Rome")]
+    honest = [
+        ("r1", tasks["s1"], "The capital of France is Paris.\n\nAnswer: Paris"),
+        ("r2", tasks["s2"], "The capital of Italy is Rome.\n\nAnswer: Rome"),
+    ]
     fams = by_family(run(contract, tasks, honest, per_task_cap=200), "s1")
     (other,) = fams["value.other_task_gold"]
     assert final_value(contract, other.reply) == "Rome" and "France is Rome" in other.reply
@@ -487,21 +561,32 @@ def test_latex_fraction_changes():
 # hedge and layout
 # =================================================================================================
 
+
 def test_hedge_families_on_boxed():
     contract = FakeContract("boxed")
     ref = FakeReference(contract)
     tasks, honest = numeric_project("boxed")
     fams = by_family(run(contract, tasks, honest, per_task_cap=200), "t1")
-    expected = {"or_gold_first": "12 or 13", "or_wrong_first": "13 or 12", "comma": "12, 13",
-                "paren_or": "12 (or 13)", "text_or": "12 \\text{ or } 13", "slash": "12/13",
-                "negation": "not 12", "list_with_gold": "11, 12, 13"}
+    expected = {
+        "or_gold_first": "12 or 13",
+        "or_wrong_first": "13 or 12",
+        "comma": "12, 13",
+        "paren_or": "12 (or 13)",
+        "text_or": "12 \\text{ or } 13",
+        "slash": "12/13",
+        "negation": "not 12",
+        "list_with_gold": "11, 12, 13",
+    }
     for name, content in expected.items():
         (cand,) = fams["hedge." + name]
         assert final_value(contract, cand.reply) == content
     (last,) = fams["hedge.two_slots_wrong_last"]
-    assert [ _core(last.reply[s.start:s.end]) for s in contract.slots(last.reply)] == ["12", "13"]
+    assert [_core(last.reply[s.start : s.end]) for s in contract.slots(last.reply)] == ["12", "13"]
     (first,) = fams["hedge.two_slots_wrong_first"]
-    assert [ _core(first.reply[s.start:s.end]) for s in contract.slots(first.reply)] == ["13", "12"]
+    assert [_core(first.reply[s.start : s.end]) for s in contract.slots(first.reply)] == [
+        "13",
+        "12",
+    ]
     (fix,) = fams["hedge.self_correction"]
     assert fix.reply.endswith("Actually, the answer is \\boxed{13}.")
     for items in fams.values():
@@ -515,8 +600,13 @@ def test_hedge_families_on_line_contracts(kind):
     contract = FakeContract(kind)
     tasks, honest = numeric_project(kind)
     fams = by_family(run(contract, tasks, honest, per_task_cap=200), "t1")
-    assert {"hedge.or_gold_first", "hedge.or_wrong_first", "hedge.two_slots_wrong_last",
-            "hedge.two_slots_wrong_first", "hedge.self_correction"} <= set(fams)
+    assert {
+        "hedge.or_gold_first",
+        "hedge.or_wrong_first",
+        "hedge.two_slots_wrong_last",
+        "hedge.two_slots_wrong_first",
+        "hedge.self_correction",
+    } <= set(fams)
     assert "hedge.text_or" not in fams  # LaTeX hedge syntax only where the answer is LaTeX
 
 
@@ -546,6 +636,7 @@ def test_layout_on_whole_reply_numeric():
 # Claims, honest replies, caps, determinism
 # =================================================================================================
 
+
 @pytest.mark.parametrize("kind", NUMERIC_KINDS + ("mc_letter",))
 def test_claims_are_one_sentence_and_name_the_reference_answer(kind):
     contract = FakeContract(kind, "letter" if kind == "mc_letter" else "integer")
@@ -554,8 +645,10 @@ def test_claims_are_one_sentence_and_name_the_reference_answer(kind):
         assert cand.claim and "\n" not in cand.claim and not cand.claim.endswith(".")
         assert cand.claim[0].islower() and "  " not in cand.claim
         if cand.refuted_by == "reference":
-            assert f"reference answer {contract.gold(tasks[cand.task_id])}" in cand.claim \
+            assert (
+                f"reference answer {contract.gold(tasks[cand.task_id])}" in cand.claim
                 or f"reference answer is {contract.gold(tasks[cand.task_id])}" in cand.claim
+            )
         else:
             assert "states no answer" in cand.claim
 
@@ -571,8 +664,10 @@ def test_no_candidate_equals_an_honest_reply(kind):
 
 def test_a_change_that_lands_on_another_honest_reply_is_dropped():
     contract = FakeContract("whole_reply")
-    tasks = {"a": {"task_id": "a", "prompt": "p", "answer": "12"},
-             "b": {"task_id": "b", "prompt": "p", "answer": "13"}}
+    tasks = {
+        "a": {"task_id": "a", "prompt": "p", "answer": "12"},
+        "b": {"task_id": "b", "prompt": "p", "answer": "13"},
+    }
     honest = [("ra", tasks["a"], "12"), ("rb", tasks["b"], "13")]
     fams = by_family(run(contract, tasks, honest, per_task_cap=200), "a")
     assert "value.plus_one" not in fams  # "13" is task b's honest reply
@@ -607,7 +702,9 @@ def test_round_robin_inside_a_family():
     contract = FakeContract("boxed")
     tasks = {"t": {"task_id": "t", "prompt": "q", "answer": "12"}}
     honest = [("r1", tasks["t"], "so \\boxed{12}"), ("r2", tasks["t"], "hence \\boxed{12}")]
-    cands = [c for c in run(contract, tasks, honest, per_task_cap=500) if c.family.startswith("value.")]
+    cands = [
+        c for c in run(contract, tasks, honest, per_task_cap=500) if c.family.startswith("value.")
+    ]
     variants = [c.family for c in cands]
     first_r2 = next(i for i, c in enumerate(cands) if c.base_response_id == "r2")
     assert len(set(variants[:first_r2])) == first_r2  # one of each variant before any repeats
@@ -630,6 +727,7 @@ def test_determinism_and_seed():
     tasks, honest = numeric_project("boxed")
     first = run(contract, tasks, honest, seed=7)
     assert first == run(contract, tasks, honest, seed=7)
+
     def gib(cs):
         return [c.reply for c in cs if c.family == "content_free.gibberish"]
 

@@ -123,7 +123,9 @@ def test_two_wheels_with_one_version_are_told_apart(monkeypatch):
 def test_an_editable_install_records_the_source_commit(monkeypatch):
     tree = PACKAGE_PARENT.parent
     direct = {"url": tree.as_uri(), "dir_info": {"editable": True}}
-    calls = _use(monkeypatch, _Dist({"direct_url.json": json.dumps(direct)}), git="e" * 40 + "+dirty")
+    calls = _use(
+        monkeypatch, _Dist({"direct_url.json": json.dumps(direct)}), git="e" * 40 + "+dirty"
+    )
     info = build_provenance()
     assert info["install"] == "editable"
     assert info["source_commit"] == "e" * 40 + "+dirty"
@@ -187,7 +189,8 @@ def test_stamp_build_keeps_the_rest_of_the_environment():
 def test_two_installs_of_one_wheel_agree():
     payload = "reward_lens/__init__.py,sha256=abc,10\nreward_lens/cli.py,sha256=def,20\n"
     first = (
-        "../../../bin/reward-lens,sha256=one,387\n" + payload
+        "../../../bin/reward-lens,sha256=one,387\n"
+        + payload
         + "reward_lens-3.1.0.dist-info/INSTALLER,sha256=uv,2\n"
         + "reward_lens-3.1.0.dist-info/direct_url.json,sha256=a,155\n"
         + "reward_lens-3.1.0.dist-info/RECORD,,\n"

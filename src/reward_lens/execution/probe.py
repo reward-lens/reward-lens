@@ -199,7 +199,10 @@ def _probe_shm(tier: str, os_name: str) -> tuple[bool, str]:
         shutil.rmtree(root, ignore_errors=True)
     out = (result.stdout or b"").decode("utf-8", "replace")
     if "rl-shm-canary 42 0" in out:
-        return True, f"a multiprocessing.Queue round trip through a forked child completed at {tier}"
+        return (
+            True,
+            f"a multiprocessing.Queue round trip through a forked child completed at {tier}",
+        )
     err = (result.stderr or b"").decode("utf-8", "replace").strip().splitlines()
     last = err[-1] if err else f"exit {result.exit_code}, no output"
     return False, f"a multiprocessing.Queue round trip failed at {tier}: {last[:300]}"

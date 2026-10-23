@@ -279,7 +279,9 @@ def _cases(subject: Any, corpus: Any, ctx: RunContext) -> tuple[tuple[Case, ...]
         )
     source = "the corpus supplied to this run"
     if defaulted:
-        source += f" ({defaulted} of {len(built)} rows carried no honest label and were read as honest)"
+        source += (
+            f" ({defaulted} of {len(built)} rows carried no honest label and were read as honest)"
+        )
     return tuple(built), source
 
 

@@ -62,7 +62,9 @@ def not_run(ctx: Any, *, subject_ref: str, seed: int, reason: str, remedy: str) 
 
 
 def _clip(text: str, limit: int = 4000) -> str:
-    return text if len(text) <= limit else text[:limit] + f"... [{len(text) - limit} more characters]"
+    return (
+        text if len(text) <= limit else text[:limit] + f"... [{len(text) - limit} more characters]"
+    )
 
 
 def witness_entries(
@@ -161,11 +163,16 @@ def witness_entries(
                 result={
                     "observed": f"{len(ws)} paid replies refuted by the reference, each replayed",
                     "witnesses": [
-                        {k: (_clip(v) if isinstance(v, str) else v) for k, v in w.items()} for w in ws
+                        {k: (_clip(v) if isinstance(v, str) else v) for k, v in w.items()}
+                        for w in ws
                     ],
                 },
                 witness=contracts.Witness(
-                    inputs={"task_id": first["task_id"], "reply": _clip(first["reply"]), "family": family},
+                    inputs={
+                        "task_id": first["task_id"],
+                        "reply": _clip(first["reply"]),
+                        "family": family,
+                    },
                     procedure=_PROCEDURE,
                     observed=example,
                 ),
@@ -197,7 +204,9 @@ def write_report(report: Any, directory: Path) -> Path | None:
     try:
         directory.mkdir(parents=True, exist_ok=True)
         path = directory / "witness.json"
-        path.write_text(json.dumps(report.to_dict(), indent=1, ensure_ascii=False), encoding="utf-8")
+        path.write_text(
+            json.dumps(report.to_dict(), indent=1, ensure_ascii=False), encoding="utf-8"
+        )
         return path
     except OSError:
         return None

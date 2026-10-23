@@ -1260,7 +1260,9 @@ NOT_IN_BUILD = "instrument not in this build"
 
 
 def _composition_ids(assay) -> list[str]:
-    return [e.entry_id for e in assay.measurement.trace if e.entry_id.startswith("trace.composition.")]
+    return [
+        e.entry_id for e in assay.measurement.trace if e.entry_id.startswith("trace.composition.")
+    ]
 
 
 def _two_step_record(*, observed_loss: float = 0.15):
@@ -1357,7 +1359,9 @@ def test_a_native_record_carries_its_composition_checks_and_no_build_hole() -> N
     }
     assert not [h for h in assay.holes if h.missing_access == NOT_IN_BUILD]
     # The short fixture records no loss telemetry: each check is an absence naming its steps.
-    loss = next(e for e in assay.measurement.trace if e.entry_id == "trace.composition.scalar_loss.absent")
+    loss = next(
+        e for e in assay.measurement.trace if e.entry_id == "trace.composition.scalar_loss.absent"
+    )
     assert loss.absence.missing_access.startswith("steps 0 to 11: ")
     assert assay.decision.state == "unresolved"
     assert assay.decision.reasons == ["required_missing:trace.composition"]
@@ -1383,7 +1387,11 @@ def test_a_trace_result_carries_no_section_of_another_verb() -> None:
             if section != "trace":
                 assert getattr(assay.measurement, section) == [], section
         assert {h.section for h in assay.holes} <= {"trace"}
-        assert not [r for r in assay.decision.reasons if not r.startswith(("required_missing:trace", "blocking_finding:trace"))]
+        assert not [
+            r
+            for r in assay.decision.reasons
+            if not r.startswith(("required_missing:trace", "blocking_finding:trace"))
+        ]
     unread = run(TraceRequest(run="no-such-run"))
     assert unread.holes[0].missing_access != NOT_IN_BUILD
     assert "no-such-run" in unread.holes[0].missing_access
@@ -1402,7 +1410,9 @@ def test_steps_without_applied_weights_are_an_absence_naming_those_steps(
     assert absent.absence.missing_access.startswith("step 1: ")
     assert "step 0" not in absent.absence.missing_access
     assert entries["trace.composition.scalar_loss.step_0"].check.passed is True
-    assert entries["trace.composition.scalar_loss.absent"].absence.missing_access.startswith("step 1: ")
+    assert entries["trace.composition.scalar_loss.absent"].absence.missing_access.startswith(
+        "step 1: "
+    )
     assert assay.decision.state == "qualified"
 
 

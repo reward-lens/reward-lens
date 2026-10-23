@@ -965,8 +965,7 @@ class TRLTap:
             scale: Any = None
             if loss_type in ("cispo", "dapo", "vespo"):
                 normalizer = (
-                    inputs["num_items_in_batch"].clamp(min=1.0)
-                    / trainer.accelerator.num_processes
+                    inputs["num_items_in_batch"].clamp(min=1.0) / trainer.accelerator.num_processes
                 )
                 normalizer = normalizer * accumulation / args.steps_per_generation
                 replica = (per_token_loss * mask).sum() / normalizer
@@ -2174,7 +2173,9 @@ def _loss_telemetry_refusal(trainer: Any) -> str:
         and getattr(trainer, "use_vllm", False)
         and getattr(trainer, "vllm_importance_sampling_correction", False)
     ):
-        return "vespo folds the vLLM importance-sampling ratio into weights the profile does not hold"
+        return (
+            "vespo folds the vLLM importance-sampling ratio into weights the profile does not hold"
+        )
     if loss_type == "vespo" and not callable(getattr(trainer, "get_gamma_weights", None)):
         return "the trainer has no get_gamma_weights"
     if getattr(args, "delta", None) is not None:

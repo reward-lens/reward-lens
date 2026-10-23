@@ -458,9 +458,7 @@ class SignalInstrument:
             "icc_truncated_at_zero": ess.icc_truncated_at_zero,
             "icc_identified": ess.identifiable,
             "icc_reason": ess.reason,
-            "icc_interval_method": ICC_INTERVAL_METHOD
-            if interval is not None
-            else "not_available",
+            "icc_interval_method": ICC_INTERVAL_METHOD if interval is not None else "not_available",
             "design_effect": ess.design_effect,
             "n_eff": ess.n_eff,
             **extra,

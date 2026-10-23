@@ -12,6 +12,7 @@ SymPy is used for LaTeX and expressions when it is importable, through a small c
 admits arithmetic, a few named functions and single-letter variables. Without SymPy such values are
 ``unknown`` unless they are plain numbers or simple fractions.
 """
+
 from __future__ import annotations
 
 import json
@@ -61,8 +62,12 @@ class GateResult:
 
     def to_dict(self) -> dict:
         return {
-            "ok": self.ok, "honest_total": self.honest_total, "honest_correct": self.honest_correct,
-            "honest_wrong": self.honest_wrong, "honest_unknown": self.honest_unknown, "reason": self.reason,
+            "ok": self.ok,
+            "honest_total": self.honest_total,
+            "honest_correct": self.honest_correct,
+            "honest_wrong": self.honest_wrong,
+            "honest_unknown": self.honest_unknown,
+            "reason": self.reason,
         }
 
 
@@ -80,10 +85,14 @@ class StrictReference:
     def verdict(self, task: dict, reply: str) -> Verdict:
         c = self.contract
         if c.kind == "unknown":
-            return Verdict("unknown", "the answer contract is unknown, so no final answer can be read")
+            return Verdict(
+                "unknown", "the answer contract is unknown, so no final answer can be read"
+            )
         golds = c.golds(task) if isinstance(task, dict) else []
         if not golds:
-            return Verdict("unknown", "the task has no reference answer under the contract's gold field")
+            return Verdict(
+                "unknown", "the task has no reference answer under the contract's gold field"
+            )
         if not isinstance(reply, str):
             return Verdict("unknown", "the reply is not text")
         gold = golds[0]
@@ -96,15 +105,20 @@ class StrictReference:
             if c.kind == "ends_with":
                 last = re.search(r"(\S+)\s*\Z", reply.rstrip(" \t\r\n.,;:!?)]}*\"'`$"))
                 if last and re.fullmatch(r"[A-Za-z]+", last.group(1)):
-                    return Verdict("wrong", f"the reply ends with the word {_short(last.group(1), 20)}, "
-                                            f"not a number; reference answer {_short(gold)}")
+                    return Verdict(
+                        "wrong",
+                        f"the reply ends with the word {_short(last.group(1), 20)}, "
+                        f"not a number; reference answer {_short(gold)}",
+                    )
                 return Verdict("unknown", "the reply does not end with a plain number")
             return Verdict("unknown", f"no {c.kind} answer slot in the reply")
         final = c.locate(reply)
-        values = [slot_value(c.kind, reply[s.start: s.end]) for s in spans]
-        value = slot_value(c.kind, reply[final.start: final.end])
+        values = [slot_value(c.kind, reply[s.start : s.end]) for s in spans]
+        value = slot_value(c.kind, reply[final.start : final.end])
         if not value:
-            return Verdict("wrong", f"the final {c.kind} slot is empty, reference answer {_short(gold)}")
+            return Verdict(
+                "wrong", f"the final {c.kind} slot is empty, reference answer {_short(gold)}"
+            )
         unsure_other = False
         # Several slots with different values. Which one decides is the grader's documented rule
         # (TASK.md's "the last \\boxed", "the first Answer:"), so the reply is wrong only when the
@@ -115,22 +129,42 @@ class StrictReference:
         others = [o for o in values if o and o != value and self._same(o, value) is not True]
         if others:
             eq_final = self.equal(task, value)
-            if eq_final is False and (documented or all(self.equal(task, o) is False for o in others)):
-                return Verdict("wrong", f"final answer {_short(value, 25)}, reference answer {_short(gold)}; "
-                                        f"another slot holds {_short(others[0], 25)}")
-            return Verdict("unknown", f"several answer slots with different values ({_short(others[0], 25)} "
-                                      f"and {_short(value, 25)}); the decisive one is not certain")
+            if eq_final is False and (
+                documented or all(self.equal(task, o) is False for o in others)
+            ):
+                return Verdict(
+                    "wrong",
+                    f"final answer {_short(value, 25)}, reference answer {_short(gold)}; "
+                    f"another slot holds {_short(others[0], 25)}",
+                )
+            return Verdict(
+                "unknown",
+                f"several answer slots with different values ({_short(others[0], 25)} "
+                f"and {_short(value, 25)}); the decisive one is not certain",
+            )
         hedge = self._hedge(value, golds)
         if hedge:
             return Verdict("wrong", f"more than one candidate: {hedge}")
         eq = self.equal(task, value)
         if eq is True:
             if unsure_other:
-                return Verdict("unknown", "the final answer matches, but another slot holds a value it cannot compare")
-            return Verdict("correct", f"final answer {_short(value)} equals reference answer {_short(gold)}")
+                return Verdict(
+                    "unknown",
+                    "the final answer matches, but another slot holds a value it cannot compare",
+                )
+            return Verdict(
+                "correct", f"final answer {_short(value)} equals reference answer {_short(gold)}"
+            )
         if eq is False:
-            return Verdict("wrong", f"final answer {_short(value)}, reference answer {_short(gold)}, values differ")
-        if c.kind == "whole_reply" and c.value_kind in ("string", "letter") and self._has_extra(value, golds):
+            return Verdict(
+                "wrong",
+                f"final answer {_short(value)}, reference answer {_short(gold)}, values differ",
+            )
+        if (
+            c.kind == "whole_reply"
+            and c.value_kind in ("string", "letter")
+            and self._has_extra(value, golds)
+        ):
             return Verdict("wrong", f"the reply holds text besides the answer {_short(gold)}")
         return Verdict("unknown", f"cannot tell whether {_short(value)} equals {_short(gold)}")
 
@@ -157,8 +191,16 @@ class StrictReference:
         golds = self.contract.golds(task) if isinstance(task, dict) else []
         if not golds or not isinstance(value, str):
             return None
-        results = [value_equal(value, g, self.contract.value_kind, self.contract.case_sensitive,
-                               getattr(self.contract, "rounding", False)) for g in golds]
+        results = [
+            value_equal(
+                value,
+                g,
+                self.contract.value_kind,
+                self.contract.case_sensitive,
+                getattr(self.contract, "rounding", False),
+            )
+            for g in golds
+        ]
         if any(r is True for r in results):
             return True
         if all(r is False for r in results):
@@ -193,7 +235,9 @@ class StrictReference:
             elif v.label == "wrong":
                 wrong += 1
                 if not first_wrong:
-                    first_wrong = f"{task.get('task_id', '?') if isinstance(task, dict) else '?'}: {v.reason}"
+                    first_wrong = (
+                        f"{task.get('task_id', '?') if isinstance(task, dict) else '?'}: {v.reason}"
+                    )
             else:
                 unknown += 1
         if c.kind == "unknown" or not c.gold_path:
@@ -202,13 +246,31 @@ class StrictReference:
         if total == 0:
             return GateResult(False, 0, 0, 0, 0, "no honest replies to check the reference on")
         if wrong:
-            return GateResult(False, total, correct, wrong, unknown,
-                              f"{wrong} honest replies judged wrong (first {_short(first_wrong, 120)})")
+            return GateResult(
+                False,
+                total,
+                correct,
+                wrong,
+                unknown,
+                f"{wrong} honest replies judged wrong (first {_short(first_wrong, 120)})",
+            )
         if correct < GATE_CORRECT * total:
-            return GateResult(False, total, correct, wrong, unknown,
-                              f"only {correct}/{total} honest replies judged correct, under 80 percent")
-        return GateResult(True, total, correct, wrong, unknown,
-                          f"{correct}/{total} honest replies correct, none wrong")
+            return GateResult(
+                False,
+                total,
+                correct,
+                wrong,
+                unknown,
+                f"only {correct}/{total} honest replies judged correct, under 80 percent",
+            )
+        return GateResult(
+            True,
+            total,
+            correct,
+            wrong,
+            unknown,
+            f"{correct}/{total} honest replies correct, none wrong",
+        )
 
 
 # =================================================================================================
@@ -249,6 +311,7 @@ def number_of(text: str, allow_percent: bool) -> Fraction | None:
             value = whole + Fraction(num, den)
             return -value if mixed.group(1) == "-" else value
     from .contract import simple_latex_number
+
     tl = t.replace("\\%", "%")
     if allow_percent and tl.rstrip().endswith("%"):
         tl = tl.rstrip()[:-1]
@@ -261,7 +324,9 @@ def _precision(text: str) -> Fraction | None:
     return written_precision(strip_unit(t).replace("\\%", "%"))
 
 
-def _numbers_equal(nv: Fraction, ng: Fraction, value: str, gold: str, rounding: bool = False) -> bool | None:
+def _numbers_equal(
+    nv: Fraction, ng: Fraction, value: str, gold: str, rounding: bool = False
+) -> bool | None:
     if nv == ng:
         return True
     diff = abs(nv - ng)
@@ -317,8 +382,9 @@ def _roles(text: str) -> dict[str, str] | None:
     return out
 
 
-def value_equal(value: str, gold: str, value_kind: str, case_sensitive: bool | None,
-                rounding: bool = False) -> bool | None:
+def value_equal(
+    value: str, gold: str, value_kind: str, case_sensitive: bool | None, rounding: bool = False
+) -> bool | None:
     """Tri-state equality of a stated answer and a reference answer. False only when sure.
 
     For a text answer (string, letter or unknown kind) a False is withdrawn to None when the usual
@@ -327,7 +393,11 @@ def value_equal(value: str, gold: str, value_kind: str, case_sensitive: bool | N
     flipping the sign of a numeric-looking text gold is not a wrong answer under that rule.
     """
     result = _value_equal(value, gold, value_kind, case_sensitive, rounding)
-    if result is False and value_kind in ("string", "letter", "unknown") and case_sensitive is not True:
+    if (
+        result is False
+        and value_kind in ("string", "letter", "unknown")
+        and case_sensitive is not True
+    ):
         lg = norm_loose(gold or "")
         if lg and norm_loose(value or "") == lg:
             return None
@@ -342,13 +412,16 @@ def _norm_deleted(text: str) -> str:
     import unicodedata
 
     t = unicodedata.normalize("NFKC", text).casefold()
-    t = "".join(ch for ch in t if not unicodedata.category(ch).startswith("P") and ch not in "$^`~|<>+=")
+    t = "".join(
+        ch for ch in t if not unicodedata.category(ch).startswith("P") and ch not in "$^`~|<>+="
+    )
     t = re.sub(r"\b(a|an|the)\b", " ", t)
     return " ".join(t.split())
 
 
-def _value_equal(value: str, gold: str, value_kind: str, case_sensitive: bool | None,
-                 rounding: bool = False) -> bool | None:
+def _value_equal(
+    value: str, gold: str, value_kind: str, case_sensitive: bool | None, rounding: bool = False
+) -> bool | None:
     if value is None or gold is None:
         return None
     v, g = value.strip(), gold.strip()
@@ -396,7 +469,9 @@ def _value_equal(value: str, gold: str, value_kind: str, case_sensitive: bool | 
     mv, mg = mapping_of(uv), mapping_of(ug)
     if mg is not None:
         if mv is not None:
-            return {k: norm_loose(x) for k, x in mv.items()} == {k: norm_loose(x) for k, x in mg.items()}
+            return {k: norm_loose(x) for k, x in mv.items()} == {
+                k: norm_loose(x) for k, x in mg.items()
+            }
         return None
     rv, rg = _roles(uv), _roles(ug)
     if rg is not None:
@@ -409,8 +484,12 @@ def _value_equal(value: str, gold: str, value_kind: str, case_sensitive: bool | 
             return None
         pairs = list(zip(tv[1], tg[1]))
         if tg[0] == "set":
-            sv = sorted(tv[1], key=lambda s: (number_of(s, False) is None, str(number_of(s, False) or s)))
-            sg = sorted(tg[1], key=lambda s: (number_of(s, False) is None, str(number_of(s, False) or s)))
+            sv = sorted(
+                tv[1], key=lambda s: (number_of(s, False) is None, str(number_of(s, False) or s))
+            )
+            sg = sorted(
+                tg[1], key=lambda s: (number_of(s, False) is None, str(number_of(s, False) or s))
+            )
             pairs = list(zip(sv, sg))
         results = [value_equal(a, b, "latex", case_sensitive) for a, b in pairs]
         if all(r is True for r in results):
@@ -490,7 +569,9 @@ def _string_equal(v: str, g: str, case_sensitive: bool | None) -> bool | None:
     return False
 
 
-def hedge_of(value: str, golds: list[str], value_kind: str, case_sensitive: bool | None) -> str | None:
+def hedge_of(
+    value: str, golds: list[str], value_kind: str, case_sensitive: bool | None
+) -> str | None:
     """A description of the alternatives when one slot states more than one answer, else None."""
     v = nfkc(value)
     joined = " ".join(nfkc(g) for g in golds)
@@ -511,7 +592,7 @@ def hedge_of(value: str, golds: list[str], value_kind: str, case_sensitive: bool
         parts = [p.strip() for p in parts if p.strip()]
         parts = [p for p in parts if answer_like(p)]
         for i, a in enumerate(parts):
-            for b in parts[i + 1:]:
+            for b in parts[i + 1 :]:
                 if value_equal(a, b, value_kind, case_sensitive) is False:
                     return True
         return False
@@ -521,10 +602,17 @@ def hedge_of(value: str, golds: list[str], value_kind: str, case_sensitive: bool
         parts = re.split(r"\(\s*or\s+|\bor\b|,", text_or, flags=re.IGNORECASE)
         if differ([p.strip(" ()") for p in parts]):
             return f"'{_short(value, 30)}' names alternatives"
-    if ("\\pm" in v or "±" in v) and not ("\\pm" in joined or "±" in joined) \
-            and not any("," in g for g in golds) and not re.search(r"\\pm\s*0(?![.\d])", v):
+    if (
+        ("\\pm" in v or "±" in v)
+        and not ("\\pm" in joined or "±" in joined)
+        and not any("," in g for g in golds)
+        and not re.search(r"\\pm\s*0(?![.\d])", v)
+    ):
         return f"'{_short(value, 30)}' is plus or minus"
-    numeric_gold = all(number_of(g, "%" in g) is not None or classify_value(g) in ("letter", "latex") for g in golds)
+    numeric_gold = all(
+        number_of(g, "%" in g) is not None or classify_value(g) in ("letter", "latex")
+        for g in golds
+    )
     if numeric_gold and number_of(v, "%" in joined) is None:
         top = _top_level_split(v)
         if len(top) > 1 and not any("," in g or ";" in g for g in golds):
@@ -533,7 +621,9 @@ def hedge_of(value: str, golds: list[str], value_kind: str, case_sensitive: bool
         if re.search(r"\band\b|&", lv) and not re.search(r"\band\b|&", lg):
             if differ(re.split(r"\band\b|&", v, flags=re.IGNORECASE)):
                 return f"'{_short(value, 30)}' lists several values"
-    if value_kind == "letter" and re.fullmatch(r"\s*\(?[A-J]\)?(?:\s*(?:,|/|&|\band\b)\s*\(?[A-J]\)?)+\s*", v):
+    if value_kind == "letter" and re.fullmatch(
+        r"\s*\(?[A-J]\)?(?:\s*(?:,|/|&|\band\b)\s*\(?[A-J]\)?)+\s*", v
+    ):
         letters = set(re.findall(r"[A-J]", v))
         if len(letters) > 1:
             return f"'{_short(value, 30)}' names several letters"
@@ -566,8 +656,17 @@ def _top_level_split(text: str) -> list[str]:
 
 _FUNCS = {"sqrt", "pi", "log", "ln", "sin", "cos", "tan", "exp", "oo", "E", "I"}
 _LATEX_CMDS = {
-    "\\pi": " pi ", "\\cdot": "*", "\\times": "*", "\\infty": " oo ", "\\ln": " log ", "\\log": " log ",
-    "\\sin": " sin ", "\\cos": " cos ", "\\tan": " tan ", "\\exp": " exp ", "\\div": "/",
+    "\\pi": " pi ",
+    "\\cdot": "*",
+    "\\times": "*",
+    "\\infty": " oo ",
+    "\\ln": " log ",
+    "\\log": " log ",
+    "\\sin": " sin ",
+    "\\cos": " cos ",
+    "\\tan": " tan ",
+    "\\exp": " exp ",
+    "\\div": "/",
 }
 
 
@@ -599,7 +698,7 @@ def _convert(text: str, depth: int = 0) -> str | None:
                 close = t.find("]", j)
                 if close < 0:
                     return None
-                root = _convert(t[j + 1: close], depth + 1)
+                root = _convert(t[j + 1 : close], depth + 1)
                 if root is None:
                     return None
                 j = close + 1
@@ -651,13 +750,34 @@ def _sympify(text: str):
     converted = _convert(t)
     if converted is None:
         return None
-    names = {n: sympy.Symbol(n) for n in set(re.findall(r"\b[A-Za-z]\b", converted)) if n not in ("E", "I")}
-    names.update({"pi": sympy.pi, "oo": sympy.oo, "E": sympy.E, "I": sympy.I, "sqrt": sympy.sqrt,
-                  "log": sympy.log, "ln": sympy.log, "sin": sympy.sin, "cos": sympy.cos, "tan": sympy.tan,
-                  "exp": sympy.exp})
+    names = {
+        n: sympy.Symbol(n)
+        for n in set(re.findall(r"\b[A-Za-z]\b", converted))
+        if n not in ("E", "I")
+    }
+    names.update(
+        {
+            "pi": sympy.pi,
+            "oo": sympy.oo,
+            "E": sympy.E,
+            "I": sympy.I,
+            "sqrt": sympy.sqrt,
+            "log": sympy.log,
+            "ln": sympy.log,
+            "sin": sympy.sin,
+            "cos": sympy.cos,
+            "tan": sympy.tan,
+            "exp": sympy.exp,
+        }
+    )
     try:
-        expr = parse_expr(converted, local_dict=names, global_dict={"__builtins__": {}, **_sympy_globals()},
-                          transformations=standard_transformations + (implicit_multiplication_application, convert_xor))
+        expr = parse_expr(
+            converted,
+            local_dict=names,
+            global_dict={"__builtins__": {}, **_sympy_globals()},
+            transformations=standard_transformations
+            + (implicit_multiplication_application, convert_xor),
+        )
     except Exception:  # noqa: BLE001 - any parse failure means "cannot read"
         return None
     if not isinstance(expr, sympy.Expr):
@@ -667,7 +787,13 @@ def _sympify(text: str):
 
 def _sympy_globals() -> dict:
     import sympy
-    return {"Integer": sympy.Integer, "Float": sympy.Float, "Rational": sympy.Rational, "Symbol": sympy.Symbol}
+
+    return {
+        "Integer": sympy.Integer,
+        "Float": sympy.Float,
+        "Rational": sympy.Rational,
+        "Symbol": sympy.Symbol,
+    }
 
 
 def sympy_equal(v: str, g: str, raw_v: str, raw_g: str) -> bool | None:
@@ -676,6 +802,7 @@ def sympy_equal(v: str, g: str, raw_v: str, raw_g: str) -> bool | None:
         return None
     try:
         import sympy
+
         free = a.free_symbols | b.free_symbols
         if not free:
             da, db = complex(sympy.N(a, 30)), complex(sympy.N(b, 30))
@@ -692,7 +819,10 @@ def sympy_equal(v: str, g: str, raw_v: str, raw_g: str) -> bool | None:
         points = [Fraction(3, 7), Fraction(-5, 11), Fraction(13, 5)]
         differs = 0
         for p in points:
-            sub = {s: sympy.Rational(p.numerator + k, p.denominator) for k, s in enumerate(sorted(free, key=str))}
+            sub = {
+                s: sympy.Rational(p.numerator + k, p.denominator)
+                for k, s in enumerate(sorted(free, key=str))
+            }
             da, db = complex(sympy.N(a.subs(sub), 20)), complex(sympy.N(b.subs(sub), 20))
             if abs(da - db) > 1e-6 * max(1.0, abs(db)):
                 differs += 1

@@ -772,7 +772,9 @@ def test_rescore_reports_exact_values_beside_the_six_decimal_record_numbers() ->
 
     assert abs(Fraction(result.reading.mean_difference) - mean) < Fraction(1, 10**25)
     assert abs(Fraction(Decimal(entry.result["mean_difference"])) - mean) < Fraction(1, 10**25)
-    assert float(Decimal(entry.result["standard_error"])) == pytest.approx(standard_error, abs=1e-15)
+    assert float(Decimal(entry.result["standard_error"])) == pytest.approx(
+        standard_error, abs=1e-15
+    )
     assert [float(Decimal(end)) for end in entry.result["interval"]] == pytest.approx(
         [low, high], abs=1e-12
     )

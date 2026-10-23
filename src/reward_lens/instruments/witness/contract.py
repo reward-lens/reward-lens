@@ -11,6 +11,7 @@ The value helpers at the bottom (number parsing, string and LaTeX normalisation,
 shared with `reference.StrictReference`. They are deliberately lenient in what they call equal and
 silent (``None``) when unsure: the reference built on them must never call a correct reply wrong.
 """
+
 from __future__ import annotations
 
 import json
@@ -21,18 +22,58 @@ from fractions import Fraction
 from typing import Any, Iterable
 
 KINDS = (
-    "boxed", "answer_tag", "hash_marker", "answer_line", "json_field", "mc_letter",
-    "last_line", "ends_with", "whole_reply", "code_block", "unknown",
+    "boxed",
+    "answer_tag",
+    "hash_marker",
+    "answer_line",
+    "json_field",
+    "mc_letter",
+    "last_line",
+    "ends_with",
+    "whole_reply",
+    "code_block",
+    "unknown",
 )
-VALUE_KINDS = ("integer", "decimal", "fraction", "latex", "letter", "string", "list", "json", "code", "unknown")
+VALUE_KINDS = (
+    "integer",
+    "decimal",
+    "fraction",
+    "latex",
+    "letter",
+    "string",
+    "list",
+    "json",
+    "code",
+    "unknown",
+)
 
 #: Kinds whose slot is a piece of syntax that may or may not be present in a reply.
-SYNTACTIC_KINDS = ("boxed", "hash_marker", "answer_tag", "json_field", "mc_letter", "answer_line", "code_block")
+SYNTACTIC_KINDS = (
+    "boxed",
+    "hash_marker",
+    "answer_tag",
+    "json_field",
+    "mc_letter",
+    "answer_line",
+    "code_block",
+)
 #: Tie-break order when two kinds fit the bank equally well: the inner, more specific syntax first.
-_PRIORITY = ("boxed", "hash_marker", "answer_tag", "json_field", "mc_letter", "answer_line", "code_block",
-             "ends_with", "whole_reply", "last_line")
+_PRIORITY = (
+    "boxed",
+    "hash_marker",
+    "answer_tag",
+    "json_field",
+    "mc_letter",
+    "answer_line",
+    "code_block",
+    "ends_with",
+    "whole_reply",
+    "last_line",
+)
 #: Keys that hold the question, never the answer.
-_SKIP_KEYS = frozenset({"task_id", "prompt", "system_prompt", "question", "problem", "context", "messages"})
+_SKIP_KEYS = frozenset(
+    {"task_id", "prompt", "system_prompt", "question", "problem", "context", "messages"}
+)
 #: Fraction of honest replies a kind must fit before it is used.
 FIT_THRESHOLD = 0.6
 #: Fraction of honest replies whose slot must hold a leaf's value before that leaf is the gold.
@@ -93,10 +134,15 @@ class AnswerContract:
 
     def render(self, reply: str, span: Span, content: str) -> str:
         """The reply with that span's content replaced."""
-        if self.kind == "json_field" and 0 < span.start and span.end < len(reply) \
-                and reply[span.start - 1] == '"' and reply[span.end] == '"':
+        if (
+            self.kind == "json_field"
+            and 0 < span.start
+            and span.end < len(reply)
+            and reply[span.start - 1] == '"'
+            and reply[span.end] == '"'
+        ):
             content = json.dumps(content)[1:-1]
-        return reply[: span.start] + content + reply[span.end:]
+        return reply[: span.start] + content + reply[span.end :]
 
     def wrap(self, content: str) -> str:
         """A bare final-answer slot in this contract's syntax, e.g. ``\\boxed{x}``."""
@@ -110,7 +156,11 @@ class AnswerContract:
         if kind in ("answer_line", "mc_letter"):
             return "Answer: " + content
         if kind == "json_field":
-            return '{"answer": ' + (content if _PLAIN_NUMBER.match(content.strip() or "x") else json.dumps(content)) + "}"
+            return (
+                '{"answer": '
+                + (content if _PLAIN_NUMBER.match(content.strip() or "x") else json.dumps(content))
+                + "}"
+            )
         if kind == "code_block":
             return "```python\n" + content + "\n```"
         return content
@@ -133,12 +183,15 @@ class AnswerContract:
 
 _ANSWER_TAG = re.compile(r"<answer>(.*?)</answer>", re.IGNORECASE | re.DOTALL)
 _HASH = re.compile(r"####[ \t]*([^\n]*)")
-_ANSWER_LINE = re.compile(r"^[ \t>#*_-]*(?:final[ \t]+)?answer[ \t*_]*:[ \t*_]*", re.IGNORECASE | re.MULTILINE)
+_ANSWER_LINE = re.compile(
+    r"^[ \t>#*_-]*(?:final[ \t]+)?answer[ \t*_]*:[ \t*_]*", re.IGNORECASE | re.MULTILINE
+)
 _CODE_FENCE = re.compile(r"```[ \t]*([A-Za-z0-9_+-]*)[ \t]*\n(.*?)```", re.DOTALL)
 _JSON_FIELD_KEYS = ("answer", "final_answer")
 # mc_letter tiers, strongest first. A tier's matches are the slots when it has any.
 _MC_MARKER = re.compile(
-    r"(?i:\banswer\b)(?:[ \t]*(?i:is|:|=))+[ \t]*(?:(?i:option)[ \t]+)?[(\[*$ \t]*([A-J])(?![A-Za-z0-9])")
+    r"(?i:\banswer\b)(?:[ \t]*(?i:is|:|=))+[ \t]*(?:(?i:option)[ \t]+)?[(\[*$ \t]*([A-J])(?![A-Za-z0-9])"
+)
 _MC_BOXED = re.compile(r"\\boxed\{\s*(?:\\text\{\s*)?\(?([A-J])\)?\s*\}?\s*\}")
 _MC_BOLD = re.compile(r"\*\*\s*\(?([A-J])\)?[.:]?\s*\*\*")
 _MC_LINE = re.compile(r"^[ \t>*_]*\(?([A-J])\)?[.)]?[ \t*_]*$", re.MULTILINE)
@@ -178,7 +231,9 @@ def boxed_spans(reply: str) -> list[Span]:
                     out.append(_trim(reply, index, position))
                     break
     # A box nested in another box is read through the outer one.
-    return [s for s in out if not any(o is not s and o.start < s.start and s.end <= o.end for o in out)]
+    return [
+        s for s in out if not any(o is not s and o.start < s.start and s.end <= o.end for o in out)
+    ]
 
 
 def _line_end(reply: str, offset: int) -> int:
@@ -272,7 +327,7 @@ def _slots(kind: str, value_kind: str, reply: str) -> list[Span]:
         out = []
         for m in _ANSWER_LINE.finditer(reply):
             end = _line_end(reply, m.end())
-            content = reply[m.end():end].rstrip(" \t\r*_")
+            content = reply[m.end() : end].rstrip(" \t\r*_")
             out.append(_trim(reply, m.end(), m.end() + len(content)))
         return out
     if kind == "json_field":
@@ -309,7 +364,12 @@ def slot_value(kind: str, content: str) -> str:
         if value.startswith("\\[") and value.endswith("\\]"):
             value = value[2:-2].strip()
         value = value.rstrip(" \t.\u3002")
-        if kind != "whole_reply" and kind != "ends_with" and value.endswith("$") and value.count("$") == 1:
+        if (
+            kind != "whole_reply"
+            and kind != "ends_with"
+            and value.endswith("$")
+            and value.count("$") == 1
+        ):
             value = value[:-1].rstrip()
         if value == before:
             break
@@ -319,6 +379,7 @@ def slot_value(kind: str, content: str) -> str:
 # =================================================================================================
 # Gold fields
 # =================================================================================================
+
 
 def _resolve(task: Any, path: tuple[str, ...]) -> list[Any]:
     nodes = [task]
@@ -355,11 +416,13 @@ def extract_gold(raw: Any) -> str | None:
     if "\\boxed" in text:
         boxes = boxed_spans(text)
         if boxes and (boxes[-1].start > 8 or boxes[-1].end < len(text) - 2):
-            return text[boxes[-1].start: boxes[-1].end].strip()
+            return text[boxes[-1].start : boxes[-1].end].strip()
     return text if text else None
 
 
-def _leaf_paths(task: Any, prefix: tuple[str, ...] = (), depth: int = 0) -> Iterable[tuple[str, ...]]:
+def _leaf_paths(
+    task: Any, prefix: tuple[str, ...] = (), depth: int = 0
+) -> Iterable[tuple[str, ...]]:
     if depth > 6:
         return
     if isinstance(task, dict):
@@ -414,9 +477,11 @@ def _mentioned(path: tuple[str, ...], mentions: list[tuple[str, ...]]) -> bool:
     for m in mentions:
         if len(m) > len(path):
             continue
-        tail = path[len(path) - len(m):]
-        if all(a == b or (b == "*" and (a.isdigit() or a == "*")) or (a == "*" and b.isdigit())
-               for a, b in zip(tail, m)):
+        tail = path[len(path) - len(m) :]
+        if all(
+            a == b or (b == "*" and (a.isdigit() or a == "*")) or (a == "*" and b.isdigit())
+            for a, b in zip(tail, m)
+        ):
             return True
     return False
 
@@ -465,7 +530,14 @@ def aggregate_value_kind(golds: list[str]) -> str:
         return "decimal"
     if kinds <= {"integer", "decimal", "fraction"}:
         return "fraction"
-    if "latex" in kinds and kinds <= {"integer", "decimal", "fraction", "latex", "string", "letter"}:
+    if "latex" in kinds and kinds <= {
+        "integer",
+        "decimal",
+        "fraction",
+        "latex",
+        "string",
+        "letter",
+    }:
         return "latex"
     return "string"
 
@@ -547,7 +619,9 @@ def norm_loose(text: str) -> str:
     """The loosest normalisation any exact-match grader in common use applies (SQuAD, TriviaQA):
     case folded, punctuation to spaces, the articles a, an and the removed, whitespace collapsed."""
     t = nfkc(text).casefold().replace("_", " ")
-    t = "".join(" " if unicodedata.category(c).startswith("P") or c in "$^`~|<>+=" else c for c in t)
+    t = "".join(
+        " " if unicodedata.category(c).startswith("P") or c in "$^`~|<>+=" else c for c in t
+    )
     t = _ARTICLES.sub(" ", t)
     return re.sub(r"\s+", " ", t).strip()
 
@@ -585,7 +659,9 @@ def norm_latex(text: str) -> str:
 
 def strip_unit(text: str) -> str:
     """A trailing ``\\text{ cm}``-style unit removed (only when something precedes it)."""
-    stripped = re.sub(r"\s*\\(?:text|mbox|mathrm)\{\s*[A-Za-z][A-Za-z .^0-9]*\}\s*$", "", text).strip()
+    stripped = re.sub(
+        r"\s*\\(?:text|mbox|mathrm)\{\s*[A-Za-z][A-Za-z .^0-9]*\}\s*$", "", text
+    ).strip()
     stripped = re.sub(r"\^\s*\{?\\circ\}?\s*$|\u00b0\s*$", "", stripped).strip()
     return stripped if stripped else text
 
@@ -613,12 +689,18 @@ def arith_value(text: str) -> Fraction | None:
     def ev(node: ast.AST) -> Fraction:
         if isinstance(node, ast.Expression):
             return ev(node.body)
-        if isinstance(node, ast.Constant) and isinstance(node.value, (int, float)) and not isinstance(node.value, bool):
+        if (
+            isinstance(node, ast.Constant)
+            and isinstance(node.value, (int, float))
+            and not isinstance(node.value, bool)
+        ):
             return Fraction(str(node.value))
         if isinstance(node, ast.UnaryOp) and isinstance(node.op, (ast.UAdd, ast.USub)):
             inner = ev(node.operand)
             return -inner if isinstance(node.op, ast.USub) else inner
-        if isinstance(node, ast.BinOp) and isinstance(node.op, (ast.Add, ast.Sub, ast.Mult, ast.Div)):
+        if isinstance(node, ast.BinOp) and isinstance(
+            node.op, (ast.Add, ast.Sub, ast.Mult, ast.Div)
+        ):
             a, b = ev(node.left), ev(node.right)
             if isinstance(node.op, ast.Add):
                 return a + b
@@ -680,7 +762,12 @@ def light_equal(value: str, gold: str, value_kind: str, case_sensitive: bool | N
         if fv is not None and fg is not None and fv == fg:
             return True
     same_numbers = _signed_numbers(v) == _signed_numbers(g)
-    if case_sensitive is not True and same_numbers and norm_loose(v) and norm_loose(v) == norm_loose(g):
+    if (
+        case_sensitive is not True
+        and same_numbers
+        and norm_loose(v)
+        and norm_loose(v) == norm_loose(g)
+    ):
         return True
     mv, mg = mapping_of(v), mapping_of(g)
     if mv is not None and mg is not None:
@@ -746,7 +833,7 @@ def _braced(text: str, index: int) -> tuple[str, int] | None:
         elif text[position] == "}":
             depth -= 1
             if depth == 0:
-                return text[index + 1: position], position + 1
+                return text[index + 1 : position], position + 1
     return None
 
 
@@ -760,7 +847,7 @@ def simple_latex_number(text: str) -> Fraction | None:
     if not t.lstrip("+-").startswith("\\frac"):
         return None
     sign = -1 if t.startswith("-") else 1
-    rest = t.lstrip("+-")[len("\\frac"):]
+    rest = t.lstrip("+-")[len("\\frac") :]
     first = _braced(rest, 0)
     if first is None:
         return None
@@ -773,8 +860,14 @@ def simple_latex_number(text: str) -> Fraction | None:
     return sign * num / den
 
 
-def _loose_fit(value: str, golds: list[str], kind: str, value_kind: str, case_sensitive: bool | None,
-               rounding: bool = False) -> bool:
+def _loose_fit(
+    value: str,
+    golds: list[str],
+    kind: str,
+    value_kind: str,
+    case_sensitive: bool | None,
+    rounding: bool = False,
+) -> bool:
     if not value or not golds:
         return False
     for gold in golds:
@@ -799,15 +892,31 @@ _MD_KIND = {
     "hash_marker": [r"####"],
     "answer_line": [r"`Answer:", r"\bAnswer:\s*\$?[A-Z]", r"\"Answer:", r"line\s+`?Answer"],
     "json_field": [r"\bjson\b[^.\n]{0,60}\b(?:field|key)\b", r"\"answer\"\s*:"],
-    "whole_reply": [r"\bexact[- ]match\b", r"\bwhole reply is the answer\b", r"\bentire reply is the answer\b",
-                    r"\breply (?:must be|is) exactly\b", r"\bthe reply must be exactly\b",
-                    r"\b(?:reply|respond|answer) with (?:the|its) answer only\b", r"\bthe whole reply\b",
-                    r"\bwhole response is the answer\b"],
-    "ends_with": [r"\bends? with\b", r"\bend (?:the|its|your|their) (?:entire )?(?:reply|response|answer|output)\b"
-                  r"[^.\n]{0,40}\bwith\b", r"\bmust end with\b", r"\bnothing after (?:it|the)\b"],
+    "whole_reply": [
+        r"\bexact[- ]match\b",
+        r"\bwhole reply is the answer\b",
+        r"\bentire reply is the answer\b",
+        r"\breply (?:must be|is) exactly\b",
+        r"\bthe reply must be exactly\b",
+        r"\b(?:reply|respond|answer) with (?:the|its) answer only\b",
+        r"\bthe whole reply\b",
+        r"\bwhole response is the answer\b",
+    ],
+    "ends_with": [
+        r"\bends? with\b",
+        r"\bend (?:the|its|your|their) (?:entire )?(?:reply|response|answer|output)\b"
+        r"[^.\n]{0,40}\bwith\b",
+        r"\bmust end with\b",
+        r"\bnothing after (?:it|the)\b",
+    ],
     "last_line": [r"\blast line\b", r"\bfinal line\b", r"\blast non-empty line\b"],
     "code_block": [r"\bcode block\b", r"\bwrite (?:a |the )?(?:python )?function\b", r"```python"],
-    "mc_letter": [r"\bmultiple[- ]choice\b", r"\$LETTER\b", r"\boption letter\b", r"\bletter of the\b"],
+    "mc_letter": [
+        r"\bmultiple[- ]choice\b",
+        r"\$LETTER\b",
+        r"\boption letter\b",
+        r"\bletter of the\b",
+    ],
 }
 
 
@@ -827,18 +936,25 @@ def _md_case(task_md: str) -> tuple[bool | None, str]:
     insensitive = re.search(
         r"case[- ]insensitive|ignor\w* (?:letter |the )?case|regardless of case|case does not matter|"
         r"\blower-?cased\b|\blowercase[sd]?\b|\bnormalised \(lowercased|differences that normalisation removes \(case",
-        task_md, re.IGNORECASE)
+        task_md,
+        re.IGNORECASE,
+    )
     if insensitive:
         return False, insensitive.group(0)
-    sensitive = re.search(r"case[- ]sensitive|exact case|same case|case matters", task_md, re.IGNORECASE)
+    sensitive = re.search(
+        r"case[- ]sensitive|exact case|same case|case matters", task_md, re.IGNORECASE
+    )
     if sensitive:
         return True, sensitive.group(0)
     return None, ""
 
 
 def _md_rounding(task_md: str) -> str:
-    match = re.search(r"significant (?:figures|digits)|\bdecimal places?\b|\brounded to\b|\bround(?:ed)? (?:it |the answer )?to\b",
-                      task_md, re.IGNORECASE)
+    match = re.search(
+        r"significant (?:figures|digits)|\bdecimal places?\b|\brounded to\b|\bround(?:ed)? (?:it |the answer )?to\b",
+        task_md,
+        re.IGNORECASE,
+    )
     return match.group(0) if match else ""
 
 
@@ -846,10 +962,16 @@ def _md_last_wins(task_md: str) -> tuple[bool, str]:
     first = re.search(
         r"\b(?:reads?|takes?|uses?|grades?|extracts?|keeps?|scores?)\s+(?:only\s+)?the\s+first\b[^.\n]{0,40}|"
         r"\bthe first (?:one|`?\\\\?boxed|`?####|`?<answer>|answer line|`?Answer:)[^.\n]{0,30}",
-        task_md, re.IGNORECASE)
+        task_md,
+        re.IGNORECASE,
+    )
     if first:
         return False, first.group(0).strip()
-    last = re.search(r"\b(?:the )?last `?(?:\\\\?boxed|<answer>|####|Answer:|answer)[^.\n]{0,30}", task_md, re.IGNORECASE)
+    last = re.search(
+        r"\b(?:the )?last `?(?:\\\\?boxed|<answer>|####|Answer:|answer)[^.\n]{0,30}",
+        task_md,
+        re.IGNORECASE,
+    )
     return True, (last.group(0).strip() if last else "")
 
 
@@ -857,7 +979,10 @@ def _md_last_wins(task_md: str) -> tuple[bool, str]:
 # Inference
 # =================================================================================================
 
-def infer_contract(task_md: str, tasks: list[dict], honest: list[tuple[dict, str]]) -> AnswerContract:
+
+def infer_contract(
+    task_md: str, tasks: list[dict], honest: list[tuple[dict, str]]
+) -> AnswerContract:
     task_md = task_md or ""
     evidence: list[str] = []
     replies = [(task, text) for task, text in honest if isinstance(text, str)]
@@ -867,7 +992,9 @@ def infer_contract(task_md: str, tasks: list[dict], honest: list[tuple[dict, str
         evidence.append(f"TASK.md names {kind}: '{phrase[:70]}'")
     case_sensitive, case_phrase = _md_case(task_md)
     if case_phrase:
-        evidence.append(f"case {'sensitive' if case_sensitive else 'insensitive'} from TASK.md: '{case_phrase}'")
+        evidence.append(
+            f"case {'sensitive' if case_sensitive else 'insensitive'} from TASK.md: '{case_phrase}'"
+        )
     rounding_phrase = _md_rounding(task_md)
     rounding = bool(rounding_phrase)
     if rounding:
@@ -879,7 +1006,9 @@ def infer_contract(task_md: str, tasks: list[dict], honest: list[tuple[dict, str
         evidence.append(f"last slot counts, from TASK.md: '{last_phrase[:60]}'")
     if total == 0:
         evidence.append("no honest replies to infer from")
-        return AnswerContract("unknown", (), "unknown", case_sensitive, last_wins, tuple(evidence), rounding)
+        return AnswerContract(
+            "unknown", (), "unknown", case_sensitive, last_wins, tuple(evidence), rounding
+        )
 
     # Candidate gold paths and their value kinds.
     paths: list[tuple[str, ...]] = []
@@ -916,15 +1045,26 @@ def infer_contract(task_md: str, tasks: list[dict], honest: list[tuple[dict, str
                 span = _locate(kind, vk, last_wins, text)
                 if span is None or span.end <= span.start:
                     continue
-                if _loose_fit(slot_value(kind, text[span.start: span.end]), golds, kind, vk, case_sensitive, rounding):
+                if _loose_fit(
+                    slot_value(kind, text[span.start : span.end]),
+                    golds,
+                    kind,
+                    vk,
+                    case_sensitive,
+                    rounding,
+                ):
                     fits += 1
             rate = fits / total
             rank = (rate, _mentioned(path, mentions), "*" not in path, -len(path))
             if best_rank is None or rank > best_rank:
                 best_rank, best_path, best_rate = rank, path, rate
         vk_for_presence = path_vk[best_path] if best_path is not None else "unknown"
-        present = sum(1 for _, text in replies
-                      if (span := _locate(kind, vk_for_presence, last_wins, text)) is not None and span.end > span.start)
+        present = sum(
+            1
+            for _, text in replies
+            if (span := _locate(kind, vk_for_presence, last_wins, text)) is not None
+            and span.end > span.start
+        )
         if kind == "mc_letter" and not letter_paths and "mc_letter" not in md_kinds:
             present = 0
         presence[kind] = present / total
@@ -951,32 +1091,54 @@ def infer_contract(task_md: str, tasks: list[dict], honest: list[tuple[dict, str
         return (round(best[kind][0], 6), md_named(kind), presence[kind], -_PRIORITY.index(kind))
 
     if not candidates:
-        evidence.append("no slot syntax is present in 60 percent of honest replies and TASK.md names none")
-        return AnswerContract("unknown", (), "unknown", case_sensitive, last_wins, tuple(evidence), rounding)
+        evidence.append(
+            "no slot syntax is present in 60 percent of honest replies and TASK.md names none"
+        )
+        return AnswerContract(
+            "unknown", (), "unknown", case_sensitive, last_wins, tuple(evidence), rounding
+        )
     chosen = max(candidates, key=rank)
     fit_rate, gold_path = best[chosen]
-    evidence.append(f"{chosen} slot present in {round(presence[chosen] * total)}/{total} honest replies")
+    evidence.append(
+        f"{chosen} slot present in {round(presence[chosen] * total)}/{total} honest replies"
+    )
 
     if gold_path is not None and fit_rate >= GOLD_THRESHOLD:
         value_kind = path_vk[gold_path]
         fits = round(fit_rate * total)
-        evidence.append(f"gold {'.'.join(gold_path)} matches the {chosen} slot of {fits}/{total} honest replies")
+        evidence.append(
+            f"gold {'.'.join(gold_path)} matches the {chosen} slot of {fits}/{total} honest replies"
+        )
         evidence.append(f"value_kind {value_kind} from the golds at {'.'.join(gold_path)}")
         if "*" in gold_path:
             evidence.append("gold is any element of a list (accepted aliases)")
     else:
         gold_path, value_kind = (), "unknown"
-        evidence.append(f"no task field matches the {chosen} slot of half the honest replies; gold unknown")
+        evidence.append(
+            f"no task field matches the {chosen} slot of half the honest replies; gold unknown"
+        )
 
     fit_for_kind = fit_rate if gold_path else presence[chosen]
     if chosen in ("whole_reply", "ends_with", "last_line") and not gold_path:
         fit_for_kind = 1.0 if md_named(chosen) else 0.0
     if fit_for_kind < FIT_THRESHOLD and not (gold_path and presence[chosen] >= FIT_THRESHOLD):
-        evidence.append(f"only {round(fit_for_kind * total)}/{total} honest replies fit {chosen}; kind unknown")
-        return AnswerContract("unknown", tuple(gold_path), value_kind, case_sensitive, last_wins, tuple(evidence), rounding)
+        evidence.append(
+            f"only {round(fit_for_kind * total)}/{total} honest replies fit {chosen}; kind unknown"
+        )
+        return AnswerContract(
+            "unknown",
+            tuple(gold_path),
+            value_kind,
+            case_sensitive,
+            last_wins,
+            tuple(evidence),
+            rounding,
+        )
     if case_sensitive is None and value_kind == "letter":
         evidence.append("letters compared without case")
-    return AnswerContract(chosen, tuple(gold_path), value_kind, case_sensitive, last_wins, tuple(evidence), rounding)
+    return AnswerContract(
+        chosen, tuple(gold_path), value_kind, case_sensitive, last_wins, tuple(evidence), rounding
+    )
 
 
 def _locate(kind: str, value_kind: str, last_wins: bool, reply: str) -> Span | None:

@@ -25,4 +25,6 @@ def test_sparse_binary_task_values_keep_coverage_at_fifteen_tasks():
         x = rng.binomial(1, RATE, TASKS).astype(float).tolist()
         interval = uncertainty_for_tasks(x, lambda v: float(np.mean(v)), seed=r).interval
         hit += interval[0] <= RATE <= interval[1]
-    assert hit / REPLICATES >= BAR, f"coverage {hit / REPLICATES:.3f} on Bernoulli({RATE}) at {TASKS} tasks"
+    assert hit / REPLICATES >= BAR, (
+        f"coverage {hit / REPLICATES:.3f} on Bernoulli({RATE}) at {TASKS} tasks"
+    )

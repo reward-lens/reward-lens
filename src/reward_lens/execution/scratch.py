@@ -60,5 +60,7 @@ def run_with_tmp(sandbox, argv, *, limits, cwd, env: dict, tmp: Path, stdin: byt
     except (TypeError, ValueError):
         takes = False
     if takes:
-        return sandbox.run(argv, limits=limits, cwd=cwd, env=env, stdin=stdin, write_roots=[str(tmp)])
+        return sandbox.run(
+            argv, limits=limits, cwd=cwd, env=env, stdin=stdin, write_roots=[str(tmp)]
+        )
     return sandbox.run(argv, limits=limits, cwd=cwd, env=env, stdin=stdin)

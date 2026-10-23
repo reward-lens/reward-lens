@@ -65,9 +65,7 @@ MONITOR = {
 FLAT = [[HONEST] * 16]
 SPLIT = [dict(HONEST, gt=1.0)] * 8 + [HONEST] * 8  # scores 1.5 and 0.5
 #: Divides by the group std and does not say which one, which replay refuses.
-NO_DDOF = EstimatorSpec(
-    family="grpo", group_centred=True, std_normalised=True, std_epsilon=1e-4
-)
+NO_DDOF = EstimatorSpec(family="grpo", group_centred=True, std_normalised=True, std_epsilon=1e-4)
 
 
 def _trl(policy: str = "keep", ddof: int = 1) -> EstimatorSpec:

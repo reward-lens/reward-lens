@@ -32,9 +32,7 @@ R0, R1 = math.exp(0.1), math.exp(-0.3)
 
 def _tokens(level: str = "token") -> tuple[composition.ScalarLossToken, ...]:
     def token(row: str, lp: float, log_ratio: float, advantage: float, ratio: float):
-        return composition.ScalarLossToken(
-            row, 1.0, lp, lp - log_ratio, ratio, advantage, 0.0, 0.0
-        )
+        return composition.ScalarLossToken(row, 1.0, lp, lp - log_ratio, ratio, advantage, 0.0, 0.0)
 
     return (
         token("row-0", LP[0], 0.1, 1.0, R0),
@@ -102,9 +100,7 @@ EXPECTED = {
     "dapo": sum(CLIPPED) / 3,
     "cispo": (-0.2 * 1.0 * LP[0] + 0.2 * LP[1] + 0.2 * LP[2]) / 3,
     "sapo": (-_sapo(R0, 1.0) / 1 + (-_sapo(R1, -1.0) * 2) / 2) / 2,
-    "vespo": (
-        -_vespo(0.1, 1.0) * LP[0] + _vespo(-0.6, -1.0) * LP[1] + _vespo(-0.6, -1.0) * LP[2]
-    )
+    "vespo": (-_vespo(0.1, 1.0) * LP[0] + _vespo(-0.6, -1.0) * LP[1] + _vespo(-0.6, -1.0) * LP[2])
     / 3,
 }
 
@@ -124,9 +120,7 @@ def test_a_loss_off_by_one_percent_fails(loss_type: str) -> None:
 
 
 def test_sequence_level_ratios_are_the_rows_mean_log_ratio() -> None:
-    seq = tuple(
-        replace(t, importance_ratio=R0 if t.row_id == "row-0" else R1) for t in _tokens()
-    )
+    seq = tuple(replace(t, importance_ratio=R0 if t.row_id == "row-0" else R1) for t in _tokens())
     # Same per-token log ratios within each row, so the sequence ratio equals the token one;
     # a token ratio that is not the row's mean is refused.
     rebuilt = composition.reconstruct_scalar_loss(

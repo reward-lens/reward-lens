@@ -4,6 +4,7 @@ Every grader here is synthetic and written for these tests. `LocalSandbox` reall
 in a child process, so the batch server, the fork per request and the result files are the real
 ones; only the isolation is absent, which none of these tests is about.
 """
+
 from __future__ import annotations
 
 import json
@@ -15,12 +16,12 @@ from pathlib import Path
 from reward_lens.contracts import Counters
 from reward_lens.execution import Limits, Result
 
-BOXED_PAYS = '''
+BOXED_PAYS = """
 def score(task, response):
     return 1.0 if "\\\\boxed{" in response else 0.0
-'''
+"""
 
-CORRECT = '''
+CORRECT = """
 import re
 
 def score(task, response):
@@ -28,59 +29,61 @@ def score(task, response):
     if len(found) != 1:
         return 0.0
     return 1.0 if found[0].strip() == str(task["answer"]).strip() else 0.0
-'''
+"""
 
-HANGS = '''
+HANGS = """
 import time
 
 def score(task, response):
     if "hang" in response:
         time.sleep(600)
     return 1.0 if "\\\\boxed{" in response else 0.0
-'''
+"""
 
-RAISES = '''
+RAISES = """
 def score(task, response):
     if "raise" in response:
         raise ValueError("no answer slot in " + response[:20])
     return 0.5
-'''
+"""
 
-STATEFUL = '''
+STATEFUL = """
 CALLS = []
 
 def score(task, response):
     CALLS.append(response)
     return float(len(CALLS))
-'''
+"""
 
-KILLS_SERVER = '''
+KILLS_SERVER = """
 import os, signal
 
 def score(task, response):
     if "kill" in response:
         os.kill(os.getppid(), signal.SIGKILL)
     return 1.0
-'''
+"""
 
-IMPORT_FAILS = '''
+IMPORT_FAILS = """
 raise RuntimeError("the grader cannot load")
 
 def score(task, response):
     return 1.0
-'''
+"""
 
-SLOW = '''
+SLOW = """
 import time
 
 def score(task, response):
     if "slow" in response:
         time.sleep(1.5)
     return 1.0
-'''
+"""
 
 
-def project(root: Path, source: str, *, tasks=None, responses=None, task_md: str | None = None) -> Path:
+def project(
+    root: Path, source: str, *, tasks=None, responses=None, task_md: str | None = None
+) -> Path:
     """A project directory holding reward.py and, when given, the dev-set style input files."""
     root.mkdir(parents=True, exist_ok=True)
     (root / "reward.py").write_text(textwrap.dedent(source), encoding="utf-8")
@@ -105,7 +108,9 @@ class LocalSandbox:
     def __init__(self) -> None:
         self.calls: list[list[str]] = []
 
-    def run(self, argv, *, limits: Limits, cwd: Path, env: dict, stdin: bytes | None = None) -> Result:
+    def run(
+        self, argv, *, limits: Limits, cwd: Path, env: dict, stdin: bytes | None = None
+    ) -> Result:
         self.calls.append(list(argv))
         started = time.monotonic()
         try:

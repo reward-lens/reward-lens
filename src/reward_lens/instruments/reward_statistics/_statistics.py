@@ -224,9 +224,13 @@ def completion_bootstrap(
         return _no_interval(clusters)
     generator = random.Random(SEED)
     indices = [[generator.randrange(clusters) for _ in range(clusters)] for _ in range(RESAMPLES)]
-    values = _per_completion_values(population, statistic) if method in ("auto", "studentized") else None
+    values = (
+        _per_completion_values(population, statistic) if method in ("auto", "studentized") else None
+    )
     if method == "studentized" and values is None:
-        raise ValueError("method='studentized' needs a statistic that is a mean of per-completion values")
+        raise ValueError(
+            "method='studentized' needs a statistic that is a mean of per-completion values"
+        )
     if values is not None:
         low, high = _studentized_interval(values, indices, LEVEL)
     else:

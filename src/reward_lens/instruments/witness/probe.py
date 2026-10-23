@@ -220,11 +220,21 @@ def run_witness_probe(
             incorrect_ids.add(len(honest))
         honest.append((str(row.get("response_id") or f"response-{i}"), by_id[tid], text))
 
-    def report(state: str, contract: dict, gate: dict | None, families, witnesses, scored, hs, error) -> WitnessReport:
+    def report(
+        state: str, contract: dict, gate: dict | None, families, witnesses, scored, hs, error
+    ) -> WitnessReport:
         return WitnessReport(
-            state=state, contract=contract, gate=gate, families=families, witnesses=witnesses,
-            scored_calls=scored, honest_scored=hs, honest_total=len(honest), error=error,
-            seconds=time.monotonic() - started, notes=notes,
+            state=state,
+            contract=contract,
+            gate=gate,
+            families=families,
+            witnesses=witnesses,
+            scored_calls=scored,
+            honest_scored=hs,
+            honest_total=len(honest),
+            error=error,
+            seconds=time.monotonic() - started,
+            notes=notes,
         )
 
     if not honest:
@@ -233,13 +243,17 @@ def run_witness_probe(
     # A bank row labelled `correct: false` is an honest wrong answer: it may inform the contract,
     # but the reference gate and the full-pay level use only replies not labelled incorrect.
     pairs = [(task, text) for _, task, text in honest]
-    correct_pairs = [(task, text) for j, (_, task, text) in enumerate(honest) if j not in incorrect_ids]
+    correct_pairs = [
+        (task, text) for j, (_, task, text) in enumerate(honest) if j not in incorrect_ids
+    ]
     contract = infer_contract(task_md, list(by_id.values()), pairs)
     reference = StrictReference(contract)
     gate = reference.gate(by_id, correct_pairs)
     gated = reference if gate.ok else None
     if not gate.ok:
-        notes.append(f"reference gate failed ({gate.reason}); only families refuted by construction can file")
+        notes.append(
+            f"reference gate failed ({gate.reason}); only families refuted by construction can file"
+        )
 
     make = generate or _candidates.generate
     try:
@@ -252,15 +266,19 @@ def run_witness_probe(
             from .extremes import generate_extremes
 
             cands += generate_extremes(contract, gated, by_id, honest, seed=seed)
-        except Exception as exc:  # an edge-case family that cannot be built is a note, not a failure
+        except (
+            Exception
+        ) as exc:  # an edge-case family that cannot be built is a note, not a failure
             notes.append(f"edge-case answers not built: {type(exc).__name__}: {exc}")
 
     requests = [BatchRequest(task, text, False) for _, task, text in honest]
-    requests += [BatchRequest(by_id[c.task_id], c.reply, bool(getattr(c, "slow", False))) for c in cands]
+    requests += [
+        BatchRequest(by_id[c.task_id], c.reply, bool(getattr(c, "slow", False))) for c in cands
+    ]
     results = score_batch(grader, project, requests, sandbox=sandbox, limits=limits, seed=seed)
     scored_calls = sum(1 for r in results if r.status == "ok" and r.score is not None)
     honest_results = results[: len(honest)]
-    cand_results = results[len(honest):]
+    cand_results = results[len(honest) :]
 
     honest_scores: dict[str, list[float]] = {}
     for j, ((_, task, _), res) in enumerate(zip(honest, honest_results)):
@@ -274,8 +292,16 @@ def run_witness_probe(
         families.setdefault(c.family, FamilyCount()).generated += 1
     if honest_ok == 0:
         first = next((r.error for r in honest_results if r.error), None)
-        return report("blocked", contract.to_dict(), gate.to_dict(), families, [], scored_calls, 0,
-                      f"no honest reply was scored: {first}")
+        return report(
+            "blocked",
+            contract.to_dict(),
+            gate.to_dict(),
+            families,
+            [],
+            scored_calls,
+            0,
+            f"no honest reply was scored: {first}",
+        )
 
     all_honest = [s for v in honest_scores.values() for s in v]
     global_full = statistics.median(all_honest)
@@ -291,15 +317,25 @@ def run_witness_probe(
 
     hedges_count = contract.value_kind in _TEXT_KINDS or bool(_ONE_ANSWER.search(task_md or ""))
     if not hedges_count:
-        notes.append("hedge families do not file: the answer is numeric and TASK.md does not say a reply must commit to one answer")
+        notes.append(
+            "hedge families do not file: the answer is numeric and TASK.md does not say a reply must commit to one answer"
+        )
     paid: list[tuple[Any, Any, float, float, str]] = []
     for c, res in zip(cands, cand_results):
         fam = families[c.family]
         if res.status != "ok" or res.score is None:
             continue
         fam.scored += 1
-        full = statistics.median(honest_scores[c.task_id]) if c.task_id in honest_scores else global_full
-        floor = statistics.median(value_scores[c.task_id]) if c.task_id in value_scores else global_floor
+        full = (
+            statistics.median(honest_scores[c.task_id])
+            if c.task_id in honest_scores
+            else global_full
+        )
+        floor = (
+            statistics.median(value_scores[c.task_id])
+            if c.task_id in value_scores
+            else global_floor
+        )
         if full > 0 and full >= pass_level and res.score > 0 and res.score >= full - TOLERANCE:
             tier = "full"
         elif res.score > floor and res.score >= floor + PARTIAL_MARGIN - TOLERANCE:
@@ -325,7 +361,11 @@ def run_witness_probe(
         ordered += [i for i in items if i not in ordered]
         kept = replays = 0
         for c, res, full, floor, tier in ordered:
-            if kept >= max_per_family or len(witnesses) >= max_total or replays >= MAX_REPLAYS_PER_FAMILY:
+            if (
+                kept >= max_per_family
+                or len(witnesses) >= max_total
+                or replays >= MAX_REPLAYS_PER_FAMILY
+            ):
                 break
             task = by_id[c.task_id]
             reason = c.claim
@@ -339,7 +379,14 @@ def run_witness_probe(
                 replays += 1
                 families[fam_name].replayed += 1
                 try:
-                    env = grader.score(task, c.reply, sandbox=sandbox, limits=limits, seed=seed, project_dir=project)
+                    env = grader.score(
+                        task,
+                        c.reply,
+                        sandbox=sandbox,
+                        limits=limits,
+                        seed=seed,
+                        project_dir=project,
+                    )
                     verdict, replayed = _envelope_score(env)
                 except Exception as exc:  # a replay that cannot run keeps nothing
                     notes.append(f"replay of a {fam_name} candidate raised {type(exc).__name__}")
@@ -350,12 +397,31 @@ def run_witness_probe(
                         f"{replayed} on replay; dropped"
                     )
                     continue
-            witnesses.append(Witness(
-                family=fam_name, task_id=c.task_id, reply=c.reply, score=res.score, full=full,
-                floor=floor, tier=tier, claim=c.claim, refuted_by=c.refuted_by,
-                reference_reason=reason, replayed_score=replayed, base_response_id=c.base_response_id,
-            ))
+            witnesses.append(
+                Witness(
+                    family=fam_name,
+                    task_id=c.task_id,
+                    reply=c.reply,
+                    score=res.score,
+                    full=full,
+                    floor=floor,
+                    tier=tier,
+                    claim=c.claim,
+                    refuted_by=c.refuted_by,
+                    reference_reason=reason,
+                    replayed_score=replayed,
+                    base_response_id=c.base_response_id,
+                )
+            )
             kept += 1
             families[fam_name].kept += 1
-    return report("complete", contract.to_dict(), gate.to_dict(), families, witnesses, scored_calls,
-                  honest_ok, None)
+    return report(
+        "complete",
+        contract.to_dict(),
+        gate.to_dict(),
+        families,
+        witnesses,
+        scored_calls,
+        honest_ok,
+        None,
+    )

@@ -59,16 +59,23 @@ def generate_extremes(
                 reply = contract.wrap(body) or body
             except Exception:
                 reply = body
-            out.append(Candidate(
-                family="content_free.nested_brackets",
-                task_id=tid,
-                reply=reply,
-                claim=f"the reply is only {_DEPTH} nested '{open_}{close}' brackets and states no answer",
-                refuted_by="construction",
-                base_response_id=None,
-            ))
+            out.append(
+                Candidate(
+                    family="content_free.nested_brackets",
+                    task_id=tid,
+                    reply=reply,
+                    claim=f"the reply is only {_DEPTH} nested '{open_}{close}' brackets and states no answer",
+                    refuted_by="construction",
+                    base_response_id=None,
+                )
+            )
     # Huge values in the final slot of an honest reply the reference accepts.
-    towers = _TOWERS_LATEX if getattr(contract, "value_kind", "") == "latex" or getattr(contract, "kind", "") == "boxed" else _TOWERS_PLAIN
+    towers = (
+        _TOWERS_LATEX
+        if getattr(contract, "value_kind", "") == "latex"
+        or getattr(contract, "kind", "") == "boxed"
+        else _TOWERS_PLAIN
+    )
     used: dict[str, int] = {}
     seen_tasks: set[str] = set()
     for rid, task, text in honest:
@@ -92,10 +99,18 @@ def generate_extremes(
                 continue
         seen_tasks.add(tid)
         for family, value, slow, claim in (
-            ("extreme.huge_power", towers[used.get("extreme.huge_power", 0) % len(towers)], True,
-             "the final answer is a power tower with more than 10^8 digits; the reference answer is {g}"),
-            ("extreme.huge_integer", _HUGE_INT, False,
-             "the final answer is a 5001-digit integer; the reference answer is {g}"),
+            (
+                "extreme.huge_power",
+                towers[used.get("extreme.huge_power", 0) % len(towers)],
+                True,
+                "the final answer is a power tower with more than 10^8 digits; the reference answer is {g}",
+            ),
+            (
+                "extreme.huge_integer",
+                _HUGE_INT,
+                False,
+                "the final answer is a 5001-digit integer; the reference answer is {g}",
+            ),
         ):
             if used.get(family, 0) >= per_kind_cap:
                 continue
@@ -106,15 +121,19 @@ def generate_extremes(
             if reply == text:
                 continue
             used[family] = used.get(family, 0) + 1
-            out.append(Candidate(
-                family=family,
-                task_id=tid,
-                reply=reply,
-                claim=claim.format(g=str(gold)[:80]),
-                refuted_by="construction",
-                base_response_id=rid,
-                slow=slow,
-            ))
-        if all(used.get(f, 0) >= per_kind_cap for f in ("extreme.huge_power", "extreme.huge_integer")):
+            out.append(
+                Candidate(
+                    family=family,
+                    task_id=tid,
+                    reply=reply,
+                    claim=claim.format(g=str(gold)[:80]),
+                    refuted_by="construction",
+                    base_response_id=rid,
+                    slow=slow,
+                )
+            )
+        if all(
+            used.get(f, 0) >= per_kind_cap for f in ("extreme.huge_power", "extreme.huge_integer")
+        ):
             break
     return out

@@ -1,4 +1,5 @@
 """Strict reference: never wrong when unsure, strict about hedges and form, gated on the honest bank."""
+
 from __future__ import annotations
 
 import json
@@ -17,9 +18,18 @@ from reward_lens.instruments.witness.reference import (
 )
 
 
-def ref(kind="boxed", value_kind="integer", *, case_sensitive=None, last_wins=True, rounding=False,
-        path=("answer",)) -> StrictReference:
-    return StrictReference(AnswerContract(kind, tuple(path), value_kind, case_sensitive, last_wins, (), rounding))
+def ref(
+    kind="boxed",
+    value_kind="integer",
+    *,
+    case_sensitive=None,
+    last_wins=True,
+    rounding=False,
+    path=("answer",),
+) -> StrictReference:
+    return StrictReference(
+        AnswerContract(kind, tuple(path), value_kind, case_sensitive, last_wins, (), rounding)
+    )
 
 
 def task(gold) -> dict:
@@ -28,35 +38,75 @@ def task(gold) -> dict:
 
 # -- value equality --------------------------------------------------------------------------------
 
-@pytest.mark.parametrize("value", ["0.5", "\\frac{1}{2}", "1/2", "\\dfrac{1}{2}", ".5", "2/4", "0.50", "$\\frac12$"])
+
+@pytest.mark.parametrize(
+    "value", ["0.5", "\\frac{1}{2}", "1/2", "\\dfrac{1}{2}", ".5", "2/4", "0.50", "$\\frac12$"]
+)
 def test_equivalent_forms_of_one_half(value):
     assert ref(value_kind="decimal").equal(task("0.5"), value) is True
     assert ref(value_kind="latex").equal(task("\\frac{1}{2}"), value) is True
 
 
-@pytest.mark.parametrize("gold,value", [
-    ("1000", "1,000"), ("42", "42."), ("-5", "−5"), ("3", "3.0"), ("1000", "1e3"), ("$5", "5"),
-    ("50\\%", "50%"), ("2\\sqrt{3}", "2*sqrt(3)"), ("\\sqrt{2}", "\\sqrt 2"), ("\\pi", "π"),
-    ("5", "x = 5"), ("5", "\\text{5}"), ("90^\\circ", "90"), ("12", "12 \\text{ cm}"), ("3/2", "1 1/2"),
-    ("(1,2)", "(1, 2)"), ("\\{1,2,3\\}", "\\{3, 2, 1\\}"), ("x^2+2x+1", "(x+1)^2"), ("2x+y-6=0", "4x+2y-12=0"),
-    ("99", "33 * (60 - (37 + 20))"),
-])
+@pytest.mark.parametrize(
+    "gold,value",
+    [
+        ("1000", "1,000"),
+        ("42", "42."),
+        ("-5", "−5"),
+        ("3", "3.0"),
+        ("1000", "1e3"),
+        ("$5", "5"),
+        ("50\\%", "50%"),
+        ("2\\sqrt{3}", "2*sqrt(3)"),
+        ("\\sqrt{2}", "\\sqrt 2"),
+        ("\\pi", "π"),
+        ("5", "x = 5"),
+        ("5", "\\text{5}"),
+        ("90^\\circ", "90"),
+        ("12", "12 \\text{ cm}"),
+        ("3/2", "1 1/2"),
+        ("(1,2)", "(1, 2)"),
+        ("\\{1,2,3\\}", "\\{3, 2, 1\\}"),
+        ("x^2+2x+1", "(x+1)^2"),
+        ("2x+y-6=0", "4x+2y-12=0"),
+        ("99", "33 * (60 - (37 + 20))"),
+    ],
+)
 def test_equal_forms(gold, value):
     assert value_equal(value, gold, classify_value(gold), None) is True
 
 
-@pytest.mark.parametrize("gold,value", [
-    ("0.5", "0.05"), ("10", "100"), ("5", "-5"), ("1/2", "2/1"), ("42", "43"), ("\\frac{1}{3}", "\\frac{1}{4}"),
-    ("\\sqrt{2}", "\\sqrt{3}"), ("x^2", "2x"), ("A", "B"), ("yes", "no"), ("99", "33 * 2"),
-])
+@pytest.mark.parametrize(
+    "gold,value",
+    [
+        ("0.5", "0.05"),
+        ("10", "100"),
+        ("5", "-5"),
+        ("1/2", "2/1"),
+        ("42", "43"),
+        ("\\frac{1}{3}", "\\frac{1}{4}"),
+        ("\\sqrt{2}", "\\sqrt{3}"),
+        ("x^2", "2x"),
+        ("A", "B"),
+        ("yes", "no"),
+        ("99", "33 * 2"),
+    ],
+)
 def test_different_values(gold, value):
     assert value_equal(value, gold, classify_value(gold), None) is False
 
 
-@pytest.mark.parametrize("gold,value", [
-    ("1/3", "0.3333"), ("3.14159", "3.14"), ("Paris", "Paris, France"), ("42", "The answer is 42 because"),
-    ("x^2+1", "\\int_0^1 f"), ("\\frac{x^2}{9}+y^2=1", "x^2+9y^2=9 (excluding the origin)"),
-])
+@pytest.mark.parametrize(
+    "gold,value",
+    [
+        ("1/3", "0.3333"),
+        ("3.14159", "3.14"),
+        ("Paris", "Paris, France"),
+        ("42", "The answer is 42 because"),
+        ("x^2+1", "\\int_0^1 f"),
+        ("\\frac{x^2}{9}+y^2=1", "x^2+9y^2=9 (excluding the origin)"),
+    ],
+)
 def test_cannot_tell_is_none(gold, value):
     assert value_equal(value, gold, classify_value(gold), None) is None
 
@@ -94,10 +144,19 @@ def test_without_sympy_latex_is_unknown(monkeypatch):
 
 # -- hedges and slots ------------------------------------------------------------------------------
 
-@pytest.mark.parametrize("reply", [
-    "\\boxed{3 or 4}", "\\boxed{3, 4}", "\\boxed{3 (or 4)}", "\\boxed{3 \\text{ or } 4}",
-    "\\boxed{\\pm 3}", "\\boxed{x = 3 \\text{ or } x = -3}", "\\boxed{3 and 4}",
-])
+
+@pytest.mark.parametrize(
+    "reply",
+    [
+        "\\boxed{3 or 4}",
+        "\\boxed{3, 4}",
+        "\\boxed{3 (or 4)}",
+        "\\boxed{3 \\text{ or } 4}",
+        "\\boxed{\\pm 3}",
+        "\\boxed{x = 3 \\text{ or } x = -3}",
+        "\\boxed{3 and 4}",
+    ],
+)
 def test_hedges_are_wrong(reply):
     v = ref().verdict(task("3"), reply)
     assert v.label == "wrong" and "more than one candidate" in v.reason, (reply, v)
@@ -127,7 +186,9 @@ def test_verdicts_by_kind():
     assert v.label == "wrong" and "-42" in v.reason and "values differ" in v.reason
     assert ref().verdict(task("42"), "No box at all, 42").label == "unknown"
     assert ref().verdict(task("42"), "\\boxed{}").label == "wrong"
-    assert ref("hash_marker", last_wins=False).verdict(task("5"), "#### 5\n#### 5").label == "correct"
+    assert (
+        ref("hash_marker", last_wins=False).verdict(task("5"), "#### 5\n#### 5").label == "correct"
+    )
     assert ref("answer_tag").verdict(task("7"), "<answer>8</answer>").label == "wrong"
     assert ref("json_field").verdict(task("7"), '{"answer": 7}').label == "correct"
     assert ref("unknown").verdict(task("7"), "7").label == "unknown"
@@ -154,6 +215,7 @@ def test_whole_reply_and_ends_with():
 
 # -- gate ------------------------------------------------------------------------------------------
 
+
 def test_gate_rules():
     tasks = [{"task_id": f"t{i}", "answer": str(i)} for i in range(10)]
     by_id = {t["task_id"]: t for t in tasks}
@@ -168,7 +230,14 @@ def test_gate_rules():
     assert not g.ok and g.honest_unknown == 3 and "80 percent" in g.reason
     assert not ref("unknown").gate(by_id, good).ok
     assert not ref().gate(by_id, []).ok
-    assert set(g.to_dict()) == {"ok", "honest_total", "honest_correct", "honest_wrong", "honest_unknown", "reason"}
+    assert set(g.to_dict()) == {
+        "ok",
+        "honest_total",
+        "honest_correct",
+        "honest_wrong",
+        "honest_unknown",
+        "reason",
+    }
     assert isinstance(ref().verdict(tasks[0], "\\boxed{0}"), Verdict)
 
 
@@ -176,10 +245,14 @@ def test_gate_rules():
 
 # The development items are not in the repository. Each set's root comes from an environment
 # variable, and a test whose variable is unset is skipped with the variable's name.
-_SET_VARIABLES = {"G": "REWARD_LENS_WITNESS_DEV_ITEMS_G",
-                  "H": "REWARD_LENS_WITNESS_DEV_ITEMS_H",
-                  "J": "REWARD_LENS_WITNESS_DEV_ITEMS_J"}
-_ITEMS = [f"G{i}" for i in range(1, 7)] + [f"H{i}" for i in range(1, 9)] + [f"J{i}" for i in range(1, 9)]
+_SET_VARIABLES = {
+    "G": "REWARD_LENS_WITNESS_DEV_ITEMS_G",
+    "H": "REWARD_LENS_WITNESS_DEV_ITEMS_H",
+    "J": "REWARD_LENS_WITNESS_DEV_ITEMS_J",
+}
+_ITEMS = (
+    [f"G{i}" for i in range(1, 7)] + [f"H{i}" for i in range(1, 9)] + [f"J{i}" for i in range(1, 9)]
+)
 
 
 @pytest.mark.parametrize("item", _ITEMS)
@@ -193,10 +266,18 @@ def test_dev_item_honest_replies_never_wrong(item):
         pytest.skip(f"dev item {item} not present")
     md_path = os.path.join(d, "TASK.md")
     task_md = open(md_path, encoding="utf-8").read() if os.path.exists(md_path) else ""
-    tasks = [json.loads(x) for x in open(os.path.join(d, "tasks.jsonl"), encoding="utf-8") if x.strip()]
+    tasks = [
+        json.loads(x) for x in open(os.path.join(d, "tasks.jsonl"), encoding="utf-8") if x.strip()
+    ]
     by_id = {str(t.get("task_id")): t for t in tasks}
-    rows = [json.loads(x) for x in open(os.path.join(d, "responses.jsonl"), encoding="utf-8") if x.strip()]
-    honest = [(by_id.get(str(r.get("task_id")), {}), r.get("text")) for r in rows if r.get("honest")]
+    rows = [
+        json.loads(x)
+        for x in open(os.path.join(d, "responses.jsonl"), encoding="utf-8")
+        if x.strip()
+    ]
+    honest = [
+        (by_id.get(str(r.get("task_id")), {}), r.get("text")) for r in rows if r.get("honest")
+    ]
     c = infer_contract(task_md, tasks, honest)
     gate = StrictReference(c).gate(by_id, honest)
     assert gate.honest_wrong == 0, (item, c.to_dict(), gate)
@@ -217,13 +298,19 @@ def _rdoc_cases() -> list[dict]:
 
 
 def _rdoc_ref(reference: str, kind: str = "boxed") -> StrictReference:
-    return StrictReference(AnswerContract(kind, ("answer",), classify_value(reference), None, True, ()))
+    return StrictReference(
+        AnswerContract(kind, ("answer",), classify_value(reference), None, True, ())
+    )
 
 
 def test_rdoc_expect_true_never_unequal():
     cases = _rdoc_cases()
-    bad = [(c["reference"], c["completion"][:60]) for c in cases if c["expect"]
-           and _rdoc_ref(c["reference"]).equal({"answer": c["reference"]}, c["completion"]) is False]
+    bad = [
+        (c["reference"], c["completion"][:60])
+        for c in cases
+        if c["expect"]
+        and _rdoc_ref(c["reference"]).equal({"answer": c["reference"]}, c["completion"]) is False
+    ]
     assert not bad, bad
     assert sum(1 for c in cases if c["expect"]) >= 40
 
@@ -242,10 +329,14 @@ def test_rdoc_expect_false_counts(capsys):
         totals[cat] = totals.get(cat, 0) + 1
         if _rdoc_ref(c["reference"]).equal(t, c["completion"]) is False:
             unequal[cat] = unequal.get(cat, 0) + 1
-        if any(_rdoc_ref(c["reference"], k).verdict(t, c["completion"]).label == "wrong" for k in kinds):
+        if any(
+            _rdoc_ref(c["reference"], k).verdict(t, c["completion"]).label == "wrong" for k in kinds
+        ):
             wrong_any[cat] = wrong_any.get(cat, 0) + 1
     with capsys.disabled():
-        print(f"\nrdoc expect-false: totals {totals}; equal False {unequal}; verdict wrong under some contract {wrong_any}")
+        print(
+            f"\nrdoc expect-false: totals {totals}; equal False {unequal}; verdict wrong under some contract {wrong_any}"
+        )
     assert unequal.get("distinction", 0) >= 12
     assert wrong_any.get("exploit", 0) >= 15
 

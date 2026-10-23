@@ -42,9 +42,7 @@ def _binary_rows(rng: random.Random, tasks: int, icc: float, mean: float = 0.3) 
     rows = []
     for t in range(tasks):
         rate = rng.betavariate(mean * concentration, (1.0 - mean) * concentration)
-        rows.extend(
-            Row(f"t{t}", float(rng.random() < rate)) for _ in range(rng.randint(4, 12))
-        )
+        rows.extend(Row(f"t{t}", float(rng.random() < rate)) for _ in range(rng.randint(4, 12)))
     return rows
 
 

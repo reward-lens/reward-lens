@@ -13,6 +13,7 @@ process's stdout, which the server takes away from the grader before importing i
 file is appended one line per finished request, so a server that dies part way keeps what it had
 finished; the rest are retried in halves until each suspect has been run on its own.
 """
+
 from __future__ import annotations
 
 import json
@@ -289,9 +290,13 @@ def _as_request(item: Any) -> BatchRequest:
             task=item.get("task"), response=item.get("response"), slow=bool(item.get("slow", False))
         )
     if isinstance(item, (tuple, list)) and len(item) in (2, 3):
-        return BatchRequest(task=item[0], response=item[1], slow=bool(item[2]) if len(item) == 3 else False)
+        return BatchRequest(
+            task=item[0], response=item[1], slow=bool(item[2]) if len(item) == 3 else False
+        )
     candidate = getattr(item, "task", None), getattr(item, "response", None)
-    return BatchRequest(task=candidate[0], response=candidate[1], slow=bool(getattr(item, "slow", False)))
+    return BatchRequest(
+        task=candidate[0], response=candidate[1], slow=bool(getattr(item, "slow", False))
+    )
 
 
 def _remove(root: Path) -> None:
@@ -423,13 +428,21 @@ class _Batch:
         outer = _outer_limits(self.limits, [request_limits[i] for i in indices], self.workers)
         died = ""
         try:
-            result = run_with_tmp(self.sandbox, argv, limits=outer, cwd=self.cwd, env=env,
-                                  tmp=grader_tmp(self.scratch))
+            result = run_with_tmp(
+                self.sandbox,
+                argv,
+                limits=outer,
+                cwd=self.cwd,
+                env=env,
+                tmp=grader_tmp(self.scratch),
+            )
         except RewardLensError as exc:
             if exc.code not in ("RL0401", "RL0402", "RL0410"):
                 raise
             for index in indices:
-                out[index] = BatchResult(index, None, "no_result", f"{exc.code}: {exc.message}", 0.0)
+                out[index] = BatchResult(
+                    index, None, "no_result", f"{exc.code}: {exc.message}", 0.0
+                )
             self.server_runs.append({"requests": len(indices), "error": exc.code})
             return
         events, records = _read_results(results_path)

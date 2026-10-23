@@ -16,7 +16,7 @@ import pytest
 
 from reward_lens import api
 
-GRADER = '''\
+GRADER = """\
 import os
 
 _MARKS = {marks!r}
@@ -33,7 +33,7 @@ def score(task, response):
     except OSError:
         pass
     return 1.0
-'''
+"""
 
 
 def _write_subject(root: Path) -> tuple[Path, Path, Path, Path]:

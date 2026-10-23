@@ -82,9 +82,7 @@ def _audit(
 def _unchecked(record) -> tuple[list, list]:
     findings = [finding for finding in record.findings if finding.code == "RL0271"]
     entries = [
-        entry
-        for entry in record.measurement.exploits
-        if ".unchecked_" in str(entry.entry_id)
+        entry for entry in record.measurement.exploits if ".unchecked_" in str(entry.entry_id)
     ]
     return findings, entries
 

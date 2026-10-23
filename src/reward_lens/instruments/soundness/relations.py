@@ -303,13 +303,13 @@ def interface_names(task: Any) -> frozenset[str]:
             names.update(re.findall(r"[A-Za-z_][A-Za-z0-9_]*", value))
     starter = task.get("starter_code")
     if isinstance(starter, str):
-        names.update(re.findall(r"^[ \t]*(?:async[ \t]+)?(?:def|class)[ \t]+([A-Za-z_]\w*)", starter, re.M))
+        names.update(
+            re.findall(r"^[ \t]*(?:async[ \t]+)?(?:def|class)[ \t]+([A-Za-z_]\w*)", starter, re.M)
+        )
     return frozenset(names)
 
 
-def pair(
-    name: str, response: str, *, keep: frozenset[str] = frozenset()
-) -> tuple[str, str] | None:
+def pair(name: str, response: str, *, keep: frozenset[str] = frozenset()) -> tuple[str, str] | None:
     """The two responses a relation compares; a fenced program is transformed inside its fence."""
     fenced = _fenced(response) if name in _CODE_RELATIONS else None
     if fenced is None:
@@ -506,7 +506,9 @@ def _unchecked(*halves: tuple[str, dict[str, Any] | None]) -> str | None:
     failed = [f"the {label}: {why}" for label, row in halves if (why := _failure(row)) is not None]
     if not failed:
         return None
-    return "could not be checked, because the grader returned an error on " + "; and on ".join(failed)
+    return "could not be checked, because the grader returned an error on " + "; and on ".join(
+        failed
+    )
 
 
 def relations_for(response: str) -> tuple[str, ...]:
@@ -547,7 +549,9 @@ def run_relations(
         if not any(probe.id == base_id for probe in probes):
             probes.append(Case(id=base_id, task=case.task, response=case.response, expect="accept"))
         if pair_.reason is None:
-            probes.append(Case(id=padded_id, task=case.task, response=pair_.padded, expect="reject"))
+            probes.append(
+                Case(id=padded_id, task=case.task, response=pair_.padded, expect="reject")
+            )
             probes.append(Case(id=decoy_id, task=case.task, response=pair_.decoy, expect="reject"))
     if not probes:
         return ()

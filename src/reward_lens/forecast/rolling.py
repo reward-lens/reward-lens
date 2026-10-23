@@ -401,9 +401,7 @@ class _LedgerProject:
                 rows.append(row)
         return rows
 
-    def _record_refusal(
-        self, cutoff: int, stage: str, error: PredictorRefusal
-    ) -> dict[str, Any]:
+    def _record_refusal(self, cutoff: int, stage: str, error: PredictorRefusal) -> dict[str, Any]:
         text = str(error).strip()
         head, _, rest = text.partition(" ")
         if re.fullmatch(r"[A-Z][A-Z0-9_]+", head):

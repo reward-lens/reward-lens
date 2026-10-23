@@ -56,7 +56,9 @@ def test_team_can_substitute_policy_by_file(tmp_path: Path) -> None:
 
 def _with_outcome_check(record, **fields):
     outcome = record.intent.outcome_check.model_copy(update=fields)
-    return record.model_copy(update={"intent": record.intent.model_copy(update={"outcome_check": outcome})})
+    return record.model_copy(
+        update={"intent": record.intent.model_copy(update={"outcome_check": outcome})}
+    )
 
 
 def test_every_required_check_is_evaluated_even_after_rejection() -> None:

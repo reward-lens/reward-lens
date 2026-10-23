@@ -460,16 +460,16 @@ def _tensor_loss_step(
     tokens: tuple[ScalarLossToken, ...] = ()
     weights: dict[str, float] = {}
     trajectories = [None if t is None else str(t) for t in source["row_ids"]]
-    row_ids = [
-        row_by_trajectory.get(str(t), f"unresolved trajectory {t!r}") for t in trajectories
-    ]
+    row_ids = [row_by_trajectory.get(str(t), f"unresolved trajectory {t!r}") for t in trajectories]
     if store is not None and isinstance(values_ref, StoredRef) and isinstance(rows_ref, StoredRef):
         values = store.get(values_ref)
         rows = store.get(rows_ref)
         if isinstance(values, np.ndarray) and isinstance(rows, np.ndarray):
             columns = [str(c) for c in source["columns"]]
-            if values.ndim != 2 or values.shape[1] != len(columns) or rows.shape != (
-                values.shape[0],
+            if (
+                values.ndim != 2
+                or values.shape[1] != len(columns)
+                or rows.shape != (values.shape[0],)
             ):
                 raise ValueError("loss telemetry tensors do not match their declared columns")
             col = {name: values[:, i].astype(np.float64) for i, name in enumerate(columns)}
