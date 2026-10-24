@@ -1,21 +1,22 @@
-"""reward-lens: the reference instrument for the science of reward misspecification.
+"""reward-lens: checks on the reward function a model is trained with.
 
-reward-lens 2.0 is one kernel, sixteen sciences, and three gates. The kernel is a set of subsystems
-(``core``, ``stats``, ``runtime``, ``signals``, ``data``, ``concepts``, ``interventions``,
-``geometry``, ``measure``, ``attribution``, ``organisms``, ``dynamics``, ``loops``, ``studies``,
-``artifacts``); the sciences are studies over it; the gates (calibration, gauge, registration)
-are runtime policy in the stats and evidence layer.
+The package has two layers. The first is the commands: ``audit``, ``trace``, ``compare``,
+``improve`` and ``forecast``, with the commands that create, open, export and import records
+beside them. The ``reward-lens`` command line and ``reward_lens.api`` run the same code.
+``audit`` looks for replies that a grader gives credit to and should not. ``trace`` reads the
+record of a training run and checks how the reward entered the update. ``compare`` measures two
+versions of a grader on the same replies. ``improve`` checks a proposed repair of a grader.
+``forecast`` seals a prediction about a run, settles it and scores the ledger; the command
+computes no forecast itself.
+
+The second layer is the measurement and research subpackages listed below. Most of them need an
+optional extra.
 
 Import discipline: this top-level module imports nothing. ``import reward_lens`` and
 ``import reward_lens.core`` and ``import reward_lens.stats`` pull nothing heavier than numpy, so
-the pure epistemics layer is usable without torch, and a test asserts that in a fresh subprocess
-rather than trusting it. Anything that touches models is imported directly from its subsystem
+that layer is usable without torch, and a test asserts that in a fresh subprocess rather than
+trusting it. Anything that touches models is imported directly from its subsystem
 (``from reward_lens.signals import load_signal``), which is where the white-box extra is required.
-
-This used to be a lazy accessor holding twenty-one v1 names, so that ``reward_lens.RewardModel``
-resolved without ``import reward_lens`` pulling torch. The v1 corpus and its flat public API
-retired together once the E-parity suite had met its two-release deprecation condition, and the
-accessor went with them.
 """
 
 from __future__ import annotations

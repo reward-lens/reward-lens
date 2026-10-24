@@ -177,8 +177,7 @@ actually install and says what it is for:
 ```
 reward_lens.sae needs the optional 'dict' extra, which is not installed. Install it with:
 pip install 'reward-lens[dict]'  (sparse dictionary methods, which are candidate generators
-and never a claim substrate). The core install is deliberately free of compiled dependencies,
-so most of the instrument catalogue, including the whole grader card, runs without this.
+and never a claim substrate).
 ```
 
 ## `py.typed` now ships, which changes your type checker

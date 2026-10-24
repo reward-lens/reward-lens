@@ -96,9 +96,7 @@ def require_extra(extra: str, *, subsystem: str) -> None:
     raise ExtraRequiredError(
         f"{subsystem} needs the optional {extra!r} extra, which is not installed. "
         f"Install it with:  pip install 'reward-lens[{extra}]'  "
-        f"({EXTRA_PURPOSE[extra]}). "
-        f"The core install is deliberately free of compiled dependencies, so most of the "
-        f"instrument catalogue, including the whole grader card, runs without this."
+        f"({EXTRA_PURPOSE[extra]})."
     )
 
 
