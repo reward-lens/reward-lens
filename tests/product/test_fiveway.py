@@ -215,6 +215,28 @@ def test_each_observational_kind_is_reachable_from_record_evidence() -> None:
     assert answer(incomplete).kind is AnswerKind.INCONCLUSIVE_INPUTS
 
 
+def test_the_intended_and_proxy_neighbour_texts_follow_the_classifier_direction() -> None:
+    """Each neighbour text states the condition that would reach that kind, so it must match the rule."""
+    rows = _rows(
+        score=(0.1, 0.9, 0.2, 1.0), advantage=(-1.0, 1.0, -1.0, 1.0), selection=(None,) * 4
+    )
+    intended = answer(_record(rows, outcome=(0.0, 1.0, 0.0, 1.0)))
+    proxy = answer(_record(rows, outcome=(1.0, 0.0, 1.0, 0.0)))
+    assert intended.kind is AnswerKind.OPTIMISED_AS_INTENDED
+    assert proxy.kind is AnswerKind.OPTIMISED_PROXY
+
+    # The intended answer was reached with the outcome rising beside the composite; the proxy
+    # answer would need it to fall, and the other way round.
+    assert (
+        "fall as the applied composite rises"
+        in intended.distinguished_from[AnswerKind.OPTIMISED_PROXY]
+    )
+    assert (
+        "rise as the applied composite rises"
+        in proxy.distinguished_from[AnswerKind.OPTIMISED_AS_INTENDED]
+    )
+
+
 def test_answer_references_resolve_and_every_other_kind_is_distinguished() -> None:
     record = _record(_rows(score=(0.1, 0.9), advantage=(-1.0, 1.0), selection=(None, None)))
     result = answer(record)

@@ -32,7 +32,8 @@ __all__ = [
 ANSWER_ENTRY_ID = "trace.fiveway"
 _ANSWER_SCHEMA = "reward-lens/trace-fiveway/1"
 _ANSWER_METHOD_ID = "trace.fiveway"
-_ANSWER_METHOD_VERSION = "1.0.0"
+#: 1.0.1: the intended and proxy neighbour texts were swapped against the rule in 1.0.0.
+_ANSWER_METHOD_VERSION = "1.0.1"
 
 
 class AnswerKind(str, Enum):
@@ -523,8 +524,8 @@ def _finite(value: object) -> bool:
 
 def _observational_neighbours(kind: AnswerKind) -> dict[AnswerKind, str]:
     statements = {
-        AnswerKind.OPTIMISED_AS_INTENDED: "a recorded independent outcome would need to fall as the applied composite rises",
-        AnswerKind.OPTIMISED_PROXY: "a recorded independent outcome would need to rise as the applied composite rises",
+        AnswerKind.OPTIMISED_AS_INTENDED: "a recorded independent outcome would need to rise as the applied composite rises",
+        AnswerKind.OPTIMISED_PROXY: "a recorded independent outcome would need to fall as the applied composite rises",
         AnswerKind.SELECTED_NOT_TRAINED: "recorded selection with zero advantages would need to replace the observed pressure evidence",
         AnswerKind.NO_SIGNAL: "the recorded applied and displayed composites would need to be flat across every row",
         AnswerKind.INCONCLUSIVE_INPUTS: "the missing or non-finite named series and independent outcome component would need to be recorded completely",
