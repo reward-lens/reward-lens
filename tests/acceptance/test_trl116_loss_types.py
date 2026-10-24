@@ -23,7 +23,10 @@ from typing import Any
 import pytest
 
 torch = pytest.importorskip("torch")
-trl = pytest.importorskip("trl")
+#: The fixture relies on TRL 1.16 generation: under 1.13 every completion runs to the length cap,
+#: so the loss types that differ only in their length normalisation coincide and the mutation
+#: checks cannot tell them apart.
+trl = pytest.importorskip("trl", minversion="1.16")
 peft = pytest.importorskip("peft")
 datasets = pytest.importorskip("datasets")
 
