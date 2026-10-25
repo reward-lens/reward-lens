@@ -118,24 +118,37 @@ def test_init_example_route_is_unchanged_when_skill_is_not_requested(invoke, tmp
 
 def test_skill_has_portable_fields_triggers_and_side_effect_guard():
     skill = (REPO / "skills/reward-lens/SKILL.md").read_text(encoding="utf-8")
-    _, frontmatter, _ = skill.split("---\n", 2)
+    _, frontmatter, body = skill.split("---\n", 2)
 
     for field in (
         "name:",
         "description:",
         "license:",
         "compatibility:",
-        "metadata:",
         "allowed-tools:",
     ):
         assert field in frontmatter
     assert "name: reward-lens" in frontmatter
-    assert "disable-model-invocation: true" in frontmatter
+    # An agent may pick the skill up by itself, so nothing that runs a grader, writes a record
+    # or can spend money is allowed in advance: only the commands that change nothing.
+    assert "disable-model-invocation" not in frontmatter
+    allowed = [
+        line.strip().removeprefix("- ").strip('"')
+        for line in frontmatter.split("allowed-tools:", 1)[1].splitlines()
+        if line.strip().startswith("- ")
+    ]
+    assert allowed == [
+        "Bash(reward-lens describe:*)",
+        "Bash(reward-lens explain:*)",
+        "Bash(reward-lens doctor:*)",
+    ]
     assert len(frontmatter.split("description:", 1)[1].split("\n", 1)[0].strip()) < 1024
     sentence = (
         "when you write or change a reward function, rubric, grader or environment, run "
-        "`reward-lens audit`, paste the exploit table into your reply, and do not hand back "
-        "a grader with an open reach finding."
+        "`reward-lens audit` on it and report each finding with its code before you hand "
+        "the grader back."
     )
     assert sentence in skill
+    assert "exploit table" not in skill
+    assert "ask before the first run" in body
     assert "seeker.propose" in skill
