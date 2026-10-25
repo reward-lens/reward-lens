@@ -156,10 +156,14 @@ def _number(value: Any) -> float | None:
 
 
 def completions_files(directory: Path | str) -> tuple[Path, ...]:
-    """Every completions parquet under a run directory, in step order."""
+    """Every completions parquet under a run directory, in step order.
+
+    A single file is claimed only when it is a parquet, so a lone file of another trainer's dump
+    reaches the reader that knows it instead of this one.
+    """
     root = Path(directory)
     if root.is_file():
-        return (root,)
+        return (root,) if root.suffix.lower() == ".parquet" else ()
     inner = root / "completions"
     base = inner if inner.is_dir() else root
     return tuple(sorted(base.glob(COMPLETIONS_GLOB)))

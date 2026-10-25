@@ -165,6 +165,25 @@ def test_verl_reader_ignores_files_it_does_not_recognise(tmp_path: Path) -> None
     assert not READER.can_read(root)
 
 
+def test_a_lone_verl_step_file_reaches_the_verl_reader(tmp_path: Path) -> None:
+    """The completions reader claims a single file only when it is a parquet."""
+    step_file = tmp_path / "step_2.jsonl"
+    _write_jsonl(step_file, _verl_rows(2))
+    assert reader_for(step_file).name == "verl_rollouts"
+    assert len(open_trace(step_file).rows) == 8
+
+
+def test_a_single_file_no_reader_knows_is_refused_with_the_reader_list(tmp_path: Path) -> None:
+    from reward_lens.product.trace.readers import ReaderNotFound
+
+    notes = tmp_path / "notes.txt"
+    notes.write_text("not a run record\n", encoding="utf-8")
+    with pytest.raises(ReaderNotFound) as caught:
+        reader_for(notes)
+    assert "trl_completions" in str(caught.value)
+    assert "verl_rollouts" in str(caught.value)
+
+
 def test_ledger_reductions_reproduce_per_step_reward_from_the_record(verl_dir: Path) -> None:
     record = open_trace(verl_dir)
     columns = rollout_columns(record)
