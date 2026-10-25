@@ -1,4 +1,4 @@
-# hatchling rather than setuptools, and not `uv_build`. D-58 gives the reason in one line: the
+# hatchling rather than setuptools, and not `uv_build`. The reason in one line: the
 # frontend bundle is produced by a build hook inside `uv build`, and `uv_build` is pure Python only
 # by its own documentation, so it cannot run one. The floor is 1.27 because PEP 639's `license`
 # expression and `license-files` are read from that version; an older backend drops the file list.
@@ -47,14 +47,14 @@ classifiers = [
 ]
 # The base closure, and it is a measured object rather than a list of things that seemed useful.
 # `uvx` downloads every line below on each cold invocation, so what is here is what the
-# install-in-seconds claim costs. D-58's rule: nothing numeric, nothing that renders, nothing that
+# install-in-seconds claim costs. The rule: nothing numeric, nothing that renders, nothing that
 # talks to a network. What `uv pip list` prints in a clean venv is the count that binds, and
 # `tests/packaging/CLOSURE.md` is where that measurement is written down.
 dependencies = [
     # Export signatures are an offline product capability, so its Ed25519 implementation belongs
     # to the base closure instead of arriving as an accidental transitive MCP dependency.
     "cryptography>=50.0.1",
-    # D-30. The CLI is click, and rich is imported lazily inside the human formatter only, because
+    # The CLI is click, and rich is imported lazily inside the human formatter only, because
     # `rich.console` alone is 57 ms of the 79 ms typer spends before it knows whether it will
     # render anything.
     "click>=8.5",
@@ -69,17 +69,17 @@ dependencies = [
     # cross-check this one, not a runtime fallback: two validators that disagree is a bug we want
     # to see in CI rather than a difference users discover.
     "jsonschema-rs>=0.29",
-    # D-10. RFC 8785 JCS is the canonical byte form every digest in the record is taken over.
+    # RFC 8785 JCS is the canonical byte form every digest in the record is taken over.
     "rfc8785>=0.1.4",
-    # Addendum A-001, and the one entry here that is not obvious. `verifier.attack.attack_surface`
-    # (D8) is a libcst taint analysis and `verifier.mutate` (D2) is a libcst transform; D-63 says
+    # The one entry here that is not obvious. `verifier.attack.attack_surface`
+    # (D8) is a libcst taint analysis and `verifier.mutate` (D2) is a libcst transform, and
     # the first hour runs with no extras, so both have to light on a base install. libcst's only
     # dependency is pyyaml, which is already above, so the closure grows by exactly one
-    # distribution. Reversible in one line if the principal decides the two instruments may refuse
+    # distribution. Reversible in one line if the two instruments are allowed to refuse
     # by name on a base install instead.
     "libcst>=1.9",
-    # Addendum A-002. `verifier.coverage.trace_corpus` (D1) imports the `coverage` distribution to
-    # get branch arcs per rollout, and D-63 says the first hour runs with no extras, so
+    # `verifier.coverage.trace_corpus` (D1) imports the `coverage` distribution to
+    # get branch arcs per rollout, and the first hour runs with no extras, so
     # `measure_coverage` has to reach a Reading on the base closure. Measured on this platform: the
     # cp311 manylinux wheel is 249.8 KiB, it adds no distribution beyond itself, and a cold
     # `import coverage` costs 152 to 185 ms. The alternative was a second tracer on `sys.settrace`
@@ -92,7 +92,7 @@ dependencies = [
 # The agent-server surface is deliberately opt-in: base installs never pull an ASGI stack.
 # Canonical MCP 2 itself is a private, unchanged wheel payload because OpenEnv's FastMCP 3 lane
 # pins the parent environment to MCP 1.  Every non-colliding MCP 2 dependency remains ordinary so
-# [all] includes every extra and still resolves with OpenEnv.  See fleet/HANDOFFS/P-MCP.md C-063.
+# [all] includes every extra and still resolves with OpenEnv.
 mcp = [
     "anyio>=4.9",
     "httpx2>=2.5.0",
@@ -116,7 +116,7 @@ mcp = [
 # trace path's `price_differential` calls (`measure.rate.transition` loads it at import), so a
 # trace install without it could read a record and then not price it.
 trace = ["pyarrow>=15.0", "numpy>=1.24.0", "scipy>=1.10.0"]
-# Judge providers. Deliberately empty until the packet that needs one declares it: nothing under
+# Judge providers. Deliberately empty until a module that needs one declares it: nothing under
 # `src/` imports an HTTP client today, and the v3 file's own rule was that every entry is imported
 # somewhere and nothing is declared on the strength of a plan. The name exists now so the error
 # that points at it is installable rather than a dead end, which is the failure `core/extras.py`
@@ -144,7 +144,7 @@ trackers = ["wandb>=0.23,<1", "mlflow>=3.11,<4"]
 # strings* are parsed ("error:", "Confirmed over all paths.", "Not confirmed."), so a patch bump
 # can silently turn a refutation into "no contract found", which reads as a clean grader.
 # numpy is here rather than in the base closure because exactly one module in the series needs it,
-# `verifier/sensitivity.py`, and D-58 puts numeric packages behind an extra.
+# `verifier/sensitivity.py`, and numeric packages belong behind an extra.
 verifier = [
     "numpy>=1.24.0",
     "coverage>=7.15.0",
@@ -181,7 +181,7 @@ record = [
 # Nothing in the base import path imports OpenEnv, so a default install stays free of its client
 # and server stack.
 openenv = ["openenv==0.6.0"]
-# D-58's forbidden clause, and the defect it names: the v3 `all` omitted `record`, so an `[all]`
+# The defect this guards against: the v3 `all` omitted `record`, so an `[all]`
 # install could not read a parquet. Every extra above appears here, and a test reads the list back
 # out of the built wheel's metadata rather than out of this file.
 all = [
@@ -200,7 +200,7 @@ all = [
 ]
 
 # PEP 735. Development tooling is a group rather than an extra because a group is never published:
-# `pip install reward-lens[dev]` was a way to ship the test runner to users, and D-58 closes it.
+# `pip install reward-lens[dev]` was a way to ship the test runner to users, and a group closes it.
 [dependency-groups]
 dev = [
     "pytest>=7.4.0",
@@ -223,11 +223,11 @@ dev = [
     # or not at all.
     "ruff==0.15.20",
     "mypy>=1.7.0",
-    # P-TRACE-2 reads an Inspect `.eval` only through this tested public API. A pinned dev-only
+    # The trace reader reads an Inspect `.eval` only through this tested public API. A pinned dev-only
     # dependency keeps the fixture writer and the reader on the same documented archive version.
     "inspect-ai==0.3.269",
     # Retained Forecast tests import these directly. They remain tooling-only dependencies rather
-    # than silently widening the base install closure (D-58).
+    # than silently widening the base install closure.
     "numpy",
     "scipy",
     # `tests/product/compare/test_rung5.py` imports torch unguarded, so the clean wave-exit
@@ -246,9 +246,9 @@ dev = [
     "reward-lens[trackers]",
 ]
 
-# D-04 and D-05: one distribution, one import name, two console names for one entry point. The
-# maintainer surface is `reward-lens-commons` (D-19), declared immediately below.
-# `reward-lens-claims` is gone: appendix C maps it to `reward-lens-commons claims`, one
+# One distribution, one import name, two console names for one entry point. The
+# maintainer surface is `reward-lens-commons`, declared immediately below.
+# `reward-lens-claims` is gone: it became `reward-lens-commons claims`, one
 # implementation rather than two with one name.
 [project.scripts]
 reward-lens = "reward_lens.cli.main:main"
@@ -345,11 +345,6 @@ ignore = ["E501"]
 "src/reward_lens/runtime/__init__.py" = ["E402"]
 "src/reward_lens/signals/__init__.py" = ["E402"]
 "src/reward_lens/sae.py" = ["E402"]
-# Vendored real subjects, exempt for a reason that is not style. `math_equivalence.py` is MATH's
-# own `is_equiv`, checked in verbatim as the thing X1 and the D series measure. Its three bare
-# `except:` handlers are not a defect in this repository, they are the finding: instrument B4
-# exists to count exactly that pattern. Reformatting a vendored subject destroys the measurement.
-"experiments/x1_release/subjects/*.py" = ["E722", "E402", "F841"]
 
 [tool.pytest.ini_options]
 testpaths = ["tests"]
