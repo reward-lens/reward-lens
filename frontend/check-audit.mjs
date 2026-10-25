@@ -14,7 +14,7 @@ const same = (a, b) => JSON.stringify(a) === JSON.stringify(b);
 
 // This digest fixes the entire dependency graph at the reviewed source-map-js patch.
 const pinnedFiles = {
-  "package-lock.json": "1d4cf38c427446c9d39e1c44d3ea1c6609528c3efadf7623d1257ba0d270b9ff",
+  "package-lock.json": "3ea1afa357d7d8a9c8816f56f7b326f228d5224aa253b4926e77bc209be91900",
   "vite.config.ts": "e0374230184cc7eb060ac4936122405455e1ac918fa41fe0f0400c356cb5aa65",
   "node_modules/vite-plugin-singlefile/dist/esm/index.js": "548c3fd68a8d981c9c9189104491d6edf008e9ebf7c75365512a1f75409f0785",
 };
@@ -31,7 +31,7 @@ for (const [name, version] of Object.entries({
   braces: "3.0.3",
   micromatch: "4.0.8",
   "vite-plugin-singlefile": "2.3.3",
-  "source-map-js": "1.2.2",
+  "source-map-js": "1.2.3",
 })) {
   const node = lock.packages?.[`node_modules/${name}`];
   if (node?.version !== version || node?.dev !== true) {
