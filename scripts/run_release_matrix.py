@@ -4,6 +4,8 @@
 from __future__ import annotations
 
 import argparse
+import contextlib
+import importlib.util
 import json
 import os
 import pathlib
@@ -47,6 +49,10 @@ def groups(matrix: pathlib.Path, profile: str) -> list[list[str]]:
     return [sorted(paths) for _, paths in sorted(grouped.items())]
 
 
+def timeout_plugin_is_installed() -> bool:
+    return importlib.util.find_spec("pytest_timeout") is not None
+
+
 def main() -> int:
     parser = argparse.ArgumentParser()
     parser.add_argument("profile")
@@ -54,11 +60,33 @@ def main() -> int:
         "--matrix", type=pathlib.Path, default=pathlib.Path("release/validation-matrix.json")
     )
     parser.add_argument("--list", action="store_true", help="validate and list commands only")
+    parser.add_argument(
+        "--keep-going",
+        action="store_true",
+        help="run every group and list the failed ones at the end; the default stops at the first",
+    )
+    parser.add_argument(
+        "--basetemp",
+        type=pathlib.Path,
+        help=(
+            "a directory for pytest's base temp and TMPDIR, one subfolder per group. Keep it "
+            "short: socket paths under it must stay below the 108-byte limit. The default is a "
+            "fresh directory under the system temp"
+        ),
+    )
+    parser.add_argument(
+        "--timeout",
+        type=int,
+        default=1800,
+        help="seconds one test may run before pytest-timeout stops it (0 turns it off)",
+    )
     args = parser.parse_args()
-    commands = [
-        [sys.executable, "-m", "pytest", "-q", "-ra", *suite]
-        for suite in groups(args.matrix, args.profile)
-    ]
+    suites = groups(args.matrix, args.profile)
+    limit = []
+    if args.timeout and timeout_plugin_is_installed():
+        limit = [f"--timeout={args.timeout}"]
+    elif args.timeout and not args.list:
+        print("NOTE pytest-timeout is not installed: tests run with no time limit", flush=True)
     environment = os.environ.copy()
     for name in (
         "PYTHONPATH",
@@ -72,13 +100,35 @@ def main() -> int:
     environment["PYTHONNOUSERSITE"] = "1"
     environment["REWARD_LENS_EXIT_CHECK"] = "1"
     environment["REWARD_LENS_SLOW"] = "1"
-    with tempfile.TemporaryDirectory(prefix="rlm-") as scratch:
-        environment["TMPDIR"] = scratch
-        for command in commands:
-            print("RUN", " ".join(command), flush=True)
+    failed: list[tuple[int, list[str]]] = []
+    with contextlib.ExitStack() as stack:
+        if args.basetemp is None:
+            scratch = pathlib.Path(stack.enter_context(tempfile.TemporaryDirectory(prefix="rlm-")))
+        else:
+            scratch = args.basetemp.resolve()
             if not args.list:
-                subprocess.run(command, check=True, env=environment)
-    print(f"release matrix {args.profile}: {len(commands)} isolated pytest groups completed")
+                (scratch / "tmp").mkdir(parents=True, exist_ok=True)
+        environment["TMPDIR"] = str(scratch if args.basetemp is None else scratch / "tmp")
+        for index, suite in enumerate(suites, start=1):
+            command = [sys.executable, "-m", "pytest", "-q", "-ra", *limit]
+            if args.basetemp is not None:
+                command.append(f"--basetemp={scratch / f'g{index:02d}'}")
+            command.extend(suite)
+            print("RUN", " ".join(command), flush=True)
+            if args.list:
+                continue
+            result = subprocess.run(command, env=environment)
+            if result.returncode:
+                failed.append((result.returncode, suite))
+                if not args.keep_going:
+                    break
+    if failed:
+        for code, suite in failed:
+            print(f"FAILED (exit {code}) {' '.join(suite)}", flush=True)
+        ran = "every group ran" if args.keep_going else "stopped at the first failure"
+        print(f"release matrix {args.profile}: {len(failed)} of {len(suites)} groups failed; {ran}")
+        return 1
+    print(f"release matrix {args.profile}: {len(suites)} isolated pytest groups completed")
     return 0
 
 

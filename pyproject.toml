@@ -205,6 +205,9 @@ all = [
 dev = [
     "pytest>=7.4.0",
     "pytest-cov>=4.1.0",
+    # The release matrix runner passes --timeout, so that a hung subprocess stops one test and
+    # not a whole CI group.
+    "pytest-timeout>=2.3",
     "hypothesis>=6.100.0",
     "hypothesis-jsonschema>=0.23",
     # The render suite's tier B writes Parquet blocks through pyarrow and has no skip for its
