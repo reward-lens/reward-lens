@@ -267,7 +267,11 @@ def test_export_still_refuses_a_word_that_is_neither_a_format_nor_a_kind(cli, tm
 
 SEAM = {
     "audit": ("audit", ["audit", "."]),
-    "trace": ("trace", ["trace", "run-0123456789ab"]),
+    # trace refuses a run that is not there before it reaches the seam, so it names a real one.
+    "trace": (
+        "trace",
+        ["trace", str(REPO / "tests" / "fixtures" / "grpo_run" / "short")],
+    ),
     "compare": ("compare", ["compare", "a.assay.json", "b.assay.json"]),
     "forecast": ("forecast_issue", ["forecast", "issue", "the claim"]),
     "improve": ("improve", ["improve", "."]),

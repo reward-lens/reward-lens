@@ -142,6 +142,28 @@ def test_trace_cli_reads_a_bare_run_directory_by_absolute_path(cli, tmp_path: Pa
     assert [s for s, entries in payload["measurement"].items() if entries] == ["trace"]
 
 
+@pytest.mark.parametrize("name", ["nosuch", "runs/nosuch", "/nosuch-trace-run"])
+def test_trace_cli_refuses_a_path_that_does_not_exist(cli, tmp_path: Path, name: str) -> None:
+    result = cli("trace", name, "--format", "json", cwd=tmp_path)
+    assert result.exit_code == 4, (result.stdout, result.stderr)
+    error = json.loads(result.stdout)["error"]
+    assert error["code"] == "RL0136"
+    assert name in result.stderr
+    assert "does not exist" in result.stderr
+    assert not any(tmp_path.iterdir())
+
+
+def test_trace_cli_refuses_a_layout_no_reader_recognises(cli, tmp_path: Path) -> None:
+    folder = tmp_path / "notes"
+    folder.mkdir()
+    (folder / "notes.txt").write_text("not a run record\n", encoding="utf-8")
+    result = cli("trace", "notes", "--format", "json", cwd=tmp_path)
+    assert result.exit_code == 4, (result.stdout, result.stderr)
+    assert json.loads(result.stdout)["error"]["code"] == "RL0136"
+    assert "run_record" in result.stderr and "verl_rollouts" in result.stderr
+    assert sorted(path.name for path in folder.iterdir()) == ["notes.txt"]
+
+
 @pytest.mark.parametrize("missing", ["numpy", "pyarrow"])
 def test_trace_cli_without_the_trace_extra_names_the_extra(
     invoke, monkeypatch, tmp_path: Path, missing: str

@@ -39,6 +39,52 @@ def _require_trace_extra() -> None:
         )
 
 
+#: What the RUN argument must hold, as the refusal states it.
+_RUN_EXPECTED = (
+    "a run record directory, or another training-run artifact a trace reader in this build "
+    "recognises"
+)
+
+
+def _refuse_an_unreadable_run(path: Path) -> None:
+    """Refuse a run that is not there, or that no reader recognises, before anything is written.
+
+    Both are usage errors (exit 4) on the command line. The Python API keeps its sealed absence
+    record for them, because a caller there asked for a record; a user at the command line who
+    named the wrong path needs to hear that, not an unresolved trace.
+    """
+    from reward_lens import errors
+    from reward_lens.product import trace as engine
+
+    if not path.exists():
+        raise errors.make(
+            "RL0136",
+            argument="RUN",
+            path=str(path),
+            problem="does not exist",
+            expected=_RUN_EXPECTED,
+            command="trace",
+        )
+    # The engine's own reader lookup, so that the choice made here is the one `api.trace` makes.
+    try:
+        engine.reader_for(path)
+    except engine.ReaderNotFound:
+        failed = "; ".join(f"{name}: {why}" for name, why in engine.import_failures.items())
+        held = ", ".join(reader.name for reader in engine.discover()) or "none"
+        raise errors.make(
+            "RL0136",
+            argument="RUN",
+            path=str(path),
+            problem=(
+                f"is not a layout any trace reader recognises (this build holds {held}"
+                + (f"; readers that did not load: {failed}" if failed else "")
+                + ")"
+            ),
+            expected=_RUN_EXPECTED,
+            command="trace",
+        ) from None
+
+
 def run(*, out, **opts) -> int:
     from reward_lens import api
 
@@ -50,13 +96,9 @@ def run(*, out, **opts) -> int:
     )
     out.event("started", command="trace")
     _require_trace_extra()
-    # The run is a run id or the path of the artifact itself. A path that exists is checked as a
-    # path, which may be absolute; anything else is an identifier and keeps the traversal rule.
-    run_name = (
-        str(_shared.ids.validate_path_argument(opts["run"], field="run"))
-        if Path(str(opts["run"])).exists()
-        else _shared.identifier(opts["run"], field="run")
-    )
+    # The run is the path of the artifact itself, which may be absolute.
+    run_path = _shared.ids.validate_path_argument(opts["run"], field="run")
+    run_name = str(run_path)
     request = api.TraceRequest(
         run=run_name,
         reward_functions=tuple(opts["reward_functions"]),
@@ -65,6 +107,7 @@ def run(*, out, **opts) -> int:
         group_column=opts["group_column"],
         group_size=opts["group_size"],
     )
+    _refuse_an_unreadable_run(run_path)
     record = api.trace(request)
     # Trace reads an existing run rather than making a reward-lens project record. The assay and
     # report it just produced still live beside that source run, and the envelope names them from
