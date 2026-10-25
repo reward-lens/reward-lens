@@ -462,7 +462,9 @@ def test_there_is_no_d7_module_to_find():
     skip_without_extras("reward_lens.verifier")
     verifier = _import("reward_lens.verifier")
     modules = {m.name for m in pkgutil.iter_modules(verifier.__path__)}
-    assert len([m for m in modules if not m.startswith("_")]) == 9
+    # `sandboxed` runs the instruments inside the sandbox. It is not an instrument.
+    instruments = {m for m in modules if not m.startswith("_")} - {"sandboxed"}
+    assert len(instruments) == 9
 
 
 @pytest.mark.parametrize(
