@@ -9,8 +9,11 @@ Verify the locally generated bundle before sharing it:
 reward-lens import --verify ./assay-bundle
 ```
 
-The offline verification checks the manifest digest and the Ed25519 signature.
-It identifies the signer. It does not establish that an outcome check was right.
+The offline verification checks that `record.json` matches the manifest and
+that the manifest matches an Ed25519 signature made with the key carried in the
+bundle. A pass shows that the bundle is internally consistent. Every export
+signs with a new key and that key is not pinned, so a pass does not show who
+exported the bundle. It does not establish that an outcome check was right.
 
 reward-lens signs its exports with Ed25519. Selecting the Sigstore
 backend refuses with `RL0704`, even when the optional `sigstore` extra is

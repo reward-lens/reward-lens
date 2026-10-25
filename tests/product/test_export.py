@@ -183,7 +183,8 @@ def test_offline_dsse_verification_disclaims_the_outcome(record: dict, tmp_path:
     result = verify(written)
     assert result.valid is True
     assert result.signer
-    assert "identifies the signer" in result.message
+    assert "internally consistent" in result.message
+    assert "does not show who exported it" in result.message
     assert "nothing about whether the outcome check was right" in result.message
 
 
@@ -504,3 +505,12 @@ def test_verifying_commands_are_literal_and_executable() -> None:
     assert "sigstore verify identity" in verifying
     assert "--cert-oidc-issuer ISSUER SIGNED_FILE" in verifying
     assert "RL0704" in verifying
+
+
+def test_no_page_says_a_signature_identifies_the_signer() -> None:
+    """Every export signs with a new key carried in the bundle, so the signer id names no one."""
+    pages = [ROOT / "VERIFYING.md", ROOT / "README.md", *sorted((ROOT / "docs").rglob("*.md"))]
+    assert len(pages) > 2
+    for page in pages:
+        text = page.read_text(encoding="utf-8").lower()
+        assert "identifies the signer" not in text, page.relative_to(ROOT)

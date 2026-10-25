@@ -256,7 +256,7 @@ def test_sdk_and_cli_verify_a_real_export_bundle_then_save_and_reopen(tmp_path: 
     assert api.open_record(sdk.record_path).assay_id == sdk.record.assay_id
     assert result.exit_code == 2, result.output
     assert sdk.signer in result.output
-    assert "identifies the signer" in result.output
+    assert "does not show who exported it" in result.output
 
 
 def test_changed_export_record_refuses_rl0632_and_keeps_original_bytes(tmp_path: Path) -> None:

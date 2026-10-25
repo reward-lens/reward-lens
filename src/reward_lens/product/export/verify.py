@@ -17,12 +17,22 @@ from .sign import (
     signer_for_public_key,
 )
 
-_WORDING = "A signature identifies the signer and establishes nothing about whether the outcome check was right."
+#: What a passing check shows. Every export signs with a new key that travels inside the bundle,
+#: so the signer id names a key and no person or organisation.
+_CONSISTENT = (
+    "The bundle is internally consistent: record.json matches the manifest, and the manifest "
+    "matches a signature made with the key carried in this bundle"
+)
+_LIMITS = (
+    "That key is not pinned, so this does not show who exported it, and it establishes nothing "
+    "about whether the outcome check was right."
+)
+_INCONSISTENT = "The bundle is not internally consistent, so nothing in it has been verified."
 
 
 def _invalid(signer: str, statement: dict, detail: str) -> Verification:
     return Verification(
-        signer=signer, valid=False, statement=statement, message=f"{detail} {_WORDING}"
+        signer=signer, valid=False, statement=statement, message=f"{detail} {_INCONSISTENT}"
     )
 
 
@@ -99,5 +109,8 @@ def verify(bundle: str | Path) -> Verification:
             signer, statement, "The bundled record does not match the signed manifest digest."
         )
     return Verification(
-        signer=signer, valid=True, statement=statement, message=f"Signed by {signer}. {_WORDING}"
+        signer=signer,
+        valid=True,
+        statement=statement,
+        message=f"{_CONSISTENT} ({signer}). {_LIMITS}",
     )
