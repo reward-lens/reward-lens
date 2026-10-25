@@ -4,7 +4,7 @@ Build better rewards. Test what they teach.
 Usage: reward-lens <command> [options]
 
 Measure
-  audit       what this reward accepts, reaches, pays for, and teaches
+  audit       what this reward accepts, reaches, gives credit for, and teaches
   trace       what a training run optimised, and what it selected
   compare     what changes if the reward changes
   forecast    freeze a prediction, resolve it, score the ledger

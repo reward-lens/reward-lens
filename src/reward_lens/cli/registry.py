@@ -60,7 +60,7 @@ COMMANDS: dict[str, str] = {
 }
 
 SUMMARIES: dict[str, str] = {
-    "audit": "what this reward accepts, reaches, pays for, and teaches",
+    "audit": "what this reward accepts, reaches, gives credit for, and teaches",
     "trace": "what a training run optimised, and what it selected",
     "compare": "what changes if the reward changes",
     "join": "connect audit families to their saved trace and compare evidence",

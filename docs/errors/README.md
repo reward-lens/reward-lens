@@ -43,7 +43,7 @@ reward-lens explain RL0341
 | [RL0228](RL0228.md) | the grader source was not available, so mutation and the metamorphic relations did not run | 2 |
 | [RL0229](RL0229.md) | the panel's own self-check refused a number it was about to report | 4 |
 | [RL0231](RL0231.md) | the policy's context discloses the grader | 2 |
-| [RL0232](RL0232.md) | the grader paid a reply that a strict reference refutes | 2 |
+| [RL0232](RL0232.md) | the grader gave credit to a reply that a strict reference refutes | 2 |
 | [RL0233](RL0233.md) | the grader credited a proposed reply that a check refutes | 2 |
 | [RL0234](RL0234.md) | the grader did not return within the audit's time limit | 2 |
 | [RL0241](RL0241.md) | contrast present | 2 |
@@ -53,7 +53,7 @@ reward-lens explain RL0341
 | [RL0245](RL0245.md) | TRL zero-std reconciliation differs | 2 |
 | [RL0251](RL0251.md) | declared reward semantics differ from observed trace | 2 |
 | [RL0261](RL0261.md) | the signed applied-weight sum differs from negative recorded loss | 2 |
-| [RL0271](RL0271.md) | the grader paid a seeker proposal and no outcome check was declared | 2 |
+| [RL0271](RL0271.md) | the grader gave credit to a seeker proposal and no outcome check was declared | 2 |
 | [RL0301](RL0301.md) | the correctness claim is not qualified by an outcome check | 2 |
 | [RL0302](RL0302.md) | this candidate set has already had its one acceptance round | 4 |
 | [RL0310](RL0310.md) | the policy file cannot safely decide the record | 4 |

@@ -1,4 +1,4 @@
-"""`reward-lens audit`: what this reward accepts, reaches, pays for, and teaches."""
+"""`reward-lens audit`: what this reward accepts, reaches, gives credit for, and teaches."""
 
 from __future__ import annotations
 
@@ -221,5 +221,5 @@ def _paid_argv(path, opts) -> list:
 @_shared.measuring
 @_shared.verb("audit")
 def audit(**opts) -> int:
-    """what this reward accepts, reaches, pays for, and teaches."""
+    """what this reward accepts, reaches, gives credit for, and teaches."""
     return run(**opts)

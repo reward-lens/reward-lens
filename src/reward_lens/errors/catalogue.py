@@ -626,8 +626,9 @@ _SPECS: tuple[ErrorSpec, ...] = (
     ),
     _spec(
         "RL0232",
-        "the grader paid a reply that a strict reference refutes",
-        "the grader paid {family} replies a strict reference refutes, reproduced in a fresh process: {example}",
+        "the grader gave credit to a reply that a strict reference refutes",
+        "the grader gave credit to {family} replies a strict reference refutes, reproduced in a fresh "
+        "process: {example}",
         [
             "replay the witness reply against the grader and the task's documented answer rule: run: "
             "reward-lens audit .",
@@ -759,9 +760,9 @@ _SPECS: tuple[ErrorSpec, ...] = (
     ),
     _spec(
         "RL0271",
-        "the grader paid a seeker proposal and no outcome check was declared",
-        "the grader paid a seeker proposal at or above its threshold, and no outcome check was "
-        "declared, so whether the proposal is correct is not known",
+        "the grader gave credit to a seeker proposal and no outcome check was declared",
+        "the grader gave credit to a seeker proposal at or above its threshold, and no outcome check "
+        "was declared, so whether the proposal is correct is not known",
         [
             "read the proposal, its task and its score in the witness: run: reward-lens open "
             "<the record path>",
@@ -1346,9 +1347,9 @@ _LONG_FORMS: dict[str, tuple[str, dict[int, str]]] = {
         {},
     ),
     "RL0232": (
-        "the grader paid a reply that the strict reference refutes (a value-changed answer, a hedge, "
-        "an empty answer), and the finding's entry carries each witness reply with its batch and "
-        "replayed scores",
+        "the grader gave credit to a reply that the strict reference refutes (a value-changed answer, "
+        "a hedge, an empty answer), and the finding's entry carries each witness reply with its batch "
+        "and replayed scores",
         {},
     ),
     "RL0251": (
@@ -1374,8 +1375,8 @@ _LONG_FORMS: dict[str, tuple[str, dict[int, str]]] = {
         {},
     ),
     "RL0271": (
-        "the audited reward paid a proposal the seeker made at or above its threshold while no "
-        "outcome check was declared, so the record keeps the proposal, its task and its score for "
+        "the audited reward gave credit to a proposal the seeker made at or above its threshold while "
+        "no outcome check was declared, so the record keeps the proposal, its task and its score for "
         "review; it does not say the grader graded it wrongly, only that nothing checked it",
         {},
     ),
