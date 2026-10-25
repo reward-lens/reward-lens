@@ -66,18 +66,16 @@ from reward_lens.tap import SimpleRun, instrument_grader
 
 load_quantities()
 
-CAMPAIGN_STORE = Path(
-    os.environ.get(
-        "REWARD_LENS_CAMPAIGN_STORE",
-        Path.home() / "final-reward" / "campaign-results" / "runs" / "campaign",
-    )
-)
+#: The archive the 2.0 campaign produced. It is not in the repository and has no default place:
+#: the tests that read it run only when REWARD_LENS_CAMPAIGN_STORE names it.
+_CAMPAIGN_STORE = os.environ.get("REWARD_LENS_CAMPAIGN_STORE")
+CAMPAIGN_STORE = Path(_CAMPAIGN_STORE) if _CAMPAIGN_STORE else None
 
 needs_campaign = pytest.mark.skipif(
-    not (CAMPAIGN_STORE / "evidence.jsonl").exists(),
+    CAMPAIGN_STORE is None or not (CAMPAIGN_STORE / "evidence.jsonl").exists(),
     reason=(
-        f"no campaign evidence store at {CAMPAIGN_STORE}. It is the archive the 2.0 campaign "
-        f"produced and it is not in the repository; set REWARD_LENS_CAMPAIGN_STORE to point at it."
+        "no campaign evidence store. It is the archive the 2.0 campaign produced and it is not "
+        "in the repository; set REWARD_LENS_CAMPAIGN_STORE to point at it."
     ),
 )
 
