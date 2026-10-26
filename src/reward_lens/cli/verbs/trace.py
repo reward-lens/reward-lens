@@ -138,8 +138,19 @@ def _writable_destination(run_path: Path, out_dir: str | None) -> Path:
 
 
 def run(*, out, **opts) -> int:
-    from reward_lens import api
+    from reward_lens import api, errors
 
+    if opts.get("dry_run"):
+        # A dry run executes nothing and writes nothing. Reading the run is all trace does, so
+        # there is no plan to print short of doing it; the flag is refused rather than ignored.
+        raise errors.make(
+            "RL0001",
+            detail=(
+                "trace has no dry run: it runs no grader code and only reads the run, so run it "
+                "without --dry-run, with --out DIR to leave the run untouched"
+            ),
+            command="trace",
+        )
     _shared.budget_guard(
         out,
         seeker=opts.get("seeker", "off"),

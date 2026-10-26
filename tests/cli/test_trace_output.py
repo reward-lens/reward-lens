@@ -142,6 +142,20 @@ def test_trace_cli_reads_a_bare_run_directory_by_absolute_path(cli, tmp_path: Pa
     assert [s for s, entries in payload["measurement"].items() if entries] == ["trace"]
 
 
+@pytest.mark.parametrize("flag", ["--dry-run", "-n"])
+def test_trace_refuses_dry_run_and_writes_nothing(cli, tmp_path: Path, flag: str) -> None:
+    import shutil
+
+    source = Path(__file__).resolve().parents[1] / "fixtures" / "grpo_run" / "short"
+    shutil.copytree(source, tmp_path / "run")
+    before = _tree(tmp_path)
+    result = cli("trace", "run", flag, "--format", "json", cwd=tmp_path)
+    assert result.exit_code == 4, (result.stdout, result.stderr)
+    assert json.loads(result.stdout)["error"]["code"] == "RL0001"
+    assert "dry run" in result.stderr
+    assert _tree(tmp_path) == before
+
+
 def test_trace_envelope_lists_every_hole_the_record_holds(cli, tmp_path: Path) -> None:
     import shutil
 
