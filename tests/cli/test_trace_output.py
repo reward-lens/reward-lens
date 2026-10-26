@@ -142,6 +142,25 @@ def test_trace_cli_reads_a_bare_run_directory_by_absolute_path(cli, tmp_path: Pa
     assert [s for s, entries in payload["measurement"].items() if entries] == ["trace"]
 
 
+def test_trace_envelope_lists_every_hole_the_record_holds(cli, tmp_path: Path) -> None:
+    import shutil
+
+    source = Path(__file__).resolve().parents[1] / "fixtures" / "grpo_run" / "short"
+    shutil.copytree(source, tmp_path / "run")
+    result = cli("trace", "run", "--format", "json", cwd=tmp_path)
+    assert result.exit_code == 2, (result.stdout, result.stderr)
+    document = json.loads(result.stdout)
+    record = json.loads((tmp_path / "run" / document["artifacts"]["assay"]).read_text("utf-8"))
+    assert record["holes"], "the short fixture records holes"
+    assert [row["entry_id"] for row in document["holes"]] == [
+        hole["entry_id"] for hole in record["holes"]
+    ]
+    for row, hole in zip(document["holes"], record["holes"]):
+        assert row["section"] == "trace"
+        assert row["state"] == hole["state"]
+        assert row["missing"] and row["remedy"]
+
+
 @pytest.mark.parametrize("name", ["nosuch", "runs/nosuch", "/nosuch-trace-run"])
 def test_trace_cli_refuses_a_path_that_does_not_exist(cli, tmp_path: Path, name: str) -> None:
     result = cli("trace", name, "--format", "json", cwd=tmp_path)

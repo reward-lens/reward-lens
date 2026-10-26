@@ -508,7 +508,7 @@ def envelope_from_record(record, *, command: str, artifacts=None, reused=None) -
             }
             for finding in doc.get("findings") or []
         ],
-        holes=_dark_sections(doc),
+        holes=_entry_holes(doc) if command == "trace" else _dark_sections(doc),
         artifacts=artifacts or {},
     )
 
@@ -587,6 +587,32 @@ def _entries_by_id(doc: dict) -> dict:
         for entry in entries or ()
         if entry.get("entry_id")
     }
+
+
+def _entry_holes(doc: dict) -> list:
+    """One row per hole in the record's own index, for a record that measures one section.
+
+    A trace record fills the trace section alone, and that section is lit as soon as one check
+    ran, so the per-section projection would print no holes over a record that holds them. Its
+    holes are already one per check family, not one per step, so the envelope lists each of them
+    with the entry it names.
+    """
+    from ..format import text as text_format
+
+    entries = _entries_by_id(doc)
+    rows = []
+    for hole in doc.get("holes") or ():
+        block = text_format._extension(entries.get(hole.get("entry_id")))
+        rows.append(
+            {
+                "section": hole.get("section"),
+                "entry_id": hole.get("entry_id"),
+                "state": hole.get("state"),
+                "missing": block.get("missing_code") or hole.get("missing_access"),
+                "remedy": block.get("remedy_short") or hole.get("remedy"),
+            }
+        )
+    return rows
 
 
 def _dark_sections(doc: dict) -> list:
