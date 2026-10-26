@@ -1,0 +1,38 @@
+{
+ "default_container": "npy",
+ "entries": {
+  "tns:2a35ba435402437191f5abf9780a7cf9": {
+   "container": "npy",
+   "dtype": "int32",
+   "key": "loss_telemetry.step0.rows",
+   "nbytes": 512,
+   "shape": [
+    128
+   ],
+   "shard": "2a35ba435402437191f5abf9780a7cf9.npy"
+  },
+  "tns:37ae268e87b76bdb6514f8394145a142": {
+   "container": "npy",
+   "dtype": "float32",
+   "key": "loss_telemetry.step1.values",
+   "nbytes": 4608,
+   "shape": [
+    128,
+    9
+   ],
+   "shard": "37ae268e87b76bdb6514f8394145a142.npy"
+  },
+  "tns:88496cdf23d03a05d272f4146d8806ad": {
+   "container": "npy",
+   "dtype": "float32",
+   "key": "loss_telemetry.step0.values",
+   "nbytes": 4608,
+   "shape": [
+    128,
+    9
+   ],
+   "shard": "88496cdf23d03a05d272f4146d8806ad.npy"
+  }
+ },
+ "manifest_version": 1
+}

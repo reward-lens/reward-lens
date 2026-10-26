@@ -1,0 +1,30 @@
+{
+ "schema_version": 1,
+ "run_id": "run:fe9ad9f56a18201a922a61e4f9f88b7f",
+ "format": "jsonl",
+ "chunk_steps": 100,
+ "tables": [
+  "steps",
+  "groups",
+  "trajectories",
+  "turns"
+ ],
+ "partitions": [
+  {
+   "lo": 0,
+   "hi": 99,
+   "name": "step_range=000000-000099"
+  }
+ ],
+ "step_indices": [
+  0,
+  1
+ ],
+ "counts": {
+  "steps": 2,
+  "groups": 4,
+  "trajectories": 16,
+  "turns": 32
+ },
+ "tensor_bytes": 9728
+}

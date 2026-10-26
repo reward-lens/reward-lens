@@ -56,6 +56,8 @@ REPO = Path(__file__).resolve().parents[2]
 SHORT = REPO / "tests" / "fixtures" / "grpo_run" / "short"
 LONG = REPO / "tests" / "fixtures" / "grpo_run" / "long"
 SHORT_ID = "run:8a8c7e29274db0a681313b48dbd1eb63"
+#: A two-step TRL 1.16 run with loss telemetry, on which every trace check runs.
+CHECKED = REPO / "tests" / "fixtures" / "grpo_run" / "checked"
 LONG_ID = "run:f77bf75940ab982bbc35407af99cc094"
 WAVE2_TRACE_GOLDEN = REPO / "fleet" / "golden" / "wave-2" / "trace"
 CURRENT_TRACE_GOLDEN = REPO / "fleet" / "golden" / "current" / "trace-fixture.txt"
@@ -112,6 +114,26 @@ def test_reads_both_grpo_fixtures(root: Path, run_id: str) -> None:
     assert record.run_id == run_id
     assert record.rows
     assert all(isinstance(row, TraceRow) for row in record.rows)
+
+
+def test_the_checked_fixture_runs_every_check_on_every_step_and_each_passes() -> None:
+    """The fixture the docs and the trace screen use: nothing in it is reported absent."""
+    from reward_lens import api
+
+    record = api.trace(api.TraceRequest(run=str(CHECKED)))
+    entries = record.measurement.trace
+    by_family: dict[str, list] = {}
+    for entry in entries:
+        by_family.setdefault(entry.entry_id.rsplit(".step_", 1)[0], []).append(entry)
+    for family in ("advantages", "scalar_loss", "applied_weight"):
+        checks = by_family[f"trace.composition.{family}"]
+        assert [entry.kind for entry in checks] == ["check", "check"], family
+        assert all(entry.state == "complete" for entry in checks), family
+        assert f"trace.composition.{family}.absent" not in by_family
+    (integrity,) = by_family["trace.integrity"]
+    assert integrity.kind == "check" and integrity.result["failed"] == []
+    assert not record.findings
+    assert record.decision.state == "qualified"
 
 
 def test_reading_a_finished_run_never_imports_trl() -> None:

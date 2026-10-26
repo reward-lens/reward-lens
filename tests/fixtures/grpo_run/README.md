@@ -8,6 +8,13 @@ Written by a real `GRPOTrainer` and read by every in-run instrument. Regenerate 
 | `short/` | 12 | 96 | 192 | `run:8a8c7e29274db0a681313b48dbd1eb63` |
 | `long/` | 200 | 1,600 | 3,200 | `run:f77bf75940ab982bbc35407af99cc094` |
 
+`checked/` is a third record, of 2 steps and 16 trajectories (`run:fe9ad9f56a18201a922a61e4f9f88b7f`),
+written by `python tools/make_trace_fixture.py` from the run the TRL 1.16 acceptance test trains:
+three weighted reward functions, `loss_type="dapo"` and the tap's loss telemetry. `short/` and
+`long/` record rewards and advantages only, so trace's composition checks report absences on them;
+on `checked/` the advantage replay, the scalar-loss reconstruction and the applied-weight identity
+all run and pass. The host path of its record root is replaced by `fixture://grpo_run/checked`.
+
 The public `run.json` headers are path-redacted derivatives of the captured records. Only
 `lineage.extra.config.output_dir` uses a logical `fixture://` location. The run IDs, measured
 steps, and manifest counts are unchanged; the original and derived header hashes are recorded in

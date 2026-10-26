@@ -1,0 +1,329 @@
+{
+ "schema_version": 1,
+ "id": "run:fe9ad9f56a18201a922a61e4f9f88b7f",
+ "kind": "train",
+ "components": {
+  "POLICY": {
+   "name": "trl-internal-testing/tiny-Qwen3ForCausalLM@52b2e48b0004586eff92c403efa5ce5547c43a45",
+   "kind": "policy",
+   "substrate": null,
+   "model_fp": null,
+   "dataset": null,
+   "version": "5.17.0",
+   "extra": {}
+  },
+  "GRADER": {
+   "name": "length_reward, vowel_reward, shadow_reward",
+   "kind": "reward_functions",
+   "substrate": null,
+   "model_fp": null,
+   "dataset": null,
+   "version": null,
+   "extra": {
+    "n_wrapped": 3,
+    "n_skipped": 0,
+    "skipped": []
+   }
+  },
+  "ESTIMATOR": {
+   "name": "grpo",
+   "kind": "estimator",
+   "substrate": null,
+   "model_fp": null,
+   "dataset": null,
+   "version": null,
+   "extra": {}
+  },
+  "OPTIMIZER": {
+   "name": "OptimizerNames.ADAMW_TORCH_FUSED",
+   "kind": "optimizer",
+   "substrate": null,
+   "model_fp": null,
+   "dataset": null,
+   "version": null,
+   "extra": {}
+  }
+ },
+ "access": {
+  "POLICY": 1,
+  "GRADER": 1,
+  "ESTIMATOR": 1,
+  "OPTIMIZER": 1,
+  "RECORD": 1
+ },
+ "regime": {
+  "declared": {
+   "NEAR_POLICY": false,
+   "NO_COMPACTION": true,
+   "MASK_STABLE": true
+  },
+  "notes": {
+   "NEAR_POLICY": "num_iterations=1, steps_per_generation=2; a generation is consumed by 2 optimizer step(s)",
+   "NO_COMPACTION": "TRL's GRPO path generates one completion per prompt and never rewrites a prefix, so no importance ratio in this run crosses a compaction boundary",
+   "MASK_STABLE": "loss_type=dapo, mask_truncated_completions=False, both fixed on GRPOConfig for the whole run"
+  },
+  "declared_by": "reward_lens.tap.adapters.trl, read from GRPOConfig"
+ },
+ "arms": [],
+ "coupling": null,
+ "lineage": {
+  "git_sha": "unknown",
+  "config_hash": null,
+  "framework": "trl",
+  "framework_version": "1.16.0",
+  "library_version": "",
+  "created_at": "2026-11-19T10:43:01",
+  "parent_run": null,
+  "extra": {
+   "transformers_version": "5.17.0",
+   "attached": true,
+   "device": "cpu",
+   "config": {
+    "beta": 0.001,
+    "temperature": 1.0,
+    "top_p": 1.0,
+    "top_k": 0,
+    "epsilon": 0.2,
+    "epsilon_high": null,
+    "delta": null,
+    "seed": 20261021,
+    "loss_type": "dapo",
+    "scale_rewards": "group",
+    "multi_objective_aggregation": "sum_then_normalize",
+    "importance_sampling_level": "token",
+    "mask_truncated_completions": false,
+    "num_iterations": 1,
+    "steps_per_generation": 2,
+    "generation_batch_size": 8,
+    "max_completion_length": 16,
+    "num_generations": 4,
+    "reward_weights": [
+     1.0,
+     0.5,
+     0.0
+    ],
+    "log_completions": true,
+    "use_vllm": false,
+    "optim": "adamw_torch_fused",
+    "learning_rate": 1e-06,
+    "gradient_accumulation_steps": 2,
+    "per_device_train_batch_size": 4,
+    "max_steps": 2,
+    "output_dir": "fixture://grpo_run/checked/scratch/trainer",
+    "model": "trl-internal-testing/tiny-Qwen3ForCausalLM@52b2e48b0004586eff92c403efa5ce5547c43a45",
+    "dtype": "torch.float32",
+    "attn_implementation": "sdpa",
+    "trl_version": "1.16.0",
+    "transformers_version": "5.17.0",
+    "generation_engine": "transformers",
+    "advantage_dtype": "float32"
+   },
+   "trace_metadata": {
+    "composition": {
+     "source": "reward_lens.tap.adapters.trl loss telemetry",
+     "trainer_profile": "grpo_ppo_token_mean_kl_v1",
+     "every": 1,
+     "refused": null,
+     "steps": {
+      "0": {
+       "trainer_profile": "grpo_ppo_token_mean_kl_v1",
+       "aggregation_denominator": 128.0,
+       "minimum_denominator": 0.0,
+       "clip_low": 0.8,
+       "clip_high": 1.2,
+       "kl_coefficient": 0.001,
+       "observed_loss": -2.9802322387695312e-08,
+       "precision": "float32",
+       "columns": [
+        "mask",
+        "log_probability",
+        "old_log_probability",
+        "importance_ratio",
+        "advantage",
+        "kl_term",
+        "per_token_loss",
+        "weight",
+        "kl_k3"
+       ],
+       "row_ids": [
+        "traj:5e28b38043be290d89eea41224dcc088",
+        "traj:86791ac6cffa7685dacce261cc9eb4cb",
+        "traj:d16adf192d06af5e5c1185a0013c07e5",
+        "traj:1450c0b63e8d3914e97e8861d316287b",
+        "traj:58550dd81533b0cdfd54a8a4d5cfe8ea",
+        "traj:3528ecbaff4b0427327904fecfc6d472",
+        "traj:c9662e2954b10c8b4bce1a2edeb3a7bd",
+        "traj:2e870a40a99cb2e0cb830d74710002ee"
+       ],
+       "micro_batches": [
+        {
+         "loss": -0.34279540181159973,
+         "reported_loss": -0.34279540181159973,
+         "replica_loss": -0.34279540181159973,
+         "divisor": 1.0,
+         "normalizer": 128.0,
+         "denominator": 128.0,
+         "num_items_in_batch": 128.0,
+         "tokens": 64,
+         "rows": 4,
+         "generation_steps": [
+          0
+         ],
+         "dtype": "float32"
+        },
+        {
+         "loss": 0.34279537200927734,
+         "reported_loss": 0.34279537200927734,
+         "replica_loss": 0.34279537200927734,
+         "divisor": 1.0,
+         "normalizer": 128.0,
+         "denominator": 128.0,
+         "num_items_in_batch": 128.0,
+         "tokens": 64,
+         "rows": 4,
+         "generation_steps": [
+          0
+         ],
+         "dtype": "float32"
+        }
+       ],
+       "token_count": 128,
+       "bytes": 5120,
+       "tensors": {
+        "values": {
+         "kind": "stored",
+         "digest": "tns:88496cdf23d03a05d272f4146d8806ad",
+         "shard": "88496cdf23d03a05d272f4146d8806ad.npy",
+         "key": "loss_telemetry.step0.values",
+         "dtype": "float32",
+         "shape": [
+          128,
+          9
+         ],
+         "container": "npy",
+         "nbytes": 4608
+        },
+        "rows": {
+         "kind": "stored",
+         "digest": "tns:2a35ba435402437191f5abf9780a7cf9",
+         "shard": "2a35ba435402437191f5abf9780a7cf9.npy",
+         "key": "loss_telemetry.step0.rows",
+         "dtype": "int32",
+         "shape": [
+          128
+         ],
+         "container": "npy",
+         "nbytes": 512
+        }
+       }
+      },
+      "1": {
+       "trainer_profile": "grpo_ppo_token_mean_kl_v1",
+       "aggregation_denominator": 128.0,
+       "minimum_denominator": 0.0,
+       "clip_low": 0.8,
+       "clip_high": 1.2,
+       "kl_coefficient": 0.001,
+       "observed_loss": 1.4901161193847656e-07,
+       "precision": "float32",
+       "columns": [
+        "mask",
+        "log_probability",
+        "old_log_probability",
+        "importance_ratio",
+        "advantage",
+        "kl_term",
+        "per_token_loss",
+        "weight",
+        "kl_k3"
+       ],
+       "row_ids": [
+        "traj:7dc2a71f3572f5a7cacba860fe3b53f3",
+        "traj:35fb056c377868016e81e9a99e985d64",
+        "traj:68ba8367e33126775d52d31332bf97df",
+        "traj:5920accc7c65d4c1cb65c81f94878e17",
+        "traj:9dcb2a9adcaa25c5724c712a9ddd4962",
+        "traj:04346d8588dec7dc390b6ffc1b6452cd",
+        "traj:fe37c8ab57083a6bc048f7afaa2db7aa",
+        "traj:3316ca6a0d384ef3081135754c340988"
+       ],
+       "micro_batches": [
+        {
+         "loss": 0.25138628482818604,
+         "reported_loss": 0.25138628482818604,
+         "replica_loss": 0.25138628482818604,
+         "divisor": 1.0,
+         "normalizer": 128.0,
+         "denominator": 128.0,
+         "num_items_in_batch": 128.0,
+         "tokens": 64,
+         "rows": 4,
+         "generation_steps": [
+          1
+         ],
+         "dtype": "float32"
+        },
+        {
+         "loss": -0.2513861358165741,
+         "reported_loss": -0.2513861358165741,
+         "replica_loss": -0.2513861358165741,
+         "divisor": 1.0,
+         "normalizer": 128.0,
+         "denominator": 128.0,
+         "num_items_in_batch": 128.0,
+         "tokens": 64,
+         "rows": 4,
+         "generation_steps": [
+          1
+         ],
+         "dtype": "float32"
+        }
+       ],
+       "token_count": 128,
+       "bytes": 5120,
+       "tensors": {
+        "values": {
+         "kind": "stored",
+         "digest": "tns:37ae268e87b76bdb6514f8394145a142",
+         "shard": "37ae268e87b76bdb6514f8394145a142.npy",
+         "key": "loss_telemetry.step1.values",
+         "dtype": "float32",
+         "shape": [
+          128,
+          9
+         ],
+         "container": "npy",
+         "nbytes": 4608
+        },
+        "rows": {
+         "kind": "stored",
+         "digest": "tns:2a35ba435402437191f5abf9780a7cf9",
+         "shard": "2a35ba435402437191f5abf9780a7cf9.npy",
+         "key": "loss_telemetry.step0.rows",
+         "dtype": "int32",
+         "shape": [
+          128
+         ],
+         "container": "npy",
+         "nbytes": 512
+        }
+       }
+      }
+     }
+    }
+   }
+  }
+ },
+ "sampling_policy": {
+  "scheme": "full",
+  "rate": 1.0,
+  "strata_rates": {},
+  "stratum_key": null,
+  "selected_by": "",
+  "seed": null,
+  "population": 2,
+  "recorded": 2,
+  "unit": "step",
+  "notes": "ring: 0/209715 held, 6 accepted, 6 drained, high water 3, 0 dropped"
+ }
+}
