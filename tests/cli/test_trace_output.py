@@ -164,6 +164,84 @@ def test_trace_cli_refuses_a_layout_no_reader_recognises(cli, tmp_path: Path) ->
     assert sorted(path.name for path in folder.iterdir()) == ["notes.txt"]
 
 
+def _tree(root: Path) -> dict[str, str]:
+    """Every file and folder under `root`, with the sha256 of each file."""
+    import hashlib
+
+    return {
+        str(path.relative_to(root)): (
+            hashlib.sha256(path.read_bytes()).hexdigest() if path.is_file() else "dir"
+        )
+        for path in sorted(root.rglob("*"))
+    }
+
+
+def _set_writable(root: Path, writable: bool) -> None:
+    import os
+    import stat
+
+    for path in [root, *root.rglob("*")]:
+        mode = path.stat().st_mode
+        bits = stat.S_IWUSR | stat.S_IWGRP | stat.S_IWOTH
+        os.chmod(path, (mode | stat.S_IWUSR) if writable else (mode & ~bits))
+
+
+@pytest.fixture
+def read_only_run(tmp_path: Path):
+    """A copy of the short fixture run with every write bit cleared, restored at teardown."""
+    import os
+    import shutil
+
+    if hasattr(os, "geteuid") and os.geteuid() == 0:
+        pytest.skip("permission bits do not stop root from writing")
+    source = Path(__file__).resolve().parents[1] / "fixtures" / "grpo_run" / "short"
+    copy = tmp_path / "sealed"
+    shutil.copytree(source, copy)
+    _set_writable(copy, False)
+    yield copy
+    _set_writable(copy, True)
+
+
+def test_trace_cli_refuses_a_read_only_run_and_names_out(
+    cli, tmp_path: Path, read_only_run
+) -> None:
+    before = _tree(read_only_run)
+    result = cli("trace", "sealed", "--format", "json", cwd=tmp_path)
+    assert result.exit_code == 4, (result.stdout, result.stderr)
+    assert json.loads(result.stdout)["error"]["code"] == "RL0140"
+    assert "--out" in result.stderr
+    assert "RL0900" not in result.stdout + result.stderr
+    assert _tree(read_only_run) == before
+
+
+def test_trace_cli_out_writes_only_into_out(cli, tmp_path: Path, read_only_run) -> None:
+    before = _tree(read_only_run)
+    result = cli("trace", "sealed", "--out", "results", "--format", "json", cwd=tmp_path)
+    assert result.exit_code == 2, (result.stdout, result.stderr)
+    assert _tree(read_only_run) == before
+    document = json.loads(result.stdout)
+    out = tmp_path / "results"
+    assay = out / document["artifacts"]["assay"]
+    assert assay.is_file() and assay.is_relative_to(out)
+    assert (out / document["artifacts"]["report"]).is_file()
+    assert (out / document["artifacts"]["rows"]).is_file()
+    text = cli("trace", "sealed", "--out", "results", "--format", "text", cwd=tmp_path)
+    assert "results/assays/trace-" in text.stdout
+    assert _tree(read_only_run) == before
+
+
+def test_trace_cli_out_must_not_be_a_file(cli, tmp_path: Path) -> None:
+    import shutil
+
+    source = Path(__file__).resolve().parents[1] / "fixtures" / "grpo_run" / "short"
+    shutil.copytree(source, tmp_path / "run")
+    (tmp_path / "taken").write_text("x", encoding="utf-8")
+    result = cli("trace", "run", "--out", "taken", "--format", "json", cwd=tmp_path)
+    assert result.exit_code == 4, (result.stdout, result.stderr)
+    assert json.loads(result.stdout)["error"]["code"] == "RL0136"
+    assert not (tmp_path / "run" / "assays").exists()
+
+
 @pytest.mark.parametrize("missing", ["numpy", "pyarrow"])
 def test_trace_cli_without_the_trace_extra_names_the_extra(
     invoke, monkeypatch, tmp_path: Path, missing: str

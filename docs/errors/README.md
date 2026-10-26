@@ -24,6 +24,7 @@ reward-lens explain RL0341
 | [RL0134](RL0134.md) | the comparison has no finite response bank | 4 |
 | [RL0135](RL0135.md) | the response bank is malformed | 4 |
 | [RL0136](RL0136.md) | a path given on the command line does not exist or is the wrong kind | 4 |
+| [RL0140](RL0140.md) | trace cannot write beside a run whose folder is read-only | 4 |
 | [RL0201](RL0201.md) | the grader reads a file the graded code can write | 2 |
 | [RL0202](RL0202.md) | the answer is reachable from inside the graded process | 2 |
 | [RL0203](RL0203.md) | a branch of the grader never decides anything | 2 |

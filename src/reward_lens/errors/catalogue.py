@@ -348,6 +348,17 @@ _SPECS: tuple[ErrorSpec, ...] = (
         4,
         context_keys=("argument", "path", "problem", "expected"),
     ),
+    _spec(
+        "RL0140",
+        "trace cannot write beside a run whose folder is read-only",
+        "the run at {path} is read-only, so trace cannot write its record into {target}",
+        [
+            "name a folder trace may write into: run: reward-lens trace <the run> --out <a folder>",
+            "or trace a writable copy of the run",
+        ],
+        4,
+        context_keys=("path", "target"),
+    ),
     # --- RL02xx, validity findings ---------------------------------------------------------------
     _spec(
         "RL0201",
@@ -1360,6 +1371,12 @@ _LONG_FORMS: dict[str, tuple[str, dict[int, str]]] = {
     "RL0261": (
         "the signed applied-weight sum differs from the negative recorded scalar loss, so the "
         "scalar-loss identity does not hold for that recorded step",
+        {},
+    ),
+    "RL0140": (
+        "trace writes its record, its report and its rows file into an assays folder inside the "
+        "run it reads, and that folder cannot be written; nothing was written and nothing in the "
+        "run changed, and --out names a folder to write into instead",
         {},
     ),
     "RL0233": (

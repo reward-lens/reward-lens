@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import errno
 from pathlib import Path
 
 import click
@@ -85,6 +86,57 @@ def _refuse_an_unreadable_run(path: Path) -> None:
         ) from None
 
 
+def _read_only(run_path: Path, destination: Path):
+    from reward_lens import errors
+
+    return errors.make(
+        "RL0140", path=str(run_path), target=str(destination / "assays"), command="trace"
+    )
+
+
+def _writable_destination(run_path: Path, out_dir: str | None) -> Path:
+    """Where the record goes, checked before the run is read, so a refusal writes nothing.
+
+    Without --out that is the run's own folder, and a read-only one is refused with RL0140 rather
+    than failing halfway through the write. A single-file run has no folder of its own, and
+    without --out nothing is written for it, as before.
+    """
+    import os
+
+    from reward_lens import errors
+
+    if out_dir is None:
+        if run_path.is_dir():
+            assays = run_path / "assays"
+            target = assays if assays.exists() else run_path
+            if not os.access(target, os.W_OK | os.X_OK):
+                raise _read_only(run_path, run_path)
+        return run_path
+    destination = _shared.ids.validate_path_argument(out_dir, field="out")
+    existing = destination
+    while not existing.exists() and existing != existing.parent:
+        existing = existing.parent
+    problem = None
+    if existing == destination and not destination.is_dir():
+        problem = "is a file"
+    elif not os.access(existing, os.W_OK | os.X_OK):
+        problem = (
+            "cannot be written"
+            if existing == destination
+            else f"sits under {existing}, which cannot be written"
+        )
+    if problem is not None:
+        raise errors.make(
+            "RL0136",
+            argument="--out",
+            path=str(destination),
+            problem=problem,
+            expected="a folder trace may create or write into",
+            command="trace",
+        )
+    return destination
+
+
 def run(*, out, **opts) -> int:
     from reward_lens import api
 
@@ -108,11 +160,21 @@ def run(*, out, **opts) -> int:
         group_size=opts["group_size"],
     )
     _refuse_an_unreadable_run(run_path)
+    destination = _writable_destination(run_path, opts.get("out_dir"))
     record = api.trace(request)
     # Trace reads an existing run rather than making a reward-lens project record. The assay and
-    # report it just produced still live beside that source run, and the envelope names them from
-    # exactly that root.
-    artifacts, project = _shared.write_trace_artifacts(record, Path(run_name))
+    # report it just produced live beside that source run, or under --out, and the envelope names
+    # them from exactly that root.
+    try:
+        if opts.get("out_dir") is not None:
+            destination.mkdir(parents=True, exist_ok=True)
+        artifacts, project = _shared.write_trace_artifacts(record, destination)
+    except PermissionError as caught:
+        raise _read_only(run_path, destination) from caught
+    except OSError as caught:
+        if caught.errno != errno.EROFS:
+            raise
+        raise _read_only(run_path, destination) from caught
     unembedded = artifacts.get("report_not_embedded")
     if unembedded:
         out.warn(
@@ -162,6 +224,17 @@ def run(*, out, **opts) -> int:
     default=None,
     metavar="K",
     help="the positive source-declared cardinality for each group",
+)
+@click.option(
+    "--out",
+    "out_dir",
+    type=str,
+    default=None,
+    metavar="DIR",
+    help=(
+        "write the record, the report and the rows file under DIR/assays instead of into the run, "
+        "which is then only read; needed for a read-only run"
+    ),
 )
 @_shared.common
 @_shared.measuring
