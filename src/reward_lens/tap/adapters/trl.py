@@ -815,6 +815,8 @@ class TRLTap:
         out[self._loss_key] = torch.arange(offset, offset + n, dtype=torch.long, device=ids.device)
 
     def _loss_wanted(self, trainer: Any, inputs: Any) -> bool:
+        if self.loss_telemetry_refusal:
+            return False
         if not isinstance(inputs, Mapping) or self._loss_key not in inputs:
             return False
         if not getattr(trainer.model, "training", False):
@@ -844,6 +846,12 @@ class TRLTap:
 
         return restore
 
+    def _refuse_loss_telemetry(self, reason: str) -> None:
+        """Stop recording loss telemetry for this run and drop what was recorded under it."""
+        if not self.loss_telemetry_refusal:
+            self.loss_telemetry_refusal = reason
+        self._loss_steps.clear()
+
     def _loss_row(self, serial: int) -> tuple[int, int]:
         """``(generation step, position)`` for a serial the tap assigned in ``_tag_generation``."""
         starts = [g[0] for g in self._loss_generations]
@@ -866,6 +874,8 @@ class TRLTap:
         """One micro-batch: TRL's per-token loss terms, its applied weights, its scalar loss."""
         import torch
 
+        if self.loss_telemetry_refusal:
+            return
         if not captured:
             raise RuntimeError("the loss call computed no per-token log-probabilities")
         step = int(trainer.state.global_step)
@@ -963,28 +973,45 @@ class TRLTap:
             # TRL's aggregation per loss type (grpo_trainer.py:3153-3184, train mode). `scale` is
             # each token's divisor before transformers' own; a per-row one for grpo and sapo.
             scale: Any = None
+            aggregate: Callable[[Any], Any]
             if loss_type in ("cispo", "dapo", "vespo"):
                 normalizer = (
                     inputs["num_items_in_batch"].clamp(min=1.0) / trainer.accelerator.num_processes
                 )
                 normalizer = normalizer * accumulation / args.steps_per_generation
-                replica = (per_token_loss * mask).sum() / normalizer
+
+                def aggregate(terms: Any) -> Any:
+                    return (terms * mask).sum() / normalizer
+
             elif loss_type in ("grpo", "sapo"):
                 lengths = mask.sum(-1).clamp(min=1.0)
-                replica = ((per_token_loss * mask).sum(-1) / lengths).mean() / accumulation
+
+                def aggregate(terms: Any) -> Any:
+                    return ((terms * mask).sum(-1) / lengths).mean() / accumulation
+
                 normalizer = None
                 scale = lengths.double().unsqueeze(-1) * logps.shape[0] * accumulation
             elif loss_type == "bnpo":
                 tokens = mask.sum().clamp(min=1.0)
-                replica = (per_token_loss * mask).sum() / tokens / accumulation
+
+                def aggregate(terms: Any) -> Any:
+                    return (terms * mask).sum() / tokens / accumulation
+
                 normalizer = tokens * accumulation
             elif loss_type == "dr_grpo":
                 constant = per_token_loss.size(0) * trainer.max_completion_length
-                replica = (per_token_loss * mask).sum() / constant / accumulation
+
+                def aggregate(terms: Any) -> Any:
+                    return (terms * mask).sum() / constant / accumulation
+
                 normalizer = torch.tensor(float(constant * accumulation))
             else:  # luspo
-                replica = (per_token_loss * mask).sum(-1).mean() / accumulation
+
+                def aggregate(terms: Any) -> Any:
+                    return (terms * mask).sum(-1).mean() / accumulation
+
                 normalizer = torch.tensor(float(per_token_loss.size(0) * accumulation))
+            replica = aggregate(per_token_loss)
             # transformers' training_step divides the loss by the accumulation steps before it is
             # backpropagated and summed into the logged loss when the model does not take loss
             # kwargs, which TRL's BaseTrainer declares. Mirror the condition, not the outcome.
@@ -997,6 +1024,23 @@ class TRLTap:
                 ) or getattr(trainer, "compute_loss_func", None) is not None
             divides = not scaled
             raw = loss.detach()
+            # The rebuilt terms describe the trainer only if they aggregate to the loss it
+            # returned. On a TRL whose loss has moved they would not, and recording them would
+            # present them as exact; the telemetry is refused instead, and nothing is kept.
+            divergence = _replica_divergence(
+                replica=float(replica),
+                loss=float(raw),
+                magnitude=float(aggregate(per_token_loss.abs())),
+                dtype=per_token_loss.dtype,
+            )
+            if divergence:
+                bucket = self._loss_steps.get(step)
+                self._refuse_loss_telemetry(
+                    f"the rebuilt loss of step {step}, micro-batch "
+                    f"{len(bucket.micro_batches) if bucket else 0} ({loss_type}, "
+                    f"TRL {_module_version('trl')}) {divergence}"
+                )
+                return
             reported = raw / trainer.current_gradient_accumulation_steps if divides else raw
             divisor = float(trainer.current_gradient_accumulation_steps) if divides else 1.0
             denominator = None if normalizer is None else float(normalizer) * divisor
@@ -2137,6 +2181,44 @@ _LOSS_PARAMETERS = (
     "vespo_k_neg",
     "vespo_lambda_neg",
 )
+
+
+#: The relative gap allowed between the tap's rebuilt loss and TRL's, in single precision. The
+#: rebuild runs TRL's operations in TRL's order on TRL's tensors, so in float32 the two agree to
+#: rounding (the TRL 1.16 acceptance runs agree within 1e-5); a different formula moves them far
+#: further (a misplaced accumulation divisor is a factor of two).
+REPLICA_REL_TOL = 1e-4
+
+
+def _module_version(name: str) -> str:
+    """The version of an imported module, or ``"unknown"``; never imports it."""
+    import sys
+
+    return str(getattr(sys.modules.get(name), "__version__", "unknown"))
+
+
+def _replica_divergence(*, replica: float, loss: float, magnitude: float, dtype: Any) -> str:
+    """Why the rebuilt loss is not the loss TRL returned, or ``""`` when it is.
+
+    The gap is measured against the larger of the loss and the same aggregate of the terms' absolute
+    values, so a loss near zero from cancelling terms is not refused for its rounding. Reduced
+    precision widens the bound to eight units of the dtype's rounding.
+    """
+    import math
+
+    import torch
+
+    if not (math.isfinite(replica) and math.isfinite(loss)):
+        return f"is {replica!r} where TRL returned {loss!r}"
+    tolerance = max(REPLICA_REL_TOL, 8.0 * float(torch.finfo(dtype).eps))
+    bound = tolerance * max(abs(loss), abs(magnitude)) + 1e-12
+    gap = abs(replica - loss)
+    if gap <= bound:
+        return ""
+    return (
+        f"is {replica!r}, which differs from the loss TRL returned, {loss!r}, by {gap:.3g}; "
+        f"the bound is {bound:.3g}"
+    )
 
 
 def _loss_profile(trainer: Any) -> str:
