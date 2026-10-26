@@ -151,6 +151,7 @@ CONTRACTED_COMMANDS: frozenset[str] = frozenset(
         "import",
         "runs",
         "init",
+        "outcome",
         "doctor",
         "explain",
         "describe",

@@ -19,6 +19,7 @@ Records
 
 Set up
   init        connect a reward system, or start from an example
+  outcome     re-pin a project's outcome check after its grader changes
   doctor      what can be measured here, and what it would cost
   explain     what an error code or a finding means
   describe    the command tree as versioned JSON, for tools and agents

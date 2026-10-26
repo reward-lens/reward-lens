@@ -10,7 +10,16 @@ from conftest import REPO
 CONTRACTED = json.loads((REPO / "fleet" / "CLI_COMMANDS.json").read_text(encoding="utf-8"))[
     "commands"
 ]
-CURRENT_COMMANDS = CONTRACTED[:3] + ["join"] + CONTRACTED[3:] + ["version", "completion"]
+_AFTER_INIT = CONTRACTED.index("init") + 1
+# `join` landed after the frozen list, and `outcome` (its `repin` subcommand) after `init`.
+CURRENT_COMMANDS = (
+    CONTRACTED[:3]
+    + ["join"]
+    + CONTRACTED[3:_AFTER_INIT]
+    + ["outcome"]
+    + CONTRACTED[_AFTER_INIT:]
+    + ["version", "completion"]
+)
 
 
 # --- runs -------------------------------------------------------------------------------------

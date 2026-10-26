@@ -9,7 +9,7 @@ from __future__ import annotations
 
 from .errors import AcceptanceRoundExhausted, PanelNotRegistered, usage_refusal
 from .panel import Panel, PanelScore, Registration
-from .qualify import OutcomeCheck, Qualification, SuiteResult, qualify
+from .qualify import OutcomeCheck, Qualification, SuiteResult, declared_check_unusable, qualify
 from .resolution import (
     Outcome,
     OutcomeState,
@@ -60,6 +60,7 @@ __all__ = [
     "certify_separation",
     "confines",
     "is_inside",
+    "declared_check_unusable",
     "qualify",
     "qualified_protocol",
     "resolved_fail",

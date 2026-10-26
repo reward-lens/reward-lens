@@ -642,9 +642,7 @@ def _write_outcome_execution(
     scratch tree without granting candidate code access to the project directory.
     """
     from reward_lens.graders.python_grader import PythonGrader
-    from reward_lens.product.audit.instruments import build_corpus
-    from reward_lens.product.audit.registry import discover
-    from reward_lens.product.audit.run import _planned_project_method_ids
+    from reward_lens.product.audit.outcome_pin import project_subject_ref
     from reward_lens.store.project import Project
 
     outcome = dest / "outcome"
@@ -718,12 +716,9 @@ def _write_outcome_execution(
     execution_path.write_text(
         json.dumps(declaration, indent=2, sort_keys=True) + "\n", encoding="utf-8"
     )
-    project = Project.open(dest)
-    corpus = build_corpus(tasks_path=dest / "tasks.jsonl", responses_path=dest / "responses.jsonl")
-    methods = _planned_project_method_ids(
-        discover(), response_bank=True, project=project, corpus=corpus
-    )
-    declaration["subject_ref"] = project.version(methods=methods).digest()
+    # The pin is the subject a plain `reward-lens audit` of this project plans, witness stage
+    # included; the audit also accepts it under `--no-witness` (product/audit/outcome_pin.py).
+    declaration["subject_ref"] = project_subject_ref(Project.open(dest), witness=True)
     execution_path.write_text(
         json.dumps(declaration, indent=2, sort_keys=True) + "\n", encoding="utf-8"
     )

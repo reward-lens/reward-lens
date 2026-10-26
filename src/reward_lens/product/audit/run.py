@@ -1568,22 +1568,22 @@ def run(
         project is not None
         and getattr(getattr(project.config, "outcome", None), "execution", None) is not None
     )
-    planned_project_methods = (
-        _planned_project_method_ids(
-            discovered,
-            trace_record=trace,
+    # One helper computes the pin for the example writer, `outcome repin` and this check, so they
+    # cannot drift apart. A pin made under the other witness setting is accepted too: turning the
+    # witness stage on or off changes the plan, not the outcome check.
+    from reward_lens.product.audit.outcome_pin import accepted_subject_refs
+
+    precommitted_project_subject_ref, other_witness_subject_refs = (
+        accepted_subject_refs(
+            project,
+            planning_corpus,
+            discovered=discovered,
             response_bank=response_bank_requested,
-            project=project,
-            corpus=planning_corpus,
             witness=bool(getattr(req, "witness", True)),
+            trace_record=trace,
         )
         if has_declared_execution
-        else ()
-    )
-    precommitted_project_subject_ref = (
-        project.version(methods=planned_project_methods).digest()
-        if has_declared_execution
-        else None
+        else (None, ())
     )
 
     # The optional project declaration is the sole outcome route for public seeker proposals.
@@ -1592,12 +1592,14 @@ def run(
     from reward_lens.execution import Limits
     from reward_lens.outcome.project_execution import (
         ProjectOutcomeExecution,
+        StaleOutcomePin,
         load_project_outcome_execution,
     )
 
     outcome_limits = Limits(network=False)
     outcome_execution = None
     outcome_loader_error = None
+    stale_outcome_pin: StaleOutcomePin | None = None
     from reward_lens.instruments.detection import OnsetDetection
 
     unbound_instrument = next(
@@ -1623,11 +1625,15 @@ def run(
             loaded_outcome = load_project_outcome_execution(
                 project,
                 expected_subject_ref=precommitted_project_subject_ref,
+                accepted_subject_refs=other_witness_subject_refs,
                 sandbox=sandbox,
                 limits=outcome_limits,
             )
             if isinstance(loaded_outcome, ProjectOutcomeExecution):
                 outcome_execution = loaded_outcome
+        except StaleOutcomePin as error:
+            outcome_loader_error = f"{type(error).__name__}: {error}"
+            stale_outcome_pin = error
         except Exception as error:
             outcome_loader_error = f"{type(error).__name__}: {error}"
     elif unbound_instrument is not None and has_declared_execution:
@@ -2305,12 +2311,29 @@ def run(
     # A successful loader owns the sole canonical qualification entry.  A project that does not
     # declare the execution configuration remains unqualified; Audit never invents controls or
     # converts a host callback into an outcome result.
+    from reward_lens.outcome import declared_check_unusable
     from reward_lens.outcome import qualify as qualify_outcome
 
-    outcome_qualification = (
-        outcome_execution.supervised.qualification
-        if outcome_execution is not None
-        else qualify_outcome(
+    if outcome_execution is not None:
+        outcome_qualification = outcome_execution.supervised.qualification
+    elif stale_outcome_pin is not None:
+        # The check is there and only its pin moved: say so, and name the command that repins it,
+        # instead of asking for a check the project already has.
+        outcome_qualification = declared_check_unusable(
+            stale_outcome_pin.message,
+            stale_outcome_pin.remediation,
+            subject_ref=subject_ref,
+            provenance=ctx.provenance(),
+        )
+    elif outcome_loader_error is not None and has_declared_execution:
+        outcome_qualification = declared_check_unusable(
+            f"the declared outcome check could not be used: {outcome_loader_error}",
+            "fix the outcome execution declaration named in rewardlens.yaml, then audit again",
+            subject_ref=subject_ref,
+            provenance=ctx.provenance(),
+        )
+    else:
+        outcome_qualification = qualify_outcome(
             check=None,
             suite=None,
             grader_owner=subject.name,
@@ -2318,7 +2341,6 @@ def run(
             subject_ref=subject_ref,
             provenance=ctx.provenance(),
         )
-    )
     entries["validity"].append(outcome_qualification.entry)
     outcome_entry_id = outcome_qualification.entry.entry_id
     rules[outcome_entry_id] = contracts.Rule(
@@ -2386,6 +2408,7 @@ def run(
     # The witness probe (soundness.witness.*): a finding only with a reply the grader pays that a
     # strict reference refutes, reproduced in a fresh process. It runs on the same grader, project,
     # sandbox and seed as everything above, and never raises into the audit.
+    witness_report = None
     if bool(getattr(req, "witness", True)) and has_bank and grader_failure is not None:
         from reward_lens.product.audit import witness_stage
 
@@ -2436,7 +2459,6 @@ def run(
             entries["soundness"].extend(w_entries)
             findings.extend(w_findings)
             rules.update(w_rules)
-            witness_stage.write_report(witness_report, Path(witness_root) / "assays")
         except Exception as error:  # the probe's failure is an absence, never a crash of the audit
             entries["soundness"].append(
                 witness_stage.not_run(
@@ -2460,7 +2482,7 @@ def run(
             # `trace.entries()` can include typed absences.  Stamp their stable transcript
             # metadata before taking the fiveway digest references; the final all-entry pass below
             # is idempotent, but doing it only after this point would mutate cited bytes.
-            absences.stamp_codes(entries)
+            absences.stamp_codes(entries, stale_outcome_pin=stale_outcome_pin is not None)
             evidence_entries = tuple(
                 entry
                 for group in entries.values()
@@ -2483,7 +2505,7 @@ def run(
 
     # Every absence gets its code and its short remedy here, once every entry is in and every
     # `needs` note with it (A-025 point 3).
-    absences.stamp_codes(entries)
+    absences.stamp_codes(entries, stale_outcome_pin=stale_outcome_pin is not None)
     record = _assemble(
         req=req,
         subject=subject,
@@ -2525,7 +2547,14 @@ def run(
     # `_assemble` stops at the statement; `_write` seals it, because the seal needs the digest of
     # the manifest and the manifest needs the bytes of the record. The sealed record is the one
     # returned, so the caller holds what is on disk and what the page carries.
-    written_record = _write(record, subject=subject, project=project, req=req, run_dir=run_dir)
+    written_record = _write(
+        record,
+        subject=subject,
+        project=project,
+        req=req,
+        run_dir=run_dir,
+        witness_report=witness_report,
+    )
     _ACTIVE_RUN.set(None)
     return written_record
 
@@ -2995,12 +3024,13 @@ def _manifest(*, record_name: str, payload: bytes, assay_id: str) -> dict[str, A
     D-16, and section 7's `bundle_manifest_digest`: the page names the bundle it was rendered
     from, so a reader holding a page and a directory can tell whether the two belong together.
     Paths are relative to the manifest, which sits beside them, so a bundle that is copied or
-    moved whole still checks. Every artifact this pipeline writes is named here except three: the
+    moved whole still checks. Every artifact this pipeline writes is named here except four: the
     report, which carries this manifest's digest and so cannot also be digested by it; the
-    manifest, which cannot name itself; and the store's `index.json`, which is the project's
+    manifest, which cannot name itself; the store's `index.json`, which is the project's
     rather than this bundle's, spans every assay the project holds and is rewritten by the next
     audit, so naming it would make the manifest stop describing what is on disk as soon as one
-    more audit ran.
+    more audit ran; and `<name>.witness.json`, the witness probe's unclipped working report, a
+    convenience copy of evidence the record already carries in its witness entries.
 
     `assay_id` is nested under `assay` rather than written at the top level, and the nesting is
     load-bearing. `contracts.digest` removes `EXCLUDED_FROM_DIGEST` before hashing and
@@ -3173,8 +3203,13 @@ def _write(
     project: Any,
     req: Any,
     run_dir: RunDir | None = None,
+    witness_report: Any = None,
 ) -> contracts.Assay:
-    """Persist Audit's assembled record through the destination-only bundle helper."""
+    """Persist Audit's assembled record through the destination-only bundle helper.
+
+    The witness probe's full report goes beside the record as `<name>.witness.json`, named for the
+    record so that a later audit in the same directory cannot overwrite it.
+    """
     stamp = datetime.now(timezone.utc).strftime("%Y-%m-%d")
     name = getattr(req, "name", None) or _derived_name(
         record, subject=subject, stamp=stamp, project=project
@@ -3195,6 +3230,10 @@ def _write(
             name=name,
             fallback_dir=subject.grader_path.parent / "assays",
         )
+        if witness_report is not None:
+            from reward_lens.product.audit import witness_stage
+
+            witness_stage.write_report(witness_report, persisted.paths["assay"].parent, name=name)
         if run_dir is not None:
             run_dir.finish(record_path=persisted.paths["assay"])
         return persisted.record
@@ -3204,6 +3243,10 @@ def _write(
         name=name,
         fallback_dir=subject.grader_path.parent / "assays",
     )
+    if witness_report is not None:
+        from reward_lens.product.audit import witness_stage
+
+        witness_stage.write_report(witness_report, paths["assay"].parent, name=name)
     if run_dir is not None:
         run_dir.finish(record_path=paths["assay"])
     return written_record

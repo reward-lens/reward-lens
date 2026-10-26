@@ -13,7 +13,16 @@ from conftest import REPO, SCRIPT, golden_body
 CONTRACTED = json.loads((REPO / "fleet" / "CLI_COMMANDS.json").read_text(encoding="utf-8"))[
     "commands"
 ]
-CURRENT_COMMANDS = CONTRACTED[:3] + ["join"] + CONTRACTED[3:] + ["version", "completion"]
+_AFTER_INIT = CONTRACTED.index("init") + 1
+# `join` landed after the frozen list, and `outcome` (its `repin` subcommand) after `init`.
+CURRENT_COMMANDS = (
+    CONTRACTED[:3]
+    + ["join"]
+    + CONTRACTED[3:_AFTER_INIT]
+    + ["outcome"]
+    + CONTRACTED[_AFTER_INIT:]
+    + ["version", "completion"]
+)
 # This is a static current-source checkpoint. Wave 1, Wave 2 and the target transcript remain
 # frozen historical/end-state references; this candidate never selects an active demo wave.
 ROOT_HELP = "candidates/current/root-help.txt"
@@ -45,11 +54,13 @@ def test_the_current_checkpoint_preserves_the_target_and_adds_the_landed_join():
     target = golden_body("target/root-help.txt").split("\n")
     checkpoint = golden_body(ROOT_HELP).split("\n")
 
-    additions = [line for line in checkpoint if line.startswith("  join ")]
+    added = ("  join ", "  outcome ")
+    additions = [line for line in checkpoint if line.startswith(added)]
     assert additions == [
-        "  join        connect audit families to their saved trace and compare evidence"
+        "  join        connect audit families to their saved trace and compare evidence",
+        "  outcome     re-pin a project's outcome check after its grader changes",
     ]
-    preserved = [line for line in checkpoint if not line.startswith("  join ")]
+    preserved = [line for line in checkpoint if not line.startswith(added)]
     assert len(preserved) == len(target)
     for want, have in zip(target, preserved):
         assert have.removesuffix(registry.ABSENT_MARK) == want, (want, have)

@@ -26,7 +26,7 @@ from reward_lens.errors import make
 from reward_lens.partitions import Partition
 from reward_lens.product.audit.run import FINDING_IDS
 
-__all__ = ["OutcomeCheck", "Qualification", "SuiteResult", "qualify"]
+__all__ = ["OutcomeCheck", "Qualification", "SuiteResult", "declared_check_unusable", "qualify"]
 
 #: The state a record carries when nothing independent stood behind the scores. P-AUDIT-1's.
 _STATE = "RL0301"
@@ -122,7 +122,14 @@ def _wilson(passed: int, total: int) -> list[float]:
 
 
 def _unqualified(
-    reason: str, *, subject_ref: str, provenance: EntryProvenance, suite: Partition | None
+    reason: str,
+    *,
+    subject_ref: str,
+    provenance: EntryProvenance,
+    suite: Partition | None,
+    remedy: str = (
+        "supply an outcome check the owner stands behind, whose source is not the audited grader"
+    ),
 ) -> Qualification:
     error = make(_STATE)
     entry = absence(
@@ -130,7 +137,7 @@ def _unqualified(
         _ENTRY_ID,
         _MEASURAND,
         reason,
-        "supply an outcome check the owner stands behind, whose source is not the audited grader",
+        remedy,
         ("any claim that a high score on this reward system means correct work",),
         subject_ref=subject_ref,
         provenance=provenance,
@@ -176,6 +183,20 @@ def _suite_result_problem(result: SuiteResult) -> str | None:
     if result.known_wrong_failed > result.known_wrong_total:
         return "the outcome check reported more known-wrong failures than known-wrong controls"
     return None
+
+
+def declared_check_unusable(
+    reason: str, remedy: str, *, subject_ref: str, provenance: EntryProvenance
+) -> Qualification:
+    """The project declares an outcome check, and this run could not use it.
+
+    Distinct from "no outcome check was supplied": the check exists, and the reason says why it
+    did not run (a pin written for another subject, a declaration that does not load), with the
+    remedy for that reason rather than a request to supply a check.
+    """
+    return _unqualified(
+        reason, subject_ref=subject_ref, provenance=provenance, suite=None, remedy=remedy
+    )
 
 
 def qualify(

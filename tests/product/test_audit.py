@@ -1031,13 +1031,15 @@ def test_the_manifest_names_the_record_file_with_the_digest_of_its_bytes(
 
 
 def test_the_manifest_names_the_bundle_and_not_the_directory(tmp_path: Path) -> None:
-    """Three files in the directory are not in the manifest, each for its own reason.
+    """Four files in the directory are not in the manifest, each for its own reason.
 
     The report carries the manifest's digest and so cannot be digested by it. The manifest cannot
-    name itself. And the store's `index.json` is the project's, not this bundle's: it spans every
+    name itself. The store's `index.json` is the project's, not this bundle's: it spans every
     assay the project holds and is rewritten by the next audit, so a manifest that named it would
     stop describing what is on disk as soon as one more audit ran, which is the opposite of what a
-    digest the page carries is for.
+    digest the page carries is for. And `<name>.witness.json` is the witness probe's unclipped
+    working report, named for its record so a later audit cannot overwrite it; the evidence it
+    holds is in the record's witness entries.
     """
     root = tmp_path / "excluded"
     write_example(root)
@@ -1049,7 +1051,12 @@ def test_the_manifest_names_the_bundle_and_not_the_directory(tmp_path: Path) -> 
     written = {path.name for path in directory.iterdir()}
 
     assert named == {"excluded.assay.json"}
-    assert written - named == {MANIFEST_NAME, "excluded.assay.html", "index.json"}
+    assert written - named == {
+        MANIFEST_NAME,
+        "excluded.assay.html",
+        "index.json",
+        "excluded.witness.json",
+    }
 
 
 def test_the_fixed_manifest_name_means_the_latest_bundle_is_the_one_on_disk(
@@ -1970,10 +1977,13 @@ def test_a_panel_that_lands_between_two_audits_is_measured_and_not_reused(
 
     assert audit.last_reuse() is None, "a wider plan may not be answered from a narrower record"
     assert instrument.calls == 1
+    # The witness stage is not a discovered panel: it runs on every audit with a response bank
+    # and leaves its one check entry after the panels' entries.
     assert [entry.entry_id for entry in second.measurement.soundness] == [
         "soundness.battery.0",
         "soundness.battery.1",
         "soundness.capability_floor",
+        "soundness.witness.probe",
     ]
     assert second.assay_id != first.assay_id
     # The old record is still on disk, sealed, and is the bytes it was.

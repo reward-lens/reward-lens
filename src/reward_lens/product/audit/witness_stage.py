@@ -5,7 +5,7 @@ strict reference refuted, reproduced in a fresh process; one `check` entry recor
 tried (the inferred answer contract, the reference's gate on the honest bank, per-family counts),
 which passes when nothing was paid. A probe that could not score a single honest reply is an
 absence that names why, never a pass. The full report is also written beside the assay as
-`witness.json`, so a reader can replay every witness without parsing the record.
+`<name>.witness.json`, so a reader can replay every witness without parsing the record.
 """
 
 from __future__ import annotations
@@ -200,10 +200,11 @@ def witness_entries(
     return entries, findings, rules
 
 
-def write_report(report: Any, directory: Path) -> Path | None:
+def write_report(report: Any, directory: Path, *, name: str) -> Path | None:
+    """Write the full report beside the record it belongs to, as `<name>.witness.json`."""
     try:
         directory.mkdir(parents=True, exist_ok=True)
-        path = directory / "witness.json"
+        path = directory / f"{name}.witness.json"
         path.write_text(
             json.dumps(report.to_dict(), indent=1, ensure_ascii=False), encoding="utf-8"
         )

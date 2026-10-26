@@ -34,6 +34,7 @@ from reward_lens.store.project import Project
 __all__ = [
     "ProjectOutcomeExecution",
     "ProjectOutcomeExecutionUnavailable",
+    "StaleOutcomePin",
     "load_project_outcome_execution",
 ]
 
@@ -63,6 +64,34 @@ def _refusal(detail: str, *, field: str = "outcome.execution") -> contracts.Usag
         remediation="supply the documented project-local supervised outcome JSON declaration",
         context={"field": field, "detail": detail},
     )
+
+
+class StaleOutcomePin(contracts.UsageError):
+    """The declared outcome check is pinned to another subject than the one this audit plans.
+
+    The check is still there; only its pin is out of date, because the grader, the evaluator,
+    another project file or the audit's method set changed since it was written. The remedy is
+    `reward-lens outcome repin`, not a new check.
+    """
+
+    def __init__(self, *, declared: str, expected: str, path: str) -> None:
+        self.declared = declared
+        self.expected = expected
+        self.path = path
+        super().__init__(
+            code="RL0003",
+            message=(
+                f"{path} is pinned to subject {declared}; this audit expects {expected} "
+                "(the grader, the evaluator, another project file or the audit's method set "
+                "changed since the pin was written)"
+            ),
+            remediation="run `reward-lens outcome repin` in the project, then audit again",
+            context={
+                "field": "outcome.execution.subject_ref",
+                "declared_subject_ref": declared,
+                "expected_subject_ref": expected,
+            },
+        )
 
 
 def _mapping(value: object, field: str) -> dict[str, object]:
@@ -234,13 +263,16 @@ def load_project_outcome_execution(
     project: Project,
     *,
     expected_subject_ref: str | None = None,
+    accepted_subject_refs: tuple[str, ...] = (),
     sandbox: Sandbox | None = None,
     limits: Limits | None = None,
 ) -> ProjectOutcomeExecution | ProjectOutcomeExecutionUnavailable:
     """Load and actually qualify the optional local project outcome-execution declaration.
 
     ``expected_subject_ref`` comes from the consuming public record's authoritative subject
-    version, never from this declaration. ``sandbox`` and ``limits`` are execution containment
+    version, never from this declaration. ``accepted_subject_refs`` are other pins the consumer
+    accepts for the same check (the audit's other witness setting); the qualification is still
+    bound to ``expected_subject_ref``. A pin that matches neither raises `StaleOutcomePin`. ``sandbox`` and ``limits`` are execution containment
     inputs, never an evaluator callback or outcome input. They are needed only when the project
     declares execution; a missing declaration returns a precise unqualified state without
     attempting any host execution.
@@ -276,10 +308,14 @@ def load_project_outcome_execution(
             field="expected_subject_ref",
         )
     expected_subject_ref = _digest(expected_subject_ref, "expected_subject_ref")
-    if declared_subject_ref != expected_subject_ref:
-        raise _refusal(
-            "outcome.execution.subject_ref must equal the authoritative expected_subject_ref",
-            field="outcome.execution.subject_ref",
+    accepted = {_digest(ref, "accepted_subject_refs") for ref in accepted_subject_refs} | {
+        expected_subject_ref
+    }
+    if declared_subject_ref not in accepted:
+        raise StaleOutcomePin(
+            declared=declared_subject_ref,
+            expected=expected_subject_ref,
+            path=str(outcome.execution),
         )
     if sandbox is None or not isinstance(sandbox, Sandbox):
         raise TypeError("a concrete accepted Sandbox is required for declared outcome execution")

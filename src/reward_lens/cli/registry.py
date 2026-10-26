@@ -30,6 +30,7 @@ ORDER: tuple[str, ...] = (
     "import",
     "runs",
     "init",
+    "outcome",
     "doctor",
     "explain",
     "describe",
@@ -51,6 +52,7 @@ COMMANDS: dict[str, str] = {
     "import": "reward_lens.cli.verbs.import_cmd:import_",
     "runs": "reward_lens.cli.verbs.runs:runs",
     "init": "reward_lens.cli.verbs.init:init",
+    "outcome": "reward_lens.cli.verbs.outcome:outcome",
     "doctor": "reward_lens.cli.verbs.doctor:doctor",
     "explain": "reward_lens.cli.verbs.explain:explain",
     "describe": "reward_lens.cli.verbs.describe:describe",
@@ -71,6 +73,7 @@ SUMMARIES: dict[str, str] = {
     "import": "validate a report and attach it to a project",
     "runs": "list, show, continue or remove the runs on this machine",
     "init": "connect a reward system, or start from an example",
+    "outcome": "re-pin a project's outcome check after its grader changes",
     "doctor": "what can be measured here, and what it would cost",
     "explain": "what an error code or a finding means",
     "describe": "the command tree as versioned JSON, for tools and agents",
@@ -82,7 +85,7 @@ SUMMARIES: dict[str, str] = {
 GROUPS: tuple[tuple[str, tuple[str, ...]], ...] = (
     ("Measure", ("audit", "trace", "compare", "join", "forecast", "improve")),
     ("Records", ("open", "export", "import", "runs")),
-    ("Set up", ("init", "doctor", "explain", "describe", "mcp")),
+    ("Set up", ("init", "outcome", "doctor", "explain", "describe", "mcp")),
 )
 
 START_HERE: tuple[str, ...] = (
@@ -103,6 +106,7 @@ SIDE_EFFECTS: dict[str, str] = {
     "import": "reads a record, writes into the project",
     "runs": "reads and removes run directories on this machine",
     "init": "writes files into a destination directory",
+    "outcome": "reads the project, rewrites the pin in its outcome execution declaration",
     "doctor": "reads this machine and this project, writes nothing",
     "explain": "writes nothing, reads nothing, works offline",
     "describe": "writes nothing",
@@ -124,6 +128,7 @@ OUTPUT_SHAPES: dict[str, str] = {
     "import": "assay-result/1.0",
     "runs": "run-list/1.0",
     "init": "assay-result/1.0",
+    "outcome": "outcome-repin/1.0",
     "doctor": "capabilities/1.0",
     "explain": "error-explanation/1.0",
     "describe": "command-tree/1.0",

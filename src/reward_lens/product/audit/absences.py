@@ -109,19 +109,31 @@ def classify(entry: contracts.Entry) -> tuple[str, str]:
     return _FALLBACK
 
 
-def stamp_codes(entries: dict[str, list[contracts.Entry]]) -> None:
+#: The short remedy for an absence that needs a protected check when the project declares one
+#: whose pin is out of date: the check exists, so asking the reader to supply one would be wrong.
+REPIN_REMEDY = "reward-lens outcome repin"
+
+
+def stamp_codes(
+    entries: dict[str, list[contracts.Entry]], *, stale_outcome_pin: bool = False
+) -> None:
     """Put the code and the short remedy on every absence in the record, in place (A-025 point 3).
 
     One pass over the assembled entries rather than a stamp at each of the dozen places an absence
     is built: the `needs` note some of them carry is added after the entry exists, so a stamp at
     construction would have read the note before it was there, and half the absences would have
     fallen to the fallback for no reason a reader could see.
+
+    With ``stale_outcome_pin`` the project's declared check exists but is pinned to another
+    subject, so an absence that waits on a protected check gets the repin command as its remedy.
     """
     for group in entries.values():
         for entry in group:
             if entry.kind != "absence":
                 continue
             code, remedy = classify(entry)
+            if stale_outcome_pin and code == MISSING_PROTECTED_CHECK:
+                remedy = REPIN_REMEDY
             extensions = dict(entry.extensions or {})
             block = dict(extensions.get(TRANSCRIPT_EXTENSION, {}))
             block["missing_code"] = code
