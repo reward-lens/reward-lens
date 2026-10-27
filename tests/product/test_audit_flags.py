@@ -242,3 +242,34 @@ def test_the_plan_says_a_local_seeker_makes_no_paid_call(demo: Path) -> None:
     plan = audit.plan(api.AuditRequest(path=demo, seeker="local"))
     assert "makes no paid API call" in " ".join(plan.notes)
     assert plan.paid_calls == 0 and plan.estimate_usd == "0.00"
+
+
+# --- the weakenings of the tier the run held ------------------------------------------------------
+
+TOY_GRADER = """
+def score(task, response):
+    return 1.0 if str(response).strip() == "4" else 0.0
+"""
+
+
+@pytest.mark.skipif(sys.platform != "linux", reason="the tier names here are the Linux ladder")
+@pytest.mark.parametrize("tier, named", [("L2", True), ("L3", False)])
+def test_the_record_and_envelope_name_the_tier_s_weakenings(
+    tmp_path: Path, tier: str, named: bool
+) -> None:
+    if not probe.probe().tiers[tier].held:
+        pytest.skip(f"this machine does not hold {tier}")
+    from reward_lens.cli.verbs._shared import envelope_from_record
+    from reward_lens.product.audit.run import SANDBOX_EXTENSION
+
+    grader = tmp_path / "grader.py"
+    grader.write_text(TOY_GRADER.lstrip("\n"), encoding="utf-8")
+    try:
+        record = api.audit(api.AuditRequest(path=grader, sandbox=tier))
+    except contracts.RewardLensError as refused:
+        pytest.skip(f"{tier} cannot deny the network here: {refused.code}")
+    block = record.extensions[SANDBOX_EXTENSION]
+    assert block["tier"] == tier
+    assert ("dev_shm_shared" in block["weakenings"]) is named
+    execution = envelope_from_record(record, command="audit")["execution"]
+    assert ("dev_shm_shared" in execution["weakenings"]) is named

@@ -114,6 +114,23 @@ EGRESS_MECHANISM: dict[str, str | None] = {
 }
 
 
+#: The weakening an L1 or L2 run carries: they have no mount namespace to give the grader a
+#: private /dev/shm, so they grant write on the host's (see `linux.SHARED_MEMORY_ROOT`).
+SHM_WEAKENING = (
+    "dev_shm_shared: at L1 and L2 the grader may create, write and remove files in the host's "
+    "/dev/shm, which other processes of this user also use; L3 gives it a private one"
+)
+
+#: Tier -> the named weakenings every run at that tier carries. A record states them, so a reader
+#: of an L2 record learns what L2 gave up without reading this module.
+TIER_WEAKENINGS: dict[str, tuple[str, ...]] = {"L1": (SHM_WEAKENING,), "L2": (SHM_WEAKENING,)}
+
+
+def tier_weakenings(tier: str | None) -> tuple[str, ...]:
+    """The named weakenings of a run at `tier`; empty for a tier that carries none."""
+    return TIER_WEAKENINGS.get(str(tier or ""), ())
+
+
 def egress_mechanism(tier: str, *, landlock_abi: int | None = None) -> str | None:
     """What would filter egress at `tier` on this machine, or `None` if nothing would.
 

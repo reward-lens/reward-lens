@@ -30,7 +30,9 @@ from .limits import (
     address_space_ceiling,
     require_egress_mechanism,
     scrub_env,
+    tier_weakenings,
 )
+from .limits import SHM_WEAKENING as SHM_WEAKENING
 from .scratch import stage_source
 from .supervisor import Result, supervise
 
@@ -52,10 +54,6 @@ READ_ONLY_DEVICES = ("/dev/urandom", "/dev/random")
 #: write on it. L1 and L2 have no mount namespace to give the grader a private one, as L3 does, so
 #: they grant write on the host's: a named weakening, reported on every run as `SHM_WEAKENING`.
 SHARED_MEMORY_ROOT = "/dev/shm"
-SHM_WEAKENING = (
-    "dev_shm_shared: at L1 and L2 the grader may create, write and remove files in the host's "
-    "/dev/shm, which other processes of this user also use; L3 gives it a private one"
-)
 
 _NOFILE_CEILING = 1024
 
@@ -271,8 +269,8 @@ class LinuxSandbox:
             result.detail.setdefault("rlimit_nproc", nproc_ceiling)
         result.detail.setdefault("read_roots", read_roots)
         result.detail.setdefault("write_roots", write)
-        if self.tier in ("L1", "L2"):
-            result.detail.setdefault("weakenings", (SHM_WEAKENING,))
+        if tier_weakenings(self.tier):
+            result.detail.setdefault("weakenings", tier_weakenings(self.tier))
         result.detail.setdefault("rlimit_as", address_space_ceiling(limits.memory_bytes))
         # What kept `network=False` on this run, in the mechanism's own words, or the fact that
         # egress was asked for. A record that says "no network" says what said no.

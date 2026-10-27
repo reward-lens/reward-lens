@@ -479,9 +479,11 @@ def envelope_from_record(record, *, command: str, artifacts=None, reused=None) -
     provenance = doc.get("provenance") or {}
     cost = doc.get("cost") or {}
     from reward_lens.graders.harness import BLOCKED_EXTENSION
+    from reward_lens.product.audit.run import SANDBOX_EXTENSION
 
     blocked = (doc.get("extensions") or {}).get(BLOCKED_EXTENSION)
     execution = {"state": "blocked", "blocked": dict(blocked)} if blocked else {"state": "complete"}
+    sandbox = (doc.get("extensions") or {}).get(SANDBOX_EXTENSION) or {}
     return output.envelope(
         command=command,
         execution={
@@ -489,6 +491,8 @@ def envelope_from_record(record, *, command: str, artifacts=None, reused=None) -
             "started": (doc.get("created") or None),
             "duration_s": cost.get("wall_s"),
             "sandbox_tier": provenance.get("sandbox_tier"),
+            # What the tier gave up (L1 and L2 share the host's /dev/shm), named on every run.
+            "weakenings": list(sandbox.get("weakenings") or []),
             "offline": provenance.get("offline"),
             "spend_usd": cost.get("usd"),
             "reused": reused,

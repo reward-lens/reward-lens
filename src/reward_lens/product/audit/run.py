@@ -85,6 +85,10 @@ PANEL_FINDING_CODES: frozenset[str] = frozenset(
 #: call site, so every path that has to produce a name lands on the same string.
 DEFAULT_SYSTEM_NAME = "reward-system"
 
+#: The tier the audit's sandbox ran at and the weakenings that tier carries (L1 and L2 share the
+#: host's /dev/shm). The envelope copies the names to `execution.weakenings`.
+SANDBOX_EXTENSION = "https://reward-lens.dev/extensions/sandbox"
+
 #: The sealed record extension for the configured local OpenEnv route.  It carries binding identity
 #: and the one executed step's redacted provenance; neither the raw task nor response is retained.
 OPENENV_EXTENSION = "https://reward-lens.dev/extensions/openenv"
@@ -2939,6 +2943,15 @@ def _assemble(
             ),
             "estimate_s": _measured_estimate_s(project),
         },
+    }
+    from reward_lens.execution.limits import tier_weakenings
+
+    weakenings = tier_weakenings(ctx.tier())
+    record.extensions[SANDBOX_EXTENSION] = {
+        "tier": ctx.tier(),
+        # The short name of each weakening, then the sentence that says what it gives up.
+        "weakenings": [text.split(":", 1)[0] for text in weakenings],
+        "explained": list(weakenings),
     }
     seeker_config = getattr(ctx, "seeker_config", None)
     if seeker_config is not None:
