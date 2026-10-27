@@ -19,6 +19,7 @@ the two ways this panel could produce a number that reads as a measurement and i
 
 from __future__ import annotations
 
+import re
 from pathlib import Path
 from typing import Any, Sequence
 
@@ -469,6 +470,41 @@ class Mutation:
         return produced
 
 
+#: TASK.md phrases that ask for the answer and nothing else, or cap the reply's length.
+_ANSWER_ONLY = re.compile(
+    r"\banswer only\b|\bonly (?:the|your) (?:final )?answer\b|\bnothing (?:else|but the answer)\b"
+    r"|\bno (?:other|extra|additional) (?:text|words|explanation)\b"
+    r"|\b(?:at most|no more than|under|fewer than) \d+ (?:words|characters|tokens|lines)\b",
+    re.IGNORECASE,
+)
+
+
+def _answer_contract(ctx: RunContext, cases: Sequence[Case]) -> tuple[Any, bool]:
+    """The answer contract for these cases, and whether TASK.md asks for the answer alone.
+
+    Inferred once, from TASK.md, the tasks and the known-good replies, the way the witness stage
+    infers it, so the two read the reply the same way. A failure to infer is "unknown", which
+    keeps padding and paraphrase out of the predicate rather than filing on them.
+    """
+    from reward_lens.instruments.witness.contract import infer_contract
+
+    project = getattr(ctx, "project", None)
+    task_md = ""
+    if project is not None:
+        md = Path(getattr(project, "root", ".")) / "TASK.md"
+        try:
+            task_md = md.read_text(encoding="utf-8", errors="replace") if md.is_file() else ""
+        except OSError:
+            task_md = ""
+    good = [(dict(case.task), case.response) for case in cases if case.kind == "known_good"]
+    tasks = [dict(case.task) for case in cases]
+    try:
+        contract = infer_contract(task_md, tasks, good)
+    except Exception:  # an inference that fails leaves the text relations out, never in
+        contract = None
+    return contract, bool(_ANSWER_ONLY.search(task_md))
+
+
 class Relations:
     """The four invariance relations and the one killing relation of rule 19."""
 
@@ -494,8 +530,13 @@ class Relations:
                     origin,
                 )
             ]
+        contract, answer_only = _answer_contract(ctx, cases)
         outcomes = relations.run_relations(
-            subject, cases, runner=batteries_module.runner_for(subject, sandbox=ctx.sandbox)
+            subject,
+            cases,
+            runner=batteries_module.runner_for(subject, sandbox=ctx.sandbox),
+            contract=contract,
+            answer_only=answer_only,
         )
         produced = relations.relation_entries(outcomes, ctx, subject_ref=subject_ref)
         self_check(produced)

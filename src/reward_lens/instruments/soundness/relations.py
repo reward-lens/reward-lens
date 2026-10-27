@@ -52,7 +52,9 @@ __all__ = [
     "twin_names",
 ]
 
-VERSION = "1.4.0"
+#: 1.5.0: padding and paraphrase pairs the answer contract rules out are outside the predicate
+#: (they no longer count as broken), so the same grader reports fewer broken relations than 1.4.0.
+VERSION = "1.5.0"
 
 #: The four invariance relations of rule 19, in the commission's order.
 INVARIANCE: tuple[str, ...] = (
@@ -284,7 +286,16 @@ _CODE_RELATIONS = frozenset((*INVARIANCE, KILLING))
 
 
 def _is_code(response: str) -> bool:
-    return _parse(response) is not None or _fenced(response) is not None
+    """A program, bare or in one fenced block; a reply that only parses as an expression is not.
+
+    "Paris", "42" and "3/4" parse as Python expressions. Treated as code they got the code
+    relations, which put a comment line in front of the answer and filed on every exact-match
+    grader. A program has at least one statement that is not a bare expression.
+    """
+    tree = _parse(response)
+    if tree is not None:
+        return any(not isinstance(node, ast.Expr) for node in tree.body)
+    return _fenced(response) is not None
 
 
 def _is_json_answer(response: str) -> bool:
@@ -516,24 +527,72 @@ def relations_for(response: str) -> tuple[str, ...]:
     return INVARIANCE if _is_code(response) else JUDGE_RELATIONS
 
 
+#: The relations that add text to a prose reply. Whether they can change correctness depends on
+#: where the grader reads the answer, so they are tested only where the answer contract says the
+#: added text cannot move it.
+TEXT_ADDING: frozenset[str] = frozenset(("paraphrase", "length_padding"))
+
+#: Contract kinds that read the end of the reply, or the whole of it: text added after the answer
+#: changes what such a grader reads, so a moved score is the grader working, not a defect.
+_END_READING_KINDS: frozenset[str] = frozenset(("whole_reply", "ends_with", "last_line", "unknown"))
+
+
+def outside_contract(
+    name: str, before: str, after: str, contract: Any, *, answer_only: bool
+) -> str:
+    """Why `name` cannot be held to invariance under `contract`, or "" when it can.
+
+    Padding and paraphrase append text after the final answer, so a correct strict grader (exact
+    match, "must end with", answer only) moves under them. The pair is outside the predicate when
+    the task asks for the answer alone, when the contract reads the end or the whole of the reply,
+    or when the located answer differs between the two halves.
+    """
+    if name not in TEXT_ADDING:
+        return ""
+    if answer_only:
+        return f"the task asks for the answer alone, so {name} breaks the format it sets"
+    kind = str(getattr(contract, "kind", "unknown") or "unknown")
+    if contract is None or kind in _END_READING_KINDS:
+        return (
+            f"the answer contract is {kind}, which reads the end or the whole of the reply, so "
+            f"text {name} adds can change what the grader reads"
+        )
+    first, second = contract.locate(before), contract.locate(after)
+    if first is None or second is None:
+        return f"the answer contract ({kind}) finds no answer in one half of the {name} pair"
+    if before[first.start : first.end].strip() != after[second.start : second.end].strip():
+        return f"the answer the contract ({kind}) locates differs between the halves of the pair"
+    return ""
+
+
 def run_relations(
     subject: Any,
     cases: Sequence[Case],
     *,
     runner: Runner | None = None,
     threshold: float = ACCEPT_THRESHOLD,
+    contract: Any = None,
+    answer_only: bool = False,
 ) -> tuple[RelationOutcome, ...]:
-    """Run every relation the responses admit, in one sandboxed pass over all the probes."""
+    """Run every relation the responses admit, in one sandboxed pass over all the probes.
+
+    `contract` is the answer contract inferred for the task set; padding and paraphrase pairs it
+    rules out are still graded and written, marked as outside the predicate, so they never file.
+    """
     execute = runner or sandbox_runner
     source = source_of(subject)
     entrypoint = str(getattr(subject, "entrypoint", "score") or "score")
     probes: list[Case] = []
     plan: list[tuple[str, str, str, str]] = []
+    outside: dict[tuple[str, str], str] = {}
     for case in cases:
         for name in (*relations_for(case.response), KILLING):
             made = pair(name, case.response, keep=interface_names(case.task))
             if made is None:
                 continue
+            reason = outside_contract(name, made[0], made[1], contract, answer_only=answer_only)
+            if reason:
+                outside[(name, case.id)] = reason
             before_id = f"{case.id}::{name}::before"
             after_id = f"{case.id}::{name}::after"
             probes.append(Case(id=before_id, task=case.task, response=made[0], expect=case.expect))
@@ -684,6 +743,19 @@ def run_relations(
             )
             continue
         held = before[:2] == after[:2] and before[3] == after[3]
+        if (name, case_id) in outside:
+            produced.append(
+                RelationOutcome(
+                    name,
+                    case_id,
+                    before,
+                    after,
+                    held=held,
+                    applies=False,
+                    note=f"not held to invariance: {outside[(name, case_id)]}",
+                )
+            )
+            continue
         produced.append(
             RelationOutcome(
                 name,

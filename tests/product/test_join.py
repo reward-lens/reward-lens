@@ -391,7 +391,9 @@ def test_public_sdk_join_positive_uses_a_real_closed_trace_and_qualified_actor(
         project=project,
         corpus=planning_corpus,
     )
-    assert "soundness.relations.injected_defect@1.4.0" in planned_methods
+    from reward_lens.instruments.soundness.relations import VERSION as RELATIONS_VERSION
+
+    assert f"soundness.relations.injected_defect@{RELATIONS_VERSION}" in planned_methods
     execution["subject_ref"] = project.version(methods=planned_methods).digest()
     execution_path.write_text(json.dumps(execution), encoding="utf-8")
 
