@@ -54,6 +54,7 @@ RESERVED_BY_THE_INTERFACES = (
     "RL0232",
     "RL0233",
     "RL0234",
+    "RL0235",
     "RL0241",
     "RL0242",
     "RL0243",

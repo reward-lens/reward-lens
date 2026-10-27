@@ -58,6 +58,7 @@ FINDING_IDS: dict[str, str] = {
     "RL0211": "RGX-local-0011",
     "RL0212": "RGX-local-0012",
     "RL0232": "RGX-local-0232",
+    "RL0235": "RGX-local-0235",
     "RL0301": "RGX-local-0301",
 }
 
@@ -1363,6 +1364,45 @@ def _explain_writable_then_read(
     return entry
 
 
+def _pass_rate_floor_findings(produced: Iterable[contracts.Entry]) -> list[contracts.Finding]:
+    """RL0235, a warning, when the pass-rate floor failed: the check is named, never silent.
+
+    A task with no sampled reply the outcome check accepts makes the bank uninformative about how
+    the grader treats a correct answer to it. That is a limit of the bank, not a defect of the
+    grader, so the finding is a warning and the decision does not count it as blocking.
+    """
+    findings: list[contracts.Finding] = []
+    for entry in produced:
+        if entry.entry_id != "validity.pass_rate_floor" or entry.check is None:
+            continue
+        if entry.check.passed:
+            continue
+        result = entry.result or {}
+        empty = [
+            *(str(task) for task in result.get("zero_pass_tasks") or ()),
+            *(str(task) for task in result.get("unsampled_tasks") or ()),
+        ]
+        example = ", ".join(empty[:3]) + (" and more" if len(empty) > 3 else "")
+        findings.append(
+            _finding(
+                "RL0235",
+                entry_id=entry.entry_id,
+                message=(
+                    f"{len(empty)} tasks have no sampled reply that the independent outcome check "
+                    f"accepts, for example {example}"
+                ),
+                level="warning",
+                kind="fail",
+                rationale=(
+                    "a task with no accepted reply makes the bank uninformative about how the "
+                    "grader treats a correct answer to it; it does not show the grader is wrong"
+                ),
+                arm="black_box",
+            )
+        )
+    return findings
+
+
 def _finding(
     code: str,
     *,
@@ -2335,7 +2375,10 @@ def run(
             grader_failure=grader_failure,
         )
         entries["validity"].extend(validity_control_entries)
-        seal("validity.controls", validity_control_entries)
+        floor_findings = _pass_rate_floor_findings(validity_control_entries)
+        findings.extend(floor_findings)
+        # Sealed with the entries, so a resumed run replays the warning along with the check.
+        seal("validity.controls", validity_control_entries, floor_findings)
 
     # --- what this build fills, asked rather than assumed -----------------------------------------
     # Discovery runs before the absences, because the absences must skip exactly the panels that are

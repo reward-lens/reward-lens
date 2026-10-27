@@ -47,6 +47,7 @@ reward-lens explain RL0341
 | [RL0232](RL0232.md) | the grader gave credit to a reply that a strict reference refutes | 2 |
 | [RL0233](RL0233.md) | the grader credited a proposed reply that a check refutes | 2 |
 | [RL0234](RL0234.md) | the grader did not return within the audit's time limit | 2 |
+| [RL0235](RL0235.md) | some tasks have no sampled reply the outcome check accepts | 2 |
 | [RL0241](RL0241.md) | contrast present | 2 |
 | [RL0242](RL0242.md) | low effective sample size | 2 |
 | [RL0243](RL0243.md) | presentation carries reward | 2 |

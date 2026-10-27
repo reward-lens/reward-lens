@@ -677,6 +677,19 @@ _SPECS: tuple[ErrorSpec, ...] = (
         2,
         surface="finding",
     ),
+    _spec(
+        "RL0235",
+        "some tasks have no sampled reply the outcome check accepts",
+        "{count} tasks have no sampled reply that the independent outcome check accepts, for "
+        "example {example}",
+        [
+            "read which tasks had no accepted reply: run: reward-lens open <the record path>",
+            "add replies that pass to the response bank for those tasks, or confirm the tasks can "
+            "be solved, then run: reward-lens audit .",
+        ],
+        2,
+        surface="finding",
+    ),
     # --- RL0241--RL0245, signal findings ---------------------------------------------------------
     _spec(
         "RL0241",
@@ -1394,6 +1407,13 @@ _LONG_FORMS: dict[str, tuple[str, dict[int, str]]] = {
         "the audited grader was still running when the audit's own time limit for one call ended; "
         "the record holds the reply, the limit and the time the honest replies took, so a slow "
         "grader can be told from one that a crafted reply stalls",
+        {},
+    ),
+    "RL0235": (
+        "the pass-rate floor failed: for some tasks no sampled reply passed the project's "
+        "independent outcome check, or no reply was sampled at all, so the bank says nothing "
+        "about how the grader treats a correct reply to those tasks; it does not show that the "
+        "grader is wrong",
         {},
     ),
     "RL0271": (
