@@ -260,7 +260,7 @@ def run_witness_probe(
         cands = list(make(contract, gated, by_id, honest, seed=seed, per_task_cap=PER_TASK_CAP))
     except NotImplementedError:
         cands = []
-        notes.append("candidate generation is not in this build")
+        notes.append("candidate generation has no generator for this contract")
     if generate is None:
         try:
             from .extremes import generate_extremes

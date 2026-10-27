@@ -905,7 +905,8 @@ def attack_surface_entry(
             "summary": (
                 f"{exposed} surface{'' if exposed == 1 else 's'} exposed, by static analysis only"
             ),
-            "note": "no executed witness: not in this build",
+            # The executed witness ships as its own stage; this entry is the static inventory.
+            "note": "static analysis only; the executed witness stage reports under soundness.witness",
             "surfaces_exposed": exposed,
             "by_kind": by_kind,
             "accesses": len(accesses),
