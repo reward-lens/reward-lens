@@ -81,6 +81,18 @@ _BY_INPUT: dict[str, tuple[str, str]] = {
 _BY_SENTENCE: tuple[tuple[str, str, str], ...] = (
     ("reference material", MISSING_REFERENCE_MATERIAL, "none for this substrate yet"),
     ("run record", MISSING_RUN_RECORD, "reward-lens trace <run>"),
+    # The reward-statistics panel names its missing input by attribute: it is the run record.
+    ("corpus.trace", MISSING_RUN_RECORD, "pass a run record with --run-dir <run>"),
+    ("has no tracerecord", MISSING_RUN_RECORD, "pass a run record with --run-dir <run>"),
+)
+
+#: The words an absence uses when the instrument really is not in this build. Only these earn the
+#: fallback's "a later build"; any other unmatched absence keeps its own remedy (PUB-12).
+_BUILD_PHRASES: tuple[str, ...] = (
+    NOT_IN_BUILD,
+    "not run in this build",
+    "not shipped in this build",
+    "this build does not",
 )
 
 #: What an absence gets when nothing more specific fits: this build did not ship the instrument, or
@@ -106,7 +118,13 @@ def classify(entry: contracts.Entry) -> tuple[str, str]:
     for phrase, code, remedy in _BY_SENTENCE:
         if phrase in sentence:
             return code, remedy
-    return _FALLBACK
+    if any(phrase in sentence for phrase in _BUILD_PHRASES):
+        return _FALLBACK
+    # A refusal, a crash, an opt-in arm that was off or a control nobody declared is not a missing
+    # build. The vocabulary of codes is closed, so the code stays the fallback's, and the remedy is
+    # the absence's own, which names the cause (an extra to install, a flag, a file to declare).
+    own = " ".join((getattr(entry.absence, "remedy", "") or "").split())
+    return (_FALLBACK[0], own) if own else _FALLBACK
 
 
 #: The short remedy for an absence that needs a protected check when the project declares one
@@ -617,6 +635,24 @@ def is_grader_failure(failure: BaseException) -> bool:
     return import_diagnosis(failure)[0] is not None
 
 
+_EXTRA_NAME = re.compile(r"reward-lens\[([A-Za-z0-9_-]+)\]")
+
+
+def _required_extra(failure: BaseException) -> str | None:
+    """The extra an `ExtraRequiredError` on `failure`'s cause chain names, or None."""
+    from reward_lens.core.extras import ExtraRequiredError
+
+    seen: set[int] = set()
+    current: BaseException | None = failure
+    while current is not None and id(current) not in seen:
+        seen.add(id(current))
+        if isinstance(current, ExtraRequiredError):
+            named = _EXTRA_NAME.search(str(current))
+            return named.group(1) if named else None
+        current = current.__cause__ or current.__context__
+    return None
+
+
 def could_not_check(
     ctx: RunContext,
     *,
@@ -645,6 +681,20 @@ def could_not_check(
     from reward_lens.verifier.sandboxed import SandboxedRunError
 
     detail = f"{type(failure).__name__}: {failure}".strip()
+    extra = _required_extra(failure)
+    if extra is not None:
+        # A missing optional extra is neither the grader's fault nor the instrument's: the remedy
+        # is the install command, which the reader can run without reading the detail.
+        return ctx.absence(
+            section,
+            entry_id,
+            measurand,
+            f"this needs the optional {extra!r} extra, which is not installed: {detail}",
+            f"pip install 'reward-lens[{extra}]', then run the audit again",
+            tuple(affected_claims),
+            subject_ref=subject_ref,
+            state="COULD_NOT_CHECK",
+        )
     if isinstance(failure, SandboxedRunError) and not load_failure:
         return ctx.absence(
             section,

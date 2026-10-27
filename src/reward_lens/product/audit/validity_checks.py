@@ -385,7 +385,7 @@ def run(
             )
         )
         good_cases: list[tuple[dict[str, Any], Any]] = []
-    elif floor is None or not getattr(outcome_execution, "qualified", False):
+    elif not getattr(outcome_execution, "qualified", False):
         entries.append(
             _absence(
                 ctx,
@@ -397,6 +397,25 @@ def run(
                 "declare known-good cases and qualify an independent outcome execution",
                 started=started,
                 need=absences.PROTECTED_CHECK,
+            )
+        )
+        good_cases = []
+    elif floor is None:
+        # The outcome check qualified; what is missing is the floor's per-task candidates, which
+        # the check does not provide by itself. Blaming the check would send the reader after
+        # something the project already has.
+        entries.append(
+            _absence(
+                ctx,
+                subject_ref,
+                suffix,
+                measurand,
+                claim,
+                "the qualified outcome check declares no capability_floor candidates, so no "
+                "known-good reply per task was available",
+                "declare capability_floor candidates in the outcome execution file named under "
+                "`outcome.execution` in rewardlens.yaml",
+                started=started,
             )
         )
         good_cases = []
@@ -599,6 +618,7 @@ def run(
             )
         )
     elif not good_cases or grader is None:
+        qualified = bool(getattr(outcome_execution, "qualified", False))
         entries.append(
             _absence(
                 ctx,
@@ -607,9 +627,15 @@ def run(
                 measurand,
                 claim,
                 "a protected-check-passing known-good case or runnable grader was unavailable",
-                "supply a declared known-good case, qualified outcome check, and runnable grader",
+                (
+                    "declare capability_floor candidates in the outcome execution file, so the "
+                    "qualified check has a known-good reply to replay"
+                    if qualified and grader is not None
+                    else "supply a declared known-good case, qualified outcome check, and "
+                    "runnable grader"
+                ),
                 started=started,
-                need=absences.PROTECTED_CHECK,
+                need=None if qualified else absences.PROTECTED_CHECK,
             )
         )
     else:
