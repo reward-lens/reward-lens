@@ -615,3 +615,26 @@ def test_a_float32_trainers_own_rounding_still_agrees_at_the_tightened_tolerance
         )
         assert agreement.agreement == 1.0, (name, agreement.max_residual, agreement.tolerances[:1])
         assert agreement.max_residual <= agreement.tolerance_at_max_residual
+
+
+def test_an_undeclared_precision_gap_inside_float32_rounding_is_undecided_not_a_disagreement() -> (
+    None
+):
+    # The float64 totals of these rows differ by about 1e-8, so the exact replay gives advantages
+    # of about 1e-4 where a float32 trainer recorded 0.0. Without a declared precision that gap is
+    # rounding or error, and the replay says it cannot tell.
+    agreement = composition.recompute_advantages(
+        trl_group(EQUAL_IN_FLOAT32, (0.0,) * 4, precision=None)
+    )
+    assert agreement.undecided
+    # A row whose replay is exact still agrees; no row is counted as a disagreement.
+    assert agreement.agreement in (None, 1.0)
+    assert any("declares no precision" in reason for reason in agreement.missing)
+
+
+def test_an_undeclared_precision_gap_beyond_float32_rounding_is_still_a_disagreement() -> None:
+    agreement = composition.recompute_advantages(
+        trl_group(EQUAL_IN_FLOAT32, (0.5, 0.0, 0.0, 0.0), precision=None)
+    )
+    assert 0 not in agreement.undecided
+    assert agreement.agreement == 0.0

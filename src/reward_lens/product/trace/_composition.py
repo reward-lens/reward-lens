@@ -27,7 +27,11 @@ __all__ = ["CHECK_PREFIX", "composition_entries", "steps_text"]
 #: Every entry this module writes has an id under this prefix.
 CHECK_PREFIX = "trace.composition"
 
-_VERSION = "1.0.0"
+#: 2.0.0: a record that declares no advantage precision no longer fails the advantage replay on
+#: gaps inside float32 rounding (those rows are undecided), and an importance ratio that does not
+#: match its log probabilities is a disagreement, compared at 8 units of the declared precision's
+#: rounding instead of 64.
+_VERSION = "2.0.0"
 
 #: The relative tolerance every composition comparison uses; the absolute one is per check.
 _RELATIVE = 1e-9
@@ -200,6 +204,7 @@ def _advantage_entries(
             owner = next((row for row in rows if str(row.row_id) == words[1]), None)
             if owner is not None:
                 reasons_by_step.setdefault(int(owner.step), set()).add(f"a row {words[2]}")
+    undecided = set(getattr(agreement, "undecided", ()))
     entries: list[contracts.Entry] = []
     missing: dict[int, str] = {}
     for step in steps:
@@ -211,7 +216,7 @@ def _advantage_entries(
             expected, got = agreement.reconstructed[index], agreement.recorded[index]
             if not _finite(got):
                 unrecorded += 1
-            if _finite(expected) and _finite(got):
+            if _finite(expected) and _finite(got) and index not in undecided:
                 bound = agreement.tolerances[index] if index < len(agreement.tolerances) else 1e-9
                 compared.append((float(expected), float(got), float(bound)))
         if not compared:
@@ -250,7 +255,8 @@ def _advantage_entries(
                 procedure=(
                     "each declared group's recorded applied rewards are replayed through its recorded "
                     "estimator, and each replayed advantage is compared with the recorded one at "
-                    "1e-9, or at the reduced-precision bound the estimator declares"
+                    "1e-9, or at the reduced-precision bound the estimator declares; without a "
+                    "declared precision, a gap inside float32 rounding leaves the row undecided"
                 ),
                 observed=(
                     f"{agreeing} of {len(compared)} rows agree, largest residual {residual:.3g} "

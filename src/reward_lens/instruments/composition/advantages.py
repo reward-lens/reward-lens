@@ -140,6 +140,10 @@ class Agreement:
     #: is never read without the residual it rests on.
     max_residual: float | None = None
     tolerance_at_max_residual: float | None = None
+    #: Rows the replay could not decide: their group declares no precision, and their gap from
+    #: the replay is above the exact bound but inside float32 rounding, so rounding cannot be told
+    #: from an error. They count neither as agreeing nor as disagreeing, and ``missing`` says why.
+    undecided: tuple[int, ...] = ()
 
 
 def _finite(value: float | None) -> bool:
@@ -645,6 +649,7 @@ def recompute_advantages(record: CompositionRecord) -> Agreement:
     rebuilt: list[float | None] = [None] * len(rows)
     tolerance: list[float] = [_EXACT] * len(rows)
     missing: list[str] = []
+    undecided: set[int] = set()
     groups: dict[str, list[tuple[int, object]]] = {}
     for index, row in enumerate(rows):
         if row.group_id is None:
@@ -677,14 +682,39 @@ def recompute_advantages(record: CompositionRecord) -> Agreement:
         bounds = _precision_tolerances(estimator, values, group_rows, replayed)
         if bounds is not None and trainer_totals is not None:
             bounds = _rounding_tolerances(estimator, trainer_totals, replayed, bounds)
+        # A record that does not say what precision its trainer computed in is compared exactly,
+        # and a gap that float32 rounding alone explains is then neither agreement nor error.
+        unsure = (
+            _precision_tolerances(estimator, values, group_rows, replayed, precision="float32")
+            if bounds is None and not _declared_precision(estimator)
+            else None
+        )
+        unsure_rows = False
         for offset, ((index, _), value) in enumerate(zip(members, replayed)):
             rebuilt[index] = None if not math.isfinite(value) else float(value)
             if bounds is not None:
                 tolerance[index] = max(_EXACT, bounds[offset])
+            got = recorded[index]
+            if unsure is None or not math.isfinite(value) or not _finite(got):
+                continue
+            bound = max(_EXACT, unsure[offset])
+            if not math.isclose(value, float(got), rel_tol=_EXACT, abs_tol=_EXACT) and math.isclose(
+                value, float(got), rel_tol=_EXACT, abs_tol=bound
+            ):
+                undecided.add(index)
+                unsure_rows = True
+        if unsure_rows:
+            # One wording for every group, so the reason reads once for all the steps it covers.
+            missing.append(
+                f"group {group_id} declares no precision for its advantages, and they differ "
+                "from the replay by more than the exact bound but within float32 rounding, so "
+                "rounding cannot be told from an error; a record that declares advantage_dtype, "
+                "as the TRL tap writes, can be checked"
+            )
     comparable = [
         (expected, got, bound)
-        for expected, got, bound in zip(rebuilt, recorded, tolerance)
-        if _finite(expected) and _finite(got)
+        for index, (expected, got, bound) in enumerate(zip(rebuilt, recorded, tolerance))
+        if _finite(expected) and _finite(got) and index not in undecided
     ]
     agreement = (
         sum(
@@ -712,6 +742,7 @@ def recompute_advantages(record: CompositionRecord) -> Agreement:
         tuple(tolerance),
         None if worst is None else worst[0],
         None if worst is None else worst[1],
+        tuple(sorted(undecided)),
     )
 
 
@@ -724,6 +755,8 @@ def _precision_tolerances(
     scores: list[float],
     rows: list[object],
     replayed: tuple[float, ...],
+    *,
+    precision: str | None = None,
 ) -> tuple[float, ...] | None:
     """Per-row absolute tolerance for a group whose trainer computed in reduced precision.
 
@@ -741,7 +774,7 @@ def _precision_tolerances(
     produces: a wrong ``ddof`` moves every advantage by ``sqrt(K / (K - 1)) - 1`` (3.3% at
     K = 16), a wrong epsilon by about ``(eps' - eps) / s``.
     """
-    u = _UNIT_ROUNDOFF.get(_declared_precision(spec))
+    u = _UNIT_ROUNDOFF.get(precision or _declared_precision(spec))
     if u is None:
         return None
     live = [value for value in scores if math.isfinite(value)]

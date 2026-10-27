@@ -58,6 +58,8 @@ LONG = REPO / "tests" / "fixtures" / "grpo_run" / "long"
 SHORT_ID = "run:8a8c7e29274db0a681313b48dbd1eb63"
 #: A two-step TRL 1.16 run with loss telemetry, on which every trace check runs.
 CHECKED = REPO / "tests" / "fixtures" / "grpo_run" / "checked"
+#: A TRL 1.13 record whose estimator declares no advantage precision.
+UNDECLARED = REPO / "tests" / "fixtures" / "grpo_run" / "w3_5_reproduction_52b2"
 LONG_ID = "run:f77bf75940ab982bbc35407af99cc094"
 WAVE2_TRACE_GOLDEN = REPO / "fleet" / "golden" / "wave-2" / "trace"
 CURRENT_TRACE_GOLDEN = REPO / "fleet" / "golden" / "current" / "trace-fixture.txt"
@@ -134,6 +136,21 @@ def test_the_checked_fixture_runs_every_check_on_every_step_and_each_passes() ->
     assert integrity.kind == "check" and integrity.result["failed"] == []
     assert not record.findings
     assert record.decision.state == "qualified"
+
+
+def test_float32_rounding_in_a_record_without_a_declared_precision_is_not_a_rejection() -> None:
+    """A real TRL record from a tap that did not yet declare advantage_dtype."""
+    from reward_lens import api
+
+    record = api.trace(api.TraceRequest(run=str(UNDECLARED)))
+    assert record.decision.state == "unresolved"
+    assert not any(r.startswith("blocking_finding:") for r in record.decision.reasons)
+    (absent,) = [
+        entry
+        for entry in record.measurement.trace
+        if entry.entry_id == "trace.composition.advantages.absent"
+    ]
+    assert "declares no precision for its advantages" in absent.absence.missing_access
 
 
 def test_reading_a_finished_run_never_imports_trl() -> None:
