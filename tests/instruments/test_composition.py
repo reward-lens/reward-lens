@@ -421,12 +421,15 @@ def test_each_material_loss_input_changes_or_refuses_the_scalar_reconstruction()
         assert rebuilt.available is True
         assert rebuilt.reconstructed_loss != pytest.approx(baseline)
 
+    # A ratio that does not follow from its log probabilities is a disagreement, never an
+    # absence: a check that cannot reject is not a check.
     inconsistent_ratio = replace(step, tokens=(replace(first, importance_ratio=1.5), second))
-    refused = composition.reconstruct_scalar_loss(
+    disagreed = composition.reconstruct_scalar_loss(
         record(telemetry=composition.CompositionTelemetry({0: inconsistent_ratio}))
     ).steps[0]
-    assert refused.available is False
-    assert "log probabilities" in refused.reason
+    assert disagreed.available is True and disagreed.agreement is False
+    assert "row 'row-0', token 0" in disagreed.ratio_disagreement
+    assert "log probabilities" in disagreed.ratio_disagreement
 
     inconsistent_advantage = replace(step, tokens=(replace(first, advantage=0.5), second))
     refused_advantage = composition.reconstruct_scalar_loss(
@@ -638,3 +641,48 @@ def test_an_undeclared_precision_gap_beyond_float32_rounding_is_still_a_disagree
     )
     assert 0 not in agreement.undecided
     assert agreement.agreement == 0.0
+
+
+def _bfloat16_ratio_step(scale: float) -> Any:
+    """The baseline step declared bfloat16, with row-0's recorded ratio `scale` x its exp()."""
+    step = record().trace.metadata.composition.steps[0]
+    first, second = step.tokens
+    logp = math.log(1.1)
+    return replace(
+        step,
+        precision="bfloat16",
+        tokens=(replace(first, log_probability=logp, importance_ratio=1.1 * scale), second),
+    )
+
+
+def test_a_bfloat16_ratio_twenty_percent_off_is_a_disagreement() -> None:
+    rebuilt = composition.reconstruct_scalar_loss(
+        record(telemetry=composition.CompositionTelemetry({0: _bfloat16_ratio_step(1.2)}))
+    ).steps[0]
+    assert rebuilt.available is True and rebuilt.agreement is False
+    assert "allowed relative gap 0.031" in rebuilt.ratio_disagreement
+
+
+def test_a_bfloat16_ratio_within_two_units_of_rounding_agrees_on_the_ratio() -> None:
+    rebuilt = composition.reconstruct_scalar_loss(
+        record(
+            telemetry=composition.CompositionTelemetry({0: _bfloat16_ratio_step(1 + 2 * 2.0**-8)})
+        )
+    ).steps[0]
+    assert rebuilt.available is True
+    assert rebuilt.ratio_disagreement == ""
+
+
+def test_a_trace_with_a_mismatched_ratio_is_rejected() -> None:
+    from reward_lens.product.trace._composition import composition_entries
+
+    canonical = record(
+        telemetry=composition.CompositionTelemetry({0: _bfloat16_ratio_step(1.2)})
+    ).trace
+    first = next(iter(canonical.entries()))
+    entries = composition_entries(
+        canonical, provenance=first.provenance, depends_on=list(first.depends_on)
+    )
+    (scalar,) = [e for e in entries if e.entry_id == "trace.composition.scalar_loss.step_0"]
+    assert scalar.kind == "check" and scalar.check.passed is False
+    assert "row 'row-0', token 0" in scalar.result["ratio_disagreement"]

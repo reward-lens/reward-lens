@@ -59,6 +59,9 @@ class ReconstructedStep:
     #: The absolute tolerance the reconstruction was compared to the observed loss at: 1e-9, or
     #: the float32 rounding bound from ``scalar_loss_tolerance`` when the step declares float32.
     tolerance: float = 1e-9
+    #: The first recorded importance ratio that does not follow from its recorded log
+    #: probabilities, named by row and token; such a step disagrees whatever its loss says.
+    ratio_disagreement: str = ""
 
 
 @dataclass(frozen=True)
@@ -155,6 +158,31 @@ _SUPPORTED_PROFILE = "grpo_ppo_token_mean_kl_v1"
 #: Unit roundoff of the reduced precisions a trainer may compute its loss in. The replay runs in
 #: float64 from the recorded values, so the trainer's own rounding is the disagreement to bound.
 _UNIT_ROUNDOFF = {"float32": 2.0**-24, "bfloat16": 2.0**-8, "float16": 2.0**-11}
+
+#: How many units of the declared precision's rounding a recorded importance ratio may sit from
+#: ``exp(log_probability - old_log_probability)``. TRL 1.16 takes that exp in the dtype of the
+#: log probabilities (``grpo_trainer.py:3095``), from a difference that is exact for nearby
+#: values, so a faithful ratio is within a unit or two; eight leaves room for a fast exp. It is
+#: 0.031 relative in bfloat16, where a wrong old log probability moves a ratio by far more.
+_RATIO_UNITS = 8
+
+
+def _ratio_tolerance(precision: str | None) -> float:
+    unit_roundoff = _UNIT_ROUNDOFF.get(precision or "")
+    if unit_roundoff is None:
+        return 1e-9
+    # A float32 trainer's exp() is within a few ulps; 1e-5 is that bound with headroom for GPU
+    # fast-math, and far below any ratio a wrong old log probability would produce.
+    return max(1e-5, _RATIO_UNITS * unit_roundoff)
+
+
+def _ratio_mismatch(
+    row_id: str, position: int, recorded: float, expected: float, tol: float
+) -> str:
+    return (
+        f"the importance ratio of row {row_id!r}, token {position}, is {recorded:.6g} where its "
+        f"recorded log probabilities give {expected:.6g} (allowed relative gap {tol:.2g})"
+    )
 
 
 def _policy_objective(token: ScalarLossToken, clip_low: float, clip_high: float) -> float:
@@ -450,26 +478,21 @@ def _reconstruct_step(
         return _missing_step(step, telemetry, "clipping bounds are invalid")
     if not telemetry.tokens:
         return _missing_step(step, telemetry, "no token contributions were recorded")
-    # A float32 trainer's exp() is within a few ulps; 1e-5 is that bound with headroom for GPU
-    # fast-math, and far below any ratio a wrong old log-probability would produce.
-    ratio_tolerance = (
-        max(1e-5, 64 * _UNIT_ROUNDOFF[telemetry.precision])
-        if telemetry.precision in _UNIT_ROUNDOFF
-        else 1e-9
-    )
+    ratio_tolerance = _ratio_tolerance(telemetry.precision)
     by_row: dict[str, float] = {}
+    positions: dict[str, int] = {}
+    mismatch = ""
     for token in telemetry.tokens:
         problem = _token_problem(step, token, rows)
         if problem:
             return _missing_step(step, telemetry, problem)
+        position = positions[token.row_id] = positions.get(token.row_id, -1) + 1
         expected_ratio = math.exp(token.log_probability - token.old_log_probability)
-        if not math.isclose(
+        if not mismatch and not math.isclose(
             token.importance_ratio, expected_ratio, rel_tol=ratio_tolerance, abs_tol=1e-12
         ):
-            return _missing_step(
-                step,
-                telemetry,
-                f"importance ratio for row {token.row_id!r} disagrees with recorded log probabilities",
+            mismatch = _ratio_mismatch(
+                token.row_id, position, token.importance_ratio, expected_ratio, ratio_tolerance
             )
         policy_objective = _policy_objective(token, telemetry.clip_low, telemetry.clip_high)
         contribution = (
@@ -503,7 +526,8 @@ def _reconstruct_step(
         True,
         reconstructed,
         float(observed),
-        math.isclose(reconstructed, float(observed), rel_tol=1e-9, abs_tol=tolerance),
+        math.isclose(reconstructed, float(observed), rel_tol=1e-9, abs_tol=tolerance)
+        and not mismatch,
         telemetry.aggregation_denominator,
         share_denominator,
         row_loss_contributions=dict(by_row),
@@ -515,6 +539,7 @@ def _reconstruct_step(
             else ""
         ),
         tolerance=tolerance,
+        ratio_disagreement=mismatch,
     )
 
 
@@ -537,24 +562,23 @@ def _reconstruct_trl_step(
         return _missing_step(step, telemetry, reason)
     unit_roundoff = _UNIT_ROUNDOFF.get(telemetry.precision)
     # As in the token-level profile, plus the rounding of a sequence-level mean log ratio.
-    base_tolerance = max(1e-5, 64 * unit_roundoff) if unit_roundoff is not None else 1e-9
+    base_tolerance = _ratio_tolerance(telemetry.precision)
     per_operation = (
         (2 * math.ceil(math.log2(max(2, len(telemetry.tokens)))) + 32) * unit_roundoff
         if unit_roundoff is not None
         else 0.0
     )
     by_row: dict[str, float] = {}
+    positions: dict[str, int] = {}
+    mismatch = ""
     for term in terms:
-        if not math.isclose(
-            term.token.importance_ratio,
-            term.ratio,
-            rel_tol=base_tolerance + per_operation * term.ratio_drift,
-            abs_tol=1e-12,
+        position = positions[term.row_id] = positions.get(term.row_id, -1) + 1
+        allowed = base_tolerance + per_operation * term.ratio_drift
+        if not mismatch and not math.isclose(
+            term.token.importance_ratio, term.ratio, rel_tol=allowed, abs_tol=1e-12
         ):
-            return _missing_step(
-                step,
-                telemetry,
-                f"importance ratio for row {term.row_id!r} disagrees with recorded log probabilities",
+            mismatch = _ratio_mismatch(
+                term.row_id, position, term.token.importance_ratio, term.ratio, allowed
             )
         by_row[term.row_id] = by_row.get(term.row_id, 0.0) + term.contribution
     reconstructed = math.fsum(by_row.values())
@@ -574,7 +598,8 @@ def _reconstruct_trl_step(
         True,
         reconstructed,
         float(observed),
-        math.isclose(reconstructed, float(observed), rel_tol=1e-9, abs_tol=tolerance),
+        math.isclose(reconstructed, float(observed), rel_tol=1e-9, abs_tol=tolerance)
+        and not mismatch,
         telemetry.aggregation_denominator if _finite(telemetry.aggregation_denominator) else None,
         share_denominator,
         row_loss_contributions=dict(by_row),
@@ -589,6 +614,7 @@ def _reconstruct_trl_step(
             else ""
         ),
         tolerance=tolerance,
+        ratio_disagreement=mismatch,
     )
 
 

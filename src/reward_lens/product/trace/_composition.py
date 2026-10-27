@@ -303,6 +303,11 @@ def _scalar_loss_entries(
                     "abs_tolerance": float(one.tolerance),
                     "rel_tolerance": _RELATIVE,
                     "aggregation_denominator": _number(one.aggregation_denominator),
+                    **(
+                        {"ratio_disagreement": one.ratio_disagreement}
+                        if getattr(one, "ratio_disagreement", "")
+                        else {}
+                    ),
                 },
                 predicate="the reconstructed scalar loss equals the recorded one within tolerance",
                 procedure=(
@@ -313,6 +318,11 @@ def _scalar_loss_entries(
                 observed=(
                     f"reconstructed {rebuilt:.9g} against recorded {observed:.9g}, residual "
                     f"{residual:.3g} at tolerance {float(one.tolerance):.3g}"
+                    + (
+                        f"; {one.ratio_disagreement}"
+                        if getattr(one, "ratio_disagreement", "")
+                        else ""
+                    )
                 ),
             )
         )
