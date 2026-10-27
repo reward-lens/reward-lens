@@ -840,7 +840,7 @@ def _answers(previous: contracts.Assay, wanted: dict[str, str | None]) -> bool:
 
 
 def _standing_record(
-    project: Any, *, discovered: Iterable[Any] = ()
+    project: Any, *, discovered: Iterable[Any] = (), witness: bool | None = None
 ) -> tuple[str, contracts.Assay] | None:
     """The store's record of the subject as it stands now, if it already holds one.
 
@@ -891,8 +891,70 @@ def _standing_record(
             continue
         if not _soundness_versions_answer(previous, discovered):
             continue
+        if witness is not None and _ran_witness(previous) != witness:
+            # `--no-witness` and the default plan are different measurements of one subject.
+            continue
         return name, previous
     return None
+
+
+def _ran_witness(record: contracts.Assay) -> bool:
+    """Whether the witness stage left its entries in this record."""
+    from reward_lens.product.audit.witness_stage import ENTRY_PREFIX
+
+    return any(
+        entry.entry_id.startswith(f"{ENTRY_PREFIX}.")
+        for section in contracts.models.Measurement.model_fields
+        for entry in getattr(record.measurement, section)
+    )
+
+
+def _redecide(
+    name: str, previous: contracts.Assay, policy: Any, *, project: Any
+) -> contracts.Assay:
+    """Decide a stored record again under a policy it was not decided by, rewriting nothing.
+
+    The measurements did not change, only the rule that turns them into a verdict, so nothing is
+    measured again and the stored record keeps its bytes (the store refuses a second record of the
+    same measurement). The new decision goes into a small file beside the record that cites the
+    record's digest and the policy's digest, and the returned value is a copy of the stored record
+    carrying that decision: its `assay_id` is still the stored record's, which is where the
+    measurements came from, so it is not itself a sealed record.
+    """
+    from dataclasses import replace
+
+    from reward_lens.acceptance.decide import decide
+
+    path = project.path_for(name)
+    payload = path.read_bytes()
+    redecided = contracts.Assay.model_validate(json.loads(payload))
+    decision = decide(redecided, policy, recorded_policy_digest=policy.digest)
+    redecided.decision = decision.as_contract()
+    side = path.with_name(f"{name}.decision-{policy.digest.split(':')[-1][:12]}.json")
+    document = {
+        "schema": "reward-lens/redecision/1",
+        "record": path.name,
+        "record_sha256": "sha256:" + hashlib.sha256(payload).hexdigest(),
+        "assay_id": previous.assay_id,
+        "policy": {"id": policy.id, "version": policy.version, "digest": policy.digest},
+        "decision": redecided.decision.model_dump(mode="json"),
+    }
+    side.write_text(json.dumps(document, indent=2, sort_keys=True) + "\n", encoding="utf-8")
+    _reuse(name, previous, project=project)
+    reused = _REUSE.get()
+    if reused is not None:
+        _REUSE.set(
+            replace(
+                reused,
+                says=(
+                    f"no instrument ran: the measurements are {name}'s, which already measures "
+                    f"subject version {previous.subject.version.digest}; policy {policy.id} "
+                    f"{policy.version} decided them again ({redecided.decision.state}), and the "
+                    f"decision is saved in {side.name}"
+                ),
+            )
+        )
+    return redecided
 
 
 def _reuse(name: str, previous: contracts.Assay, *, project: Any) -> contracts.Assay:
@@ -1557,6 +1619,19 @@ def run(
     # discovery pass serves the reuse check, the absences and the panels themselves.
     discovered = registry.discover()
     filled = _panels(discovered)
+    # A policy file is read before any reuse: a missing or malformed one is exit 4 (RL0310), and
+    # a valid one decides a reused record again instead of handing back the stored decision.
+    request_policy = None
+    if getattr(req, "policy", None) is not None:
+        from reward_lens.acceptance.policies import load_policy
+
+        request_policy = load_policy(req.policy)
+    expect_witness = bool(getattr(req, "witness", True)) and bool(
+        subject.tasks_path is not None
+        and subject.responses_path is not None
+        and subject.tasks_path.is_file()
+        and subject.responses_path.is_file()
+    )
     standing = (
         None
         if trace is not None
@@ -1564,11 +1639,14 @@ def run(
         or injected_seeker
         or str(getattr(req, "seeker", "off") or "off") != "off"
         or getattr(req, "seeker_config", None) is not None
-        else _standing_record(project, discovered=discovered)
+        else _standing_record(project, discovered=discovered, witness=expect_witness)
     )
     if standing is not None and not (
         getattr(req, "resume", None) or getattr(req, "continue_run", False)
     ):
+        decided_by = getattr(getattr(standing[1].decision, "policy", None), "digest", None)
+        if request_policy is not None and decided_by != request_policy.digest:
+            return _redecide(standing[0], standing[1], request_policy, project=project)
         return _reuse(standing[0], standing[1], project=project)
     # The run's one sandbox, before anything executes: from `--sandbox` and `--require-tier`, and
     # refused (exit 4 or 5, naming the tier and the reason) when it cannot deny the network.
