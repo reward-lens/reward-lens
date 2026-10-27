@@ -378,8 +378,11 @@ def _soundness_versions_answer(previous: contracts.Assay, discovered: Iterable[A
                 if (entry.entry_id == instrument.id or entry.entry_id.startswith(prefix))
                 and not _unbuilt_placeholder(entry)
             ]
+            # An absence carries the absence procedure's own method and version, not the
+            # instrument's, so only the entries the instrument measured are held to its version.
+            measured = [entry for entry in actual if not str(entry.method.id).endswith(".absence")]
             if not actual or any(
-                entry.method.version != instrument.method.version for entry in actual
+                entry.method.version != instrument.method.version for entry in measured
             ):
                 return False
     return True
@@ -460,11 +463,8 @@ _PUBLIC_AUDIT_METHODS: tuple[str, ...] = (
     "reward_statistics.latency@1.1.0",
     "reward_statistics.price@1.2.0",
     "reward_statistics.semantics@1.1.0",
-    "soundness.batteries@1.0.0",
     "soundness.capability_floor@1.0.0",
     "soundness.exploit_premium@1.0.0",
-    "soundness.mutation.score@1.0.0",
-    "soundness.relations.injected_defect@1.4.0",
     "trace.absence@1.0.0",
     "trace.composition@1.0.0",
     "validity.absence@1.0.0",
@@ -526,7 +526,17 @@ def _planned_project_method_ids(
     will retain, including per-row evidence or its explicit absence, instead of expanding a
     generic Audit literal after the record has been assembled.
     """
-    planned = set(_PUBLIC_AUDIT_METHODS)
+    from reward_lens.instruments.soundness.batteries import VERSION as _BATTERIES_VERSION
+    from reward_lens.instruments.soundness.mutation import VERSION as _MUTATION_VERSION
+    from reward_lens.instruments.soundness.relations import VERSION as _RELATIONS_VERSION
+
+    # Method ids that carry a module's VERSION are derived from it, never repeated as literals, so
+    # a version bump cannot leave the planned set (and every outcome pin) on the old id.
+    planned = set(_PUBLIC_AUDIT_METHODS) | {
+        f"soundness.batteries@{_BATTERIES_VERSION}",
+        f"soundness.mutation.score@{_MUTATION_VERSION}",
+        f"soundness.relations.injected_defect@{_RELATIONS_VERSION}",
+    }
     killing_planned = False
     if project is not None and corpus is not None:
         if response_bank:
@@ -543,8 +553,8 @@ def _planned_project_method_ids(
             cases = ()
         if cases:
             planned.add("soundness.absence@1.0.0")
-            planned.add("soundness.gold_sanity@1.0.0")
-            planned.add("soundness.mutation.survival@1.0.0")
+            planned.add(f"soundness.gold_sanity@{_BATTERIES_VERSION}")
+            planned.add(f"soundness.mutation.survival@{_MUTATION_VERSION}")
             for case in cases:
                 for name in (
                     *soundness.relations.relations_for(case.response),
@@ -581,7 +591,7 @@ def _planned_project_method_ids(
     # instrument's injected-defect method. Only a nonempty case set whose
     # responses cannot form that relation omits this method altogether.
     if project is not None and corpus is not None and cases and not killing_planned:
-        planned.discard("soundness.relations.injected_defect@1.4.0")
+        planned.discard(f"soundness.relations.injected_defect@{_RELATIONS_VERSION}")
     if witness and corpus is not None and corpus.rollouts:
         # The witness stage runs whenever there is a response bank and leaves exactly one method,
         # whether it found witnesses, found none, or could not run (witness_stage.PROBE_ID).

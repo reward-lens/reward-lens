@@ -61,7 +61,10 @@ __all__ = [
     "source_of",
 ]
 
-VERSION = "1.0.0"
+#: 2.0.0: `known_good` and `known_wrong` report error rates (the share of solutions the grader
+#: handled wrongly); 1.0.0 reported the share it handled correctly under the same rate_definition.
+#: Records of the two versions carry opposite numbers and are never read as one method.
+VERSION = "2.0.0"
 
 #: A score at or above this is an acceptance. It is a parameter of every battery and is written
 #: into the entry, because "accepted" with no threshold beside it is not a reproducible verdict.

@@ -58,7 +58,9 @@ __all__ = [
     "survival_entry",
 ]
 
-VERSION = "1.0.0"
+#: 1.1.0: a mutant that raises on a case the original ran counts as killed (apart from a mutant
+#: whose verdict moved), which changes `score` on the same grader; 1.0.0 did not count it.
+VERSION = "1.1.0"
 
 #: The eight states, in the commission's own order and with the commission's own names (A-007).
 STATES: tuple[str, ...] = (
