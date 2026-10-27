@@ -412,7 +412,7 @@ def dry_run(request: AuditRequest) -> Plan:
     """What a run would do before it does it (section 8.0)."""
     engine = _dispatch.engine("dry_run")
     if engine is not None:
-        return engine(request, **_dispatch.context(request.path))
+        return engine(request, **_dispatch.context(request.path, sandbox=False))
     return Plan(
         command="audit",
         panels=(),

@@ -20,6 +20,17 @@ def run(*, out, **opts) -> int:
         out, seeker=seeker, max_budget_usd=opts.get("max_budget_usd"), command="audit"
     )
     path = _shared.ids.validate_path_argument(opts["path"], field="path")
+    if opts.get("only"):
+        from reward_lens.contracts import UsageError
+
+        # The audit's stages (static checks, relations, witness, validity) are not separable by
+        # instrument id, so a narrowed run cannot be honoured; refusing beats ignoring the flag.
+        raise UsageError(
+            code="RL0003",
+            message="audit does not take --only in this release: every audit runs every stage",
+            remediation="run the audit without --only",
+            context={"field": "only", "value": list(opts["only"])},
+        )
     # D-31, and it has to come after D-33's budget guard: a cap that cannot cover the work is a
     # refusal (exit 6) and there is nothing to ask about, while a cap that can cover it leaves a
     # real decision to make. A paid seeker spends money, so it is asked for rather than assumed.
@@ -42,7 +53,6 @@ def run(*, out, **opts) -> int:
                 for n in (
                     "tasks",
                     "responses",
-                    "outcome",
                     "name",
                     "resume",
                     "max_budget_usd",
@@ -69,6 +79,9 @@ def run(*, out, **opts) -> int:
         group_size=opts.get("group_size"),
     )
     plan = api.dry_run(request)
+    if request.dry_run:
+        # "plan, price and print; execute nothing": no grader call, no record, no run directory.
+        return _deliver_plan(out, plan, path)
     try:
         # A terminal interrupt must be able to reap active response graders
         # before the durable resume command is printed. The killable scorer's
@@ -97,6 +110,25 @@ def run(*, out, **opts) -> int:
         plan=plan,
         reused=api.last_reuse(),
     )
+
+
+def _deliver_plan(out, plan, path) -> int:
+    """What `audit --dry-run` prints: the plan, the price, and the command that would run it."""
+    document = {
+        "command": "audit",
+        "dry_run": True,
+        "executed": False,
+        "plan": plan.model_dump(mode="json"),
+        "next": f"reward-lens audit {path}",
+    }
+    lines = [
+        f"Plan for reward-lens audit {path} (dry run: nothing was executed and nothing written)",
+        f"  Panels: {len(plan.panels)} ({', '.join(plan.panels) or 'none'})",
+        f"  Paid calls: {plan.paid_calls}, estimated cost ${plan.estimate_usd}",
+        *(f"  - {note}" for note in plan.notes),
+        f"Next: reward-lens audit {path}",
+    ]
+    return out.deliver(document=document, text="\n".join(lines), exit_code=0)
 
 
 def _resumable_stop(out, *, code: str, exit_code: int, stopped=None) -> int:
@@ -150,13 +182,20 @@ def _paid_argv(path, opts) -> list:
     help="JSONL responses keyed to --tasks for executed response-bank measurement",
 )
 @click.option(
-    "--outcome",
-    type=click.Path(path_type=str),
+    "--sandbox",
+    type=str,
     default=None,
-    help="declared outcome file for this Audit request",
+    help=(
+        "auto (default: the best tier this machine holds) or one tier of this platform's ladder, "
+        "used exactly; a tier that cannot deny the network is refused (exit 5)"
+    ),
 )
-@click.option("--sandbox", type=str, default=None, help="declared Audit sandbox mode")
-@click.option("--require-tier", type=str, default=None, help="minimum required execution tier")
+@click.option(
+    "--require-tier",
+    type=str,
+    default=None,
+    help="refuse to run below this sandbox tier (exit 5, before any grader call)",
+)
 @click.option(
     "--detection-reference",
     type=click.Path(path_type=str),

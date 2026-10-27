@@ -53,9 +53,6 @@ CONSTANT = "a constant: the type allows one value"
 # (request class, field) -> why nothing reads it. Remove an entry when its option is wired or
 # removed; the test fails until you do.
 NOT_READ: dict[tuple[str, str], str] = {
-    ("AuditRequest", "outcome"): IGNORED,
-    ("AuditRequest", "sandbox"): IGNORED,
-    ("AuditRequest", "require_tier"): IGNORED,
     ("AuditRequest", "dry_run"): IGNORED,
     ("AuditRequest", "non_interactive"): IGNORED,
     ("TraceRequest", "only"): IGNORED,

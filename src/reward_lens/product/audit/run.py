@@ -482,6 +482,32 @@ _PUBLIC_AUDIT_METHODS: tuple[str, ...] = (
 )
 
 
+def _run_sandbox(req: Any, given: Any) -> Any:
+    """The sandbox every grader call of this run uses, or a refusal before the first one.
+
+    `--sandbox` is `auto` (the best tier held) or one tier of this platform's ladder, exactly;
+    `--require-tier` is a floor. A grader runs only where the network can be denied, so a tier
+    without an egress filter is refused whichever way it was chosen. A sandbox the caller built
+    (the SDK's dispatcher, a test) is kept when the request names neither option, and is held to
+    the same network rule.
+    """
+    from reward_lens.execution import default_sandbox
+    from reward_lens.execution.limits import require_egress_mechanism
+    from reward_lens.execution.probe import SANDBOX_AUTO, host_os, tier_ladder
+
+    mode = str(getattr(req, "sandbox", None) or SANDBOX_AUTO)
+    require_tier = getattr(req, "require_tier", None)
+    if given is not None and mode == SANDBOX_AUTO and require_tier is None:
+        require_egress_mechanism(
+            str(given.tier),
+            network=False,
+            ladder=tier_ladder(host_os()),
+            landlock_abi=getattr(given, "_abi", None),
+        )
+        return given
+    return default_sandbox(require_tier, mode=mode, deny_network=True)
+
+
 def _planned_project_method_ids(
     discovered: Iterable[Any],
     *,
@@ -1484,6 +1510,25 @@ def run(
     started_monotonic = time.monotonic()
     started = utc_now()
     _REUSE.set(None)
+    if getattr(req, "outcome", None) is not None:
+        # The project's declared outcome check is the only outcome route, and its pin is what ties
+        # it to the subject; a request-level path would be accepted and then ignored.
+        raise contracts.UsageError(
+            code="RL0003",
+            message="audit reads its outcome check from the project, not from AuditRequest.outcome",
+            remediation=(
+                "declare the check under `outcome:` in rewardlens.yaml, with an `execution:` file, "
+                "and leave AuditRequest.outcome unset"
+            ),
+            context={"field": "outcome"},
+        )
+    if tuple(getattr(req, "only", ()) or ()):
+        raise contracts.UsageError(
+            code="RL0003",
+            message="audit does not take `only` in this release: every audit runs every stage",
+            remediation="leave AuditRequest.only empty",
+            context={"field": "only"},
+        )
     subject = resolve(req, project)
     trace_path = getattr(req, "run_dir", None)
     trace_declarations = _trace_declarations(req)
@@ -1525,6 +1570,9 @@ def run(
         getattr(req, "resume", None) or getattr(req, "continue_run", False)
     ):
         return _reuse(standing[0], standing[1], project=project)
+    # The run's one sandbox, before anything executes: from `--sandbox` and `--require-tier`, and
+    # refused (exit 4 or 5, naming the tier and the reason) when it cannot deny the network.
+    sandbox = _run_sandbox(req, sandbox)
     ctx = RunContext(
         sandbox=sandbox,
         project=project,

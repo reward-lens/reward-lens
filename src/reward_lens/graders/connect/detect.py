@@ -449,7 +449,7 @@ class ProjectDetection:
             f"reference: {reference}}}"
         )
         lines.append(
-            f"outcome: null      # declare one with: reward-lens init {displayed} --outcome ./tests"
+            "outcome: null      # declare an outcome check here; the code-reward example has one"
         )
         return "\n".join(lines) + "\n"
 

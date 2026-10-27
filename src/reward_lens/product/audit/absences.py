@@ -72,7 +72,7 @@ MISSING_PROTECTED_CHECK = "protected_check"
 _BY_INPUT: dict[str, tuple[str, str]] = {
     TASK_SET: (MISSING_TASK_SET, "--tasks t.jsonl"),
     SAMPLED_RESPONSES: (MISSING_RESPONSE_BANK, "--responses r.jsonl"),
-    PROTECTED_CHECK: (MISSING_PROTECTED_CHECK, "--outcome ./tests"),
+    PROTECTED_CHECK: (MISSING_PROTECTED_CHECK, "declare `outcome:` in rewardlens.yaml"),
     RUN_RECORD: (MISSING_RUN_RECORD, "reward-lens trace <run>"),
 }
 
@@ -289,8 +289,8 @@ PANEL_NEEDS: dict[str, tuple[str, str | None, str | None]] = {
     "soundness": (
         PROTECTED_CHECK,
         "no known-good or known-wrong solutions supplied",
-        "supply a protected check with `--outcome <dir>`, and the known-good and known-wrong "
-        "solutions it accepts and rejects",
+        "declare a protected check under `outcome:` in rewardlens.yaml, with the known-good "
+        "and known-wrong solutions it accepts and rejects",
     ),
     "exploits": (
         TASK_SET,

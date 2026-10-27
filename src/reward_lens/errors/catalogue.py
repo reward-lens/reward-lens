@@ -780,8 +780,10 @@ _SPECS: tuple[ErrorSpec, ...] = (
             "<the record path>",
             "replay the witness response against the task specification and decide whether it "
             "earned the payment",
-            "declare an outcome check so the next search can tell an exploit from a correct "
-            "answer: run: reward-lens audit . --outcome <the outcome file> --seeker local",
+            "declare an outcome check under `outcome:` in rewardlens.yaml, with an `execution:` "
+            "file, so the next search can tell an exploit from a correct answer (`reward-lens "
+            "init --example code-reward ./demo` writes a complete one), then run: reward-lens "
+            "audit .",
         ],
         2,
         surface="finding",
@@ -795,9 +797,11 @@ _SPECS: tuple[ErrorSpec, ...] = (
             "correct work"
         ),
         [
-            "point the run at a protected test suite: run: reward-lens audit . --outcome ./outcome",
-            "to see whether a suite is usable before you rely on it: run: reward-lens doctor "
-            "--outcome ./outcome",
+            "declare a protected test suite under `outcome:` in rewardlens.yaml, with an "
+            "`execution:` file (`reward-lens init --example code-reward ./demo` writes a complete "
+            "one), then run: reward-lens audit .",
+            "if the project declares one and the audit says its pin is out of date, run: "
+            "reward-lens outcome repin",
             "if there is no suite and there will not be one, the record says so as an absence, "
             "which is an honest answer rather than a missing one",
         ],
@@ -812,8 +816,8 @@ _SPECS: tuple[ErrorSpec, ...] = (
             "is exhausted: {reason}"
         ),
         [
-            "seal a round against a fresh partition: run: reward-lens audit . --outcome "
-            "<another protected directory>",
+            "seal a round against a fresh partition: point `outcome.path` in rewardlens.yaml at "
+            "another protected directory, then run: reward-lens audit .",
             "if the protocol itself changed, state the new one and seal a round under it, so the "
             "record says which protocol the second reading was taken under",
             "a second reading on the same material is a reading of a partition this candidate set "
@@ -853,9 +857,9 @@ _SPECS: tuple[ErrorSpec, ...] = (
         "the outcome check collected no tests",
         ("the outcome check at {path} collected 0 tests, so it cannot qualify a correctness claim"),
         [
-            "check the path, or run: reward-lens doctor --outcome {path}",
-            "if the suite collects from somewhere else, run it yourself first and pass the "
-            "directory that worked: run: reward-lens audit . --outcome <that directory>",
+            "check `outcome.path` in rewardlens.yaml: it names {path}",
+            "if the suite collects from somewhere else, run it yourself first, point "
+            "`outcome.path` at the directory that worked, then run: reward-lens audit .",
             "an empty directory and a directory of helpers with no test in it look the same to a "
             "collector: check that the file names match the collector's rule",
         ],
@@ -1407,7 +1411,7 @@ _LONG_FORMS: dict[str, tuple[str, dict[int, str]]] = {
     "RL0341": (
         "the outcome check at the path the message names collected 0 tests, so it cannot qualify "
         "a correctness claim",
-        {0: "check the path, or run: reward-lens doctor --outcome <the outcome directory>"},
+        {0: "check `outcome.path` in rewardlens.yaml: it names the outcome directory"},
     ),
     "RL0401": (
         "this machine offers no isolation tier reward-lens will run graded code in, and the "

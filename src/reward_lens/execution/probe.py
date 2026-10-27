@@ -273,14 +273,33 @@ def _sandbox_for(tier: str, os_name: str):
     )
 
 
-def default_sandbox(require_tier: str | None = None, *, probe_result: SandboxProbe | None = None):
+#: The values `--sandbox` takes besides a tier of this platform's ladder.
+SANDBOX_AUTO = "auto"
+
+
+def default_sandbox(
+    require_tier: str | None = None,
+    *,
+    probe_result: SandboxProbe | None = None,
+    mode: str | None = None,
+    deny_network: bool = False,
+):
     """The sandbox for the tier that held, refusing anything below `require_tier`.
 
     `probe_result` is an addition to the frozen signature, keyword-only and defaulted: it lets a
     test drive the two refusals on a machine where the tier in question does hold.
+
+    Called with `mode` (the `--sandbox` value) or `deny_network`, it builds a run's one sandbox
+    for a command that executes grader code (`_run_sandbox`): `require_tier` is then a floor and
+    not the tier returned. Without either keyword the behaviour is unchanged, because improve's
+    records depend on getting the required tier itself.
     """
     p = probe() if probe_result is None else probe_result
     ladder = tier_ladder(p.os)
+    if mode is not None or deny_network:
+        return _run_sandbox(
+            p, ladder, require_tier=require_tier, mode=mode, deny_network=deny_network
+        )
     if require_tier is None:
         return _sandbox_for(p.tier_held, p.os)
     if require_tier not in ladder or require_tier not in p.tiers:
@@ -300,3 +319,83 @@ def default_sandbox(require_tier: str | None = None, *, probe_result: SandboxPro
             reason=f"{below} did not hold: {p.tiers[below].reason}",
         )
     return _sandbox_for(require_tier, p.os)
+
+
+def _run_sandbox(
+    p: SandboxProbe,
+    ladder: tuple[str, ...],
+    *,
+    require_tier: str | None,
+    mode: str | None,
+    deny_network: bool,
+):
+    """One run's sandbox, from `--sandbox` and `--require-tier`, or a refusal before any grader.
+
+    `mode` is `auto` (the best tier this machine holds) or one tier of this platform's ladder,
+    which then means exactly that tier. `require_tier` means at least that tier. With
+    `deny_network` a tier that cannot deny the network is refused, whichever way it was chosen,
+    because a grader runs only where the network can be denied. A value outside the ladder is a
+    usage error (exit 4); a tier this machine does not hold is RL0401 and a tier below the floor,
+    or one with no egress filter, is RL0402 (both exit 5), each naming the tier and the reason.
+    """
+    from reward_lens.contracts import UsageError
+
+    from .limits import egress_mechanism
+
+    chosen_mode = SANDBOX_AUTO if mode is None else str(mode)
+    if chosen_mode != SANDBOX_AUTO and chosen_mode not in ladder:
+        raise UsageError(
+            code="RL0003",
+            message=(
+                f"--sandbox {chosen_mode} is not a value audit takes on {p.os}: use auto or one "
+                f"tier of the {p.os} ladder ({' '.join(ladder)})"
+            ),
+            remediation="pass --sandbox auto, or name a tier this machine holds (reward-lens doctor)",
+            context={"field": "sandbox", "value": chosen_mode, "ladder": list(ladder)},
+        )
+    if require_tier is not None and require_tier not in ladder:
+        raise UsageError(
+            code="RL0003",
+            message=(
+                f"--require-tier {require_tier} is not a tier of the {p.os} ladder "
+                f"({' '.join(ladder)})"
+            ),
+            remediation="name a tier of this platform's ladder (reward-lens doctor lists them)",
+            context={"field": "require_tier", "value": require_tier, "ladder": list(ladder)},
+        )
+    if chosen_mode == SANDBOX_AUTO:
+        chosen = p.tier_held
+    else:
+        chosen = chosen_mode
+        row = p.tiers.get(chosen)
+        if row is None or not row.held:
+            reason = row.reason if row is not None else f"{chosen} was not probed"
+            raise SandboxTierUnavailable(tier=chosen, probe=reason, reason=reason)
+    if require_tier is not None and ladder.index(chosen) < ladder.index(require_tier):
+        if chosen_mode == SANDBOX_AUTO:
+            below = next((t for t in ladder if not p.tiers[t].held), chosen)
+            reason = f"{below} did not hold: {p.tiers[below].reason}"
+        else:
+            reason = f"--sandbox {chosen} names a tier below --require-tier {require_tier}"
+        raise SandboxTierBelowRequired(required=require_tier, held=chosen, reason=reason)
+    if deny_network and egress_mechanism(chosen, landlock_abi=p.landlock_abi) is None:
+        lowest = next(
+            (t for t in ladder if egress_mechanism(t, landlock_abi=p.landlock_abi) is not None),
+            None,
+        )
+        if chosen_mode == SANDBOX_AUTO:
+            why = f"{chosen} is the best tier this machine holds and it cannot deny the network" + (
+                f"; {lowest} did not hold: {p.tiers[lowest].reason}"
+                if lowest is not None
+                and lowest in p.tiers
+                and ladder.index(lowest) > ladder.index(chosen)
+                else ""
+            )
+        else:
+            why = f"--sandbox {chosen} names a tier that cannot deny the network"
+        raise SandboxTierBelowRequired(
+            required=lowest or "a tier that denies the network",
+            held=chosen,
+            reason=f"{why}; reward-lens runs grader code only where the network can be denied",
+        )
+    return _sandbox_for(chosen, p.os)

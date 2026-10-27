@@ -15,7 +15,7 @@ $ reward-lens init ./my-env --detect
         - {entry: "rewards:length_penalty",     shape: plain, weight: 1.0}
       watch: [none_to_nan, exception_to_zero, bool_as_score]
     tasks:   {path: data/train.jsonl, prompt: prompt, reference: answer}
-    outcome: null      # declare one with: reward-lens init ./my-env --outcome ./tests
+    outcome: null      # declare an outcome check here; the code-reward example has one
 
   Weights default to 1.0 until you declare them. The audit reads what your run recorded
   and reports any disagreement with this file as a finding.

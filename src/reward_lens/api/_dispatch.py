@@ -65,9 +65,13 @@ def engine(verb: str) -> Callable[..., Any] | None:
     return load(target) if target else None
 
 
-def context(path: Any = None) -> dict[str, Any]:
+def context(path: Any = None, *, sandbox: bool = True) -> dict[str, Any]:
     """The `project` and `sandbox` an engine is called with, each `None` where its packet is not
-    in this build. Resolved through the same seam so that neither import is paid for here."""
+    in this build. Resolved through the same seam so that neither import is paid for here.
+
+    `sandbox=False` skips the probe: a plan (`audit --dry-run`) executes nothing, and an engine
+    that runs grader code builds its own sandbox from its request when handed `None`.
+    """
     project = None
     opener = load("reward_lens.store:Project")
     if opener is not None and path is not None:
@@ -80,14 +84,18 @@ def context(path: Any = None) -> dict[str, Any]:
             if _holds_project_file(path):
                 raise
             project = None
-    sandbox = None
+    if not sandbox:
+        return {"project": project, "sandbox": None}
+    built = None
     factory = load("reward_lens.execution:default_sandbox")
     if factory is not None:
         try:
-            sandbox = factory()
+            built = factory()
         except Exception:
-            sandbox = None
-    return {"project": project, "sandbox": sandbox}
+            # Best effort for the commands that run no grader code. Audit, which does, builds its
+            # one sandbox from the request when handed None and refuses there with the reason.
+            built = None
+    return {"project": project, "sandbox": built}
 
 
 def _holds_project_file(path: Any) -> bool:
