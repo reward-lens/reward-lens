@@ -31,6 +31,7 @@ from typing import Any, Callable, Iterable, Literal, Sequence
 from reward_lens import contracts
 from reward_lens.errors import make
 from reward_lens.execution import DEFAULT_LIMITS, Limits, default_sandbox, run_python, stage_source
+from reward_lens.execution.scratch import grader_tmp, run_with_tmp
 from reward_lens.graders.python_grader import PythonGrader
 from reward_lens.instruments.base import RunContext
 from reward_lens.outcome import Outcome, OutcomeSummary
@@ -387,8 +388,14 @@ def sandbox_runner(
         result = run_python(program, cwd=root, limits=limits)
     else:
         scratch, main = stage_source(program, cwd=root)
-        result = sandbox.run(
-            [sys.executable, "-B", "-s", str(main)], limits=limits, cwd=scratch, env={}
+        # A grader that makes a temporary directory gets one inside the write set at every tier.
+        result = run_with_tmp(
+            sandbox,
+            [sys.executable, "-B", "-s", str(main)],
+            limits=limits,
+            cwd=scratch,
+            env={},
+            tmp=grader_tmp(scratch),
         )
     rows = _decode(result.stdout, nonce) or _decode(result.stderr, nonce)
     if rows is None:

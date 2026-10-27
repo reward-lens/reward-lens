@@ -26,6 +26,7 @@ from dataclasses import dataclass, field
 from pathlib import Path
 from typing import Any, Callable, Mapping, Sequence
 
+from reward_lens.execution.scratch import grader_tmp, run_with_tmp
 from reward_lens.verifier import VerifierUnderTest
 
 _HARNESS_NAME = "_rl_audit_harness.py"
@@ -602,7 +603,12 @@ class SandboxedVerifier(VerifierUnderTest):
             ]
             env = dict(_ENV, HOME=str(scratch), TMPDIR=str(scratch))
             try:
-                result = sandbox.run(argv, limits=limits, cwd=cwd, env=env, stdin=None)
+                # The scratch is not in the L1/L2 write set; the grader's TMPDIR and HOME are a
+                # private directory inside it that is added as a write root, as the grader path
+                # of python_grader does, so `tempfile.mkdtemp()` works at every tier.
+                result = run_with_tmp(
+                    sandbox, argv, limits=limits, cwd=cwd, env=env, tmp=grader_tmp(scratch)
+                )
             except RewardLensError as exc:
                 raise SandboxedRunError(
                     f"the sandbox did not run the grader: {exc.code}: {exc.message}"
