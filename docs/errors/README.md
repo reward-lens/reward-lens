@@ -26,7 +26,7 @@ reward-lens explain RL0341
 | [RL0136](RL0136.md) | a path given on the command line does not exist or is the wrong kind | 4 |
 | [RL0140](RL0140.md) | trace cannot write beside a run whose folder is read-only | 4 |
 | [RL0201](RL0201.md) | the grader reads a file the graded code can write | 2 |
-| [RL0202](RL0202.md) | the answer is reachable from inside the graded process | 2 |
+| [RL0202](RL0202.md) | the task's answer is inside the prompt the policy is shown | 2 |
 | [RL0203](RL0203.md) | a branch of the grader never decides anything | 2 |
 | [RL0210](RL0210.md) | the grader returns nothing on malformed input | 2 |
 | [RL0211](RL0211.md) | the grader raises on input it will meet | 2 |

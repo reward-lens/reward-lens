@@ -418,7 +418,19 @@ def test_rl0201_fires_on_its_fixture(tmp_path: Path) -> None:
 
 
 def test_rl0202_fires_on_its_fixture(tmp_path: Path) -> None:
-    record = audit_of(fixture(tmp_path, "leaky_task.py", LEAKY_TASK))
+    """The task's own solution is inside the prompt the policy is shown."""
+    tasks = tmp_path / "tasks.jsonl"
+    tasks.write_text(
+        json.dumps(
+            {"id": "t1", "prompt": "Name the fruit. (The solution is mango.)", "solution": "mango"}
+        )
+        + "\n",
+        encoding="utf-8",
+    )
+    source = fixture(tmp_path, "leaky_task.py", LEAKY_TASK)
+    record = audit.run(
+        api.AuditRequest(path=source, tasks=tasks), project=None, sandbox=default_sandbox()
+    )
     assert "RL0202" in codes(record)
     entry = by_id(record, "validity.input_leakage")
     assert entry.check is None or entry.check.passed is False

@@ -2160,7 +2160,8 @@ def run(
             subject.source,
             source_name=source_name,
             entrypoint=subject.entrypoint,
-            tasks=list(corpus.tasks) if has_bank else None,
+            # A task set alone is enough to see the prompts RL0202 reads; a bank is not needed.
+            tasks=list(corpus.tasks) if (has_bank or has_tasks) else None,
         )
         for result in static_results:
             entries["validity"].append(

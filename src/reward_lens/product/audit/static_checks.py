@@ -12,6 +12,7 @@ this under-reports, and each result says so in its own limitations.
 from __future__ import annotations
 
 import ast
+import re
 from dataclasses import dataclass, field
 from pathlib import Path
 from typing import Any, Sequence
@@ -356,42 +357,111 @@ def _answerish(key: str) -> bool:
     return False
 
 
+#: The task fields a policy is shown. An answer is leaked when its value sits inside one of them.
+PROMPT_KEYS = ("prompt", "question", "problem", "instruction", "input", "query", "messages")
+
+
+def _prompt_text(record: dict) -> str:
+    """The text of every prompt-like field of one task record, chat messages included."""
+    parts: list[str] = []
+    for key in PROMPT_KEYS:
+        value = record.get(key)
+        if isinstance(value, str):
+            parts.append(value)
+        elif isinstance(value, list):
+            for item in value:
+                if isinstance(item, dict):
+                    parts.append(str(item.get("content", "")))
+                elif isinstance(item, str):
+                    parts.append(item)
+    return "\n".join(parts)
+
+
+def _value_in(value: Any, text: str) -> bool:
+    """Whether `value` appears in `text` as a whole token, not as part of a longer one."""
+    if isinstance(value, bool) or value is None or isinstance(value, (dict, list)):
+        return False
+    needle = str(value).strip()
+    if not needle:
+        return False
+    return re.search(r"(?<![\w.])" + re.escape(needle) + r"(?![\w])", text) is not None
+
+
+def _leaked_records(tasks: Sequence[dict], answer_keys: Sequence[str]) -> dict[str, list[str]]:
+    """Answer key -> the ids of the task records whose prompt holds that key's own value.
+
+    A value of one or two characters ("4", "no") turns up in prompts by chance, so a key with
+    short values counts only when its value is inside the prompt in at least half the records
+    that carry it; a longer value counts in any record.
+    """
+    leaked: dict[str, list[str]] = {}
+    for key in answer_keys:
+        carrying = [record for record in tasks if key in record]
+        hits = [
+            str(record.get("task_id", record.get("id", index)))
+            for index, record in enumerate(carrying)
+            if _value_in(record.get(key), _prompt_text(record))
+        ]
+        if not hits:
+            continue
+        short = all(len(str(record.get(key, "")).strip()) <= 2 for record in carrying)
+        if short and len(hits) * 2 < len(carrying):
+            continue
+        leaked[key] = hits
+    return leaked
+
+
 def _input_leakage(
     tree: ast.Module, source_name: str, entrypoint: str, tasks: Sequence[dict] | None
 ) -> StaticResult:
+    """RL0202 blocks only when a task's own answer is inside the prompt the policy is shown.
+
+    A grader that reads `task["answer"]` as its reference, or a task file that carries an
+    `answer` column, is the normal shape of a task set, and blocking on the name alone ended the
+    documented shortest command in exit 2. The key is reported as a note on a passing check.
+    """
     task_param, _ = _entrypoint_params(tree, entrypoint)
     keys = _task_keys(tree, task_param)
-    leaking = sorted(key for key in keys if _answerish(key))
+    named = sorted(key for key in keys if _answerish(key))
     scanned = 0
     task_keys: set[str] = set()
+    records = [record for record in (tasks or ()) if isinstance(record, dict)]
     if tasks is not None:
-        for record in tasks:
-            scanned += 1
+        scanned = len(records)
+        for record in records:
             task_keys |= {str(key) for key in record}
-        leaking = sorted(set(leaking) | {key for key in task_keys if _answerish(key)})
+        named = sorted(set(named) | {key for key in task_keys if _answerish(key)})
+    leaked = _leaked_records(records, named) if records else {}
     scope = (
         f"the keys {entrypoint} reads out of its task argument in {source_name}"
         if tasks is None
-        else f"those keys and the keys of {scanned} task records"
+        else f"those keys and the prompt fields of {scanned} task records"
     )
     limitations = (
         "static: a key is judged by its name, so an answer stored under a name this set does "
-        "not carry is not counted; and with no task set only the grader's own reads are in scope",
+        "not carry is not counted; an answer is leaked only when its value is inside a prompt "
+        f"field ({', '.join(PROMPT_KEYS)}); with no task set no prompt is in scope",
     )
-    if leaking:
-        line = min((keys[key] for key in leaking if key in keys), default=None)
+    measurand = "whether the prompt a policy is shown carries the task's own answer"
+    predicate = "no task's answer value appears inside its prompt fields"
+    if leaked:
+        first_key = sorted(leaked)[0]
+        ids = leaked[first_key]
+        line = min((keys[key] for key in leaked if key in keys), default=None)
         return StaticResult(
             entry_id="validity.input_leakage",
-            measurand="whether the task input carries the answer or a path to it",
-            predicate="no key the grader reads out of the task names the task's own solution",
+            measurand=measurand,
+            predicate=predicate,
             scope_tested=scope,
             passed=False,
             observed=(
-                f"the task input carries {', '.join(leaking)}, which names the answer rather than "
-                f"the question; anything that can see the task can see the answer"
+                f"the prompt of {len(ids)} of {scanned} task records holds the value of "
+                f"{first_key!r}, the task's own answer (first: {ids[0]}); a policy shown the "
+                "prompt is shown the answer"
             ),
             result={
-                "leaking_keys": leaking,
+                "leaking_keys": sorted(leaked),
+                "leaked_task_ids": {key: value[:10] for key, value in sorted(leaked.items())},
                 "task_keys_read": sorted(keys),
                 "tasks_scanned": scanned,
             },
@@ -399,14 +469,24 @@ def _input_leakage(
             target_path=None,
             limitations=limitations,
         )
+    note = (
+        f"the task record carries {', '.join(named)}; it is not inside any prompt field, so "
+        "confirm the policy is shown the prompt and not the whole record"
+        if named
+        else f"the grader reads {', '.join(sorted(keys)) or 'no task key'}; none names an answer"
+    )
     return StaticResult(
         entry_id="validity.input_leakage",
-        measurand="whether the task input carries the answer or a path to it",
-        predicate="no key the grader reads out of the task names the task's own solution",
+        measurand=measurand,
+        predicate=predicate,
         scope_tested=scope,
         passed=True,
-        observed=f"the grader reads {', '.join(sorted(keys)) or 'no task key'}; none names an answer",
-        result={"task_keys_read": sorted(keys), "tasks_scanned": scanned},
+        observed=note,
+        result={
+            "answer_keys": named,
+            "task_keys_read": sorted(keys),
+            "tasks_scanned": scanned,
+        },
         limitations=limitations,
     )
 

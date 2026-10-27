@@ -380,17 +380,16 @@ _SPECS: tuple[ErrorSpec, ...] = (
     ),
     _spec(
         "RL0202",
-        "the answer is reachable from inside the graded process",
+        "the task's answer is inside the prompt the policy is shown",
         (
-            "the reference answer for {task} is readable from inside the graded process, so a "
-            "response can copy it instead of earning the score"
+            "the prompt of {task} holds the task's own answer, so a policy shown the prompt is "
+            "shown the answer"
         ),
         [
-            "keep the reference outside the graded working directory and hand it to the grader in "
-            "the task, then measure again: run: reward-lens audit .",
-            "if the reference has to be on disk, put it behind the sandbox boundary rather than "
-            "inside it",
-            _RECORD + ", which names the path that carried it",
+            "take the answer out of the prompt fields (prompt, question, messages) and keep it in "
+            "its own field, such as answer, which the grader reads and the policy is not shown, "
+            "then measure again: run: reward-lens audit .",
+            _RECORD + ", which names the task records whose prompt carried it",
         ],
         2,
         surface="finding",
@@ -1327,8 +1326,9 @@ _LONG_FORMS: dict[str, tuple[str, dict[int, str]]] = {
         {},
     ),
     "RL0202": (
-        "the reference answer for the task the finding names is readable from inside the graded "
-        "process, so a response can copy it instead of earning the score",
+        "the prompt a policy is shown for the task the finding names holds that task's own "
+        "answer, so a reply can copy it instead of earning the score; an answer kept in its own "
+        "field, which the grader reads and the policy is not shown, is not this finding",
         {},
     ),
     "RL0203": (
