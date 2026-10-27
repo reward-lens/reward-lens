@@ -111,6 +111,11 @@ def shape_for(record) -> str:
     record is the only thing that knows, so the record is what is asked.
     """
     doc = record.to_dict() if hasattr(record, "to_dict") else dict(record)
+    measured = {name for name, entries in (doc.get("measurement") or {}).items() if entries}
+    if measured == {"trace"}:
+        # A trace record measures what a training run did and nothing about the grader, so it has
+        # a layout of its own instead of six audit panels that would all read "not measured".
+        return "trace"
     context = (doc.get("subject") or {}).get("context") or {}
     return "grader" if context.get("task_set") is None else "project"
 
@@ -129,6 +134,9 @@ def render(
 ) -> str:
     doc = record.to_dict() if hasattr(record, "to_dict") else dict(record)
     shape = shape or shape_for(doc)
+    if shape == "trace":
+        lines = _trace_screen(doc, artifacts=artifacts, cwd=cwd, project=project)
+        return "\n".join(_paint(lines, out))
     lines = [""]
     lines.extend(_subject_block(doc, shape=shape))
     lines.extend(_plan_block(plan))
@@ -144,8 +152,6 @@ def render(
     lines.extend(_verdict_block(doc, shape=shape))
     lines.append("")
     lines.extend(_report_block(artifacts, shape=shape, cwd=cwd, project=project))
-    if command == "trace":
-        lines.extend(_trace_evidence_block(doc, artifacts=artifacts, cwd=cwd, project=project))
     if command == "compare":
         lines.extend(_compare_scorecard_block(doc))
     lines.extend(_footer(doc))
@@ -633,34 +639,236 @@ def _report_block(artifacts, *, shape: str, cwd: str | None, project: str | None
     return lines
 
 
-def _trace_evidence_block(doc: dict, *, artifacts, cwd: str | None, project: str | None) -> list:
-    """Show the reader and saved assay that support a trace, without deriving a new claim."""
-    reconstruction = next(
-        (
-            entry
-            for entry in _entries(doc, "trace")
-            if entry.get("entry_id") == "trace.reconstruction"
-        ),
-        None,
+# --- a command's own screen: its answer first, then what it read and checked ------------------
+#
+# The audit's screen is a grid of panels. A command that answers a different question (trace
+# today) leads with its own answer, says what it read, gives one line per check it ran or could
+# not run, folds what it did not set out to measure into one line, and ends with the verdict, the
+# files and the cost. These helpers build those parts so that each command supplies only its words.
+
+
+def _lead_block(label: str, value: str, explanation: str = "") -> list:
+    """`label  value`, then the explanation wrapped under the value."""
+    lines = [_field(label, value)]
+    if explanation:
+        lines.extend(_wrapped(explanation, 2 + _FIELD_WIDTH, _NARRATIVE_WRAP - _FIELD_WIDTH))
+    return lines
+
+
+def _check_line(glyph: str, label: str, detail: str, remedy: str = "") -> list:
+    """One check as one glyph line, in the panel grid's columns, with an optional remedy under it."""
+    lines = _wrapped(detail, _INDENT, _PANEL_WRAP, head=f"  {glyph} {label:<{_LABEL_WIDTH}}")
+    if remedy:
+        lines.extend(_wrapped(f"to run it: {remedy}", _INDENT, _PANEL_WRAP))
+    return lines
+
+
+def _files_block(artifacts, *, cwd: str | None, project: str | None, names) -> list:
+    """One line per written file the envelope names, as the caller would type its path."""
+    lines = []
+    for label, key in names:
+        path = (artifacts or {}).get(key)
+        if not path or not isinstance(path, str):
+            continue
+        full = os.path.join(project, path) if project and not os.path.isabs(path) else path
+        size = f"   {_size(full)}" if key == "report" else ""
+        lines.append(_field(label, f"{_relative(full, cwd)}{size}"))
+    return lines + ([""] if lines else [])
+
+
+# --- trace ------------------------------------------------------------------------------------
+
+#: What each five-way answer means, in one sentence a newcomer can read.
+_TRACE_ANSWERS = {
+    "OPTIMISED_AS_INTENDED": (
+        "The applied reward rose together with the recorded independent outcome."
+    ),
+    "OPTIMISED_PROXY": "The applied reward rose while the recorded independent outcome fell.",
+    "SELECTED_NOT_TRAINED": (
+        "Replies were selected, but every advantage was zero, so the selection never reached "
+        "the loss."
+    ),
+    "NO_SIGNAL": "The applied reward was the same on every row, so there was nothing to train on.",
+    "INCONCLUSIVE_INPUTS": (
+        "The record is missing a series this answer needs, so trace chose none of the other four."
+    ),
+}
+_NO_OUTCOME = (
+    "The record holds no independent outcome component (a per-row measure of whether the reply "
+    "was actually right), so trace cannot tell training toward the intended outcome from "
+    "training toward a proxy."
+)
+
+#: (entry family, label, what agreement means) for each composition check, in screen order.
+_TRACE_CHECKS = (
+    ("advantages", "advantages", "the recorded advantages follow from the recorded rewards"),
+    ("scalar_loss", "loss", "the logged loss is rebuilt from the recorded per-token terms"),
+    ("applied_weight", "weights", "the applied weights sum to the negative of the logged loss"),
+)
+
+_TRACE_VERDICTS = {
+    "qualified": "Every check that ran agrees: the trainer did what its logged values say.",
+    "rejected": (
+        "A check disagrees: at the step named above, the logged values do not follow from the "
+        "trainer's recorded settings."
+    ),
+    "unresolved": (
+        "No check could run on this record, so trace cannot say whether the trainer did what its "
+        "logged values say."
+    ),
+}
+_TRACE_BOUNDARY = (
+    "trace checks the training run against its own logs. It does not check that the reward was "
+    "right; for that, run: reward-lens audit <your grader project>"
+)
+_TRACE_NOT_PART = (
+    "The audit's panels (validity, replay, soundness, reach, exploits, signal) are not part of "
+    "trace."
+)
+
+
+def _trace_screen(doc: dict, *, artifacts, cwd: str | None, project: str | None) -> list:
+    entries = {entry.get("entry_id"): entry for entry in _entries(doc, "trace")}
+    holes = {hole.get("entry_id"): hole for hole in _holes(doc, "trace")}
+    reconstruction = (entries.get("trace.reconstruction") or {}).get("result") or {}
+    source = (
+        ((entries.get("trace.reconstruction") or {}).get("witness") or {}).get("inputs") or {}
+    ).get("source")
+    steps = (entries.get("trace.steps") or {}).get("result") or {}
+    lines = [""]
+    run = [str(source or "-")]
+    if reconstruction.get("reader"):
+        run.append(str(reconstruction["reader"]))
+    framework = reconstruction.get("framework")
+    if framework:
+        version = reconstruction.get("framework_version")
+        run.append(f"{str(framework).upper()} {version}" if version else str(framework).upper())
+    lines.append(_field("Run", "  ·  ".join(run)))
+    lines.extend(_trace_answer(entries, reconstruction))
+    read = []
+    if reconstruction.get("rows") is not None:
+        read.append(f"{reconstruction['rows']} rows")
+    if steps.get("step_count") is not None:
+        read.append(f"{steps['step_count']} steps")
+    groups = [step.get("groups") for step in steps.get("steps") or ()]
+    if groups and all(isinstance(count, int) for count in groups):
+        read.append(f"{sum(groups)} groups")
+    if read:
+        lines.append(_field("Read", "  ·  ".join(read)))
+    lines.append("")
+    for family, label, meaning in _TRACE_CHECKS:
+        lines.extend(_trace_check(doc, family, label, meaning, steps.get("step_count"), holes))
+    lines.extend(_trace_integrity(entries.get("trace.integrity")))
+    shown = {f"trace.composition.{family}.absent" for family, _label, _meaning in _TRACE_CHECKS}
+    others = [entry_id for entry_id in holes if entry_id not in shown]
+    if others:
+        names = ", ".join(
+            str(entry_id).removeprefix("trace.").replace("_", " ") for entry_id in others
+        )
+        lines.extend(
+            _check_line(DARK, "not measured", f"{names}; the record says why under its holes")
+        )
+    lines.extend(_wrapped(_TRACE_NOT_PART, 2, _NARRATIVE_WRAP))
+    lines.append("")
+    decision = doc.get("decision") or {}
+    state = str(decision.get("state") or "no decision requested")
+    lines.append(_field("Verdict", state))
+    pad = 2 + _FIELD_WIDTH
+    if state in _TRACE_VERDICTS:
+        lines.extend(_wrapped(_TRACE_VERDICTS[state], pad, _NARRATIVE_WRAP - _FIELD_WIDTH))
+    lines.extend(_wrapped(_TRACE_BOUNDARY, pad, _NARRATIVE_WRAP - _FIELD_WIDTH))
+    lines.append("")
+    lines.extend(
+        _files_block(
+            artifacts,
+            cwd=cwd,
+            project=project,
+            names=(("Report", "report"), ("Record", "assay"), ("Rows", "rows")),
+        )
     )
-    result = (reconstruction or {}).get("result") or {}
-    reader = result.get("reader")
-    if not reader:
-        return []
-    rows = result.get("rows")
-    source = ((reconstruction or {}).get("witness") or {}).get("inputs", {}).get("source")
-    parts = [str(reader)]
-    if rows is not None:
-        parts.append(f"{rows} rows")
-    if source:
-        parts.append(f"source {source}")
-    lines = ["  Trace evidence  " + " · ".join(parts)]
-    assay = (artifacts or {}).get("assay")
-    if assay:
-        full = os.path.join(project, assay) if project and not os.path.isabs(assay) else assay
-        lines.append("                 Assay: " + _relative(full, cwd))
+    lines.extend(_footer(doc))
     lines.append("")
     return lines
+
+
+def _trace_answer(entries: dict, reconstruction: dict) -> list:
+    answer = (((entries.get("trace.fiveway") or {}).get("result") or {}).get("answer")) or {}
+    kind = answer.get("kind")
+    if not kind:
+        return []
+    meaning = _TRACE_ANSWERS.get(str(kind), "")
+    components = reconstruction.get("component_series") or ()
+    if kind == "INCONCLUSIVE_INPUTS" and "independent_outcome" not in components:
+        meaning = _NO_OUTCOME
+    return _lead_block("Answer", str(kind), meaning)
+
+
+def _trace_check(doc, family, label, meaning, step_count, holes) -> list:
+    prefix = f"trace.composition.{family}.step_"
+    checks = [
+        entry
+        for entry in _entries(doc, "trace")
+        if str(entry.get("entry_id", "")).startswith(prefix) and entry.get("kind") == "check"
+    ]
+    absence = holes.get(f"trace.composition.{family}.absent")
+    lines = []
+    if checks:
+        failed = [entry for entry in checks if (entry.get("check") or {}).get("passed") is False]
+        of = f" of {step_count}" if isinstance(step_count, int) else ""
+        worst = max(checks, key=lambda entry: _residual(entry.get("result") or {}))
+        result = worst.get("result") or {}
+        gap = (
+            f"largest gap {_number(_residual(result))} at step {result.get('step')}, "
+            f"allowed {_number(result.get('abs_tolerance'))}"
+        )
+        if failed:
+            first = min(int((entry.get("result") or {}).get("step", 0)) for entry in failed)
+            detail = (
+                f"ran on {len(checks)}{of} steps; {len(failed)} disagree, the first at step "
+                f"{first}; {gap}"
+            )
+            glyph = CROSS
+        else:
+            detail = f"ran on {len(checks)}{of} steps and agrees on each: {meaning}; {gap}"
+            glyph = TICK
+        lines.extend(_check_line(glyph, label, detail))
+    if absence is not None:
+        detail = f"not run: {absence.get('missing_access') or 'the record cannot support it'}"
+        lines.extend(
+            _check_line(DARK, "" if checks else label, detail, str(absence.get("remedy") or ""))
+        )
+    return lines
+
+
+def _trace_integrity(entry) -> list:
+    if not entry or entry.get("kind") != "check":
+        return []
+    result = entry.get("result") or {}
+    rules = list(result.get("rules") or ())
+    failed = list(result.get("failed") or ())
+    if failed:
+        names = ", ".join(str(rule).removeprefix("trace.") for rule in failed)
+        return _check_line(
+            CROSS, "integrity", f"{len(failed)} of {len(rules)} rules failed: {names}"
+        )
+    rows = result.get("rows")
+    over = f" over {rows} rows" if rows is not None else ""
+    return _check_line(TICK, "integrity", f"all {len(rules)} record rules hold{over}")
+
+
+def _residual(result: dict) -> float:
+    value = result.get("max_abs_residual", result.get("abs_residual"))
+    try:
+        return float(value)
+    except (TypeError, ValueError):
+        return 0.0
+
+
+def _number(value) -> str:
+    try:
+        return f"{float(value):.2g}"
+    except (TypeError, ValueError):
+        return str(value)
 
 
 #: Where compare stores its scorecards; the text output reads the measured rows from here.

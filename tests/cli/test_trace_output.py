@@ -91,9 +91,83 @@ def test_trace_text_names_its_trace_evidence(cli, tmp_path: Path) -> None:
         cwd=tmp_path,
     )
     assert result.exit_code == 2, (result.stdout, result.stderr)
-    assert "Trace evidence" in result.stdout
+    assert "  Run       " in result.stdout
     assert "trl_completions" in result.stdout
-    assert "assays/" in result.stdout
+    assert "  Record    " in result.stdout and "assays/" in result.stdout
+
+
+def _fixture_copy(tmp_path: Path, name: str) -> Path:
+    import shutil
+
+    source = Path(__file__).resolve().parents[1] / "fixtures" / "grpo_run" / name
+    copy = tmp_path / name
+    shutil.copytree(source, copy)
+    return copy
+
+
+def _screen_lines(text: str) -> list[str]:
+    return [line.rstrip() for line in text.splitlines()]
+
+
+def test_trace_text_leads_with_its_answer_and_names_every_check_that_ran(
+    cli, tmp_path: Path
+) -> None:
+    _fixture_copy(tmp_path, "checked")
+    result = cli("trace", "checked", "--format", "text", cwd=tmp_path)
+    assert result.exit_code == 0, (result.stdout, result.stderr)
+    lines = _screen_lines(result.stdout)
+    heads = [line[:16] for line in lines if line.startswith("  ") and line[2:3].strip()]
+    assert heads[:3] == ["  Run       chec", "  Answer    INCO", "  Read      16 r"]
+    order = [
+        "  ✔ advantages    ran on 2 of 2 steps and agrees on each",
+        "  ✔ loss          ran on 2 of 2 steps and agrees on each",
+        "  ✔ weights       ran on 2 of 2 steps and agrees on each",
+        "  ✔ integrity     all 7 record rules hold over 16 rows",
+        "  Verdict   qualified",
+        "  Report    ./checked/assays/trace-",
+        "  Record    ./checked/assays/trace-",
+        "  Rows      ./checked/assays/trace-rows-",
+    ]
+    positions = [next(i for i, line in enumerate(lines) if line.startswith(want)) for want in order]
+    assert positions == sorted(positions), lines
+    assert "Read      16 rows  ·  2 steps  ·  4 groups" in result.stdout
+    assert "independent outcome component" in result.stdout
+    assert "does not check that the reward was right" in " ".join(line.strip() for line in lines)
+    # None of the audit's panels is drawn: they are named once as not part of trace.
+    assert not any(line.startswith("  ○ validity") for line in lines)
+    assert sum("not measured: no evidence was supplied" in line for line in lines) == 0
+
+
+def test_trace_text_gives_each_check_that_could_not_run_its_reason_and_remedy(
+    cli, tmp_path: Path
+) -> None:
+    _fixture_copy(tmp_path, "short")
+    result = cli("trace", "short", "--format", "text", cwd=tmp_path)
+    assert result.exit_code == 2, (result.stdout, result.stderr)
+    lines = _screen_lines(result.stdout)
+    for label in ("advantages", "loss", "weights"):
+        (at,) = [i for i, line in enumerate(lines) if line.startswith(f"  ○ {label:<14}")]
+        assert "not run: steps 0 to 11:" in lines[at]
+        assert any(line.strip().startswith("to run it:") for line in lines[at + 1 : at + 6])
+    assert "  Verdict   unresolved" in lines
+    assert "  ✔ integrity     all 7 record rules hold over 96 rows" in lines
+
+
+def test_trace_text_and_json_tell_the_same_story(cli, tmp_path: Path) -> None:
+    _fixture_copy(tmp_path, "short")
+    text = cli("trace", "short", "--format", "text", cwd=tmp_path)
+    document = json.loads(cli("trace", "short", "--format", "json", cwd=tmp_path).stdout)
+    assert f"  Verdict   {document['decision']['state']}" in text.stdout
+    absent = {
+        row["entry_id"].split(".")[2]
+        for row in document["holes"]
+        if row["entry_id"].startswith("trace.composition.")
+    }
+    labels = {"advantages": "advantages", "scalar_loss": "loss", "applied_weight": "weights"}
+    shown = {
+        family for family, label in labels.items() if f"  ○ {label:<14}not run:" in text.stdout
+    }
+    assert shown == absent == set(labels)
 
 
 def test_trace_cli_refuses_a_nonfinite_weight_before_it_reads_a_run(cli) -> None:
