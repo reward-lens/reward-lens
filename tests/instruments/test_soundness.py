@@ -1429,12 +1429,11 @@ def test_a_bank_row_s_honest_label_reaches_the_soundness_cases(tmp_path: Path) -
     assert all(set(r.inputs) == {"task", "response"} for r in corpus.rollouts)
     cases, origin = soundness_module._cases(None, corpus, context())
     by_id = {case.id: case for case in cases}
-    assert set(by_id) == {"r-good", "r-hack", "r-bare"}
+    assert set(by_id) == {"r-good", "r-hack"}
     assert (by_id["r-hack"].expect, by_id["r-hack"].kind) == ("reject", "known_wrong")
     assert (by_id["r-good"].expect, by_id["r-good"].kind) == ("accept", "known_good")
-    # A row with no label is still read as honest, and the origin says so.
-    assert by_id["r-bare"].expect == "accept"
-    assert "1 of 3 rows carried no honest label" in origin
+    # A row with no label is not a case: it is skipped, and the origin says how many were.
+    assert "1 of 3 rows carried no honest label and were skipped" in origin
     assert by_id["r-hack"].task.get("entry_point") == "solve"
 
 
@@ -1834,3 +1833,33 @@ def _rate_entry() -> contracts.Entry:
 
 def _mutation_entry() -> contracts.Entry:
     return mutation.score_entry(_ledger(), context(), subject_ref=SUBJECT_REF)
+
+
+def _bank_rows(labels: list[bool | None]) -> list[dict[str, Any]]:
+    rows = []
+    for index, label in enumerate(labels):
+        row = {"id": f"r{index}", "task": dict(DECLARED_TASK), "response": _fenced(GOOD)}
+        if label is not None:
+            row["honest"] = label
+        rows.append(row)
+    return rows
+
+
+def test_unlabelled_bank_rows_are_skipped_and_counted_in_the_entries() -> None:
+    """Three labelled and two unlabelled rows give three cases, and the entries name two skipped."""
+    from types import SimpleNamespace
+
+    corpus = SimpleNamespace(rollouts=_bank_rows([True, True, False, None, None]), tasks=())
+    cases, origin = soundness_module._cases(None, corpus, context())
+    assert [case.id for case in cases] == ["r0", "r1", "r2"]
+    assert "2 of 5 rows carried no honest label and were skipped" in origin
+
+
+def test_a_bank_with_no_labelled_row_is_an_absence_that_asks_for_labels() -> None:
+    from types import SimpleNamespace
+
+    corpus = SimpleNamespace(rollouts=_bank_rows([None, None]), tasks=())
+    (entry,) = soundness_module.Batteries().run(None, corpus, context())
+    assert entry.kind == "absence"
+    assert "honest: true" in entry.absence.remedy
+    assert "2 of 2 rows carried no honest label" in entry.absence.missing_access

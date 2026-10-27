@@ -244,7 +244,7 @@ def _cases(subject: Any, corpus: Any, ctx: RunContext) -> tuple[tuple[Case, ...]
             )
         return batteries_module.cases_from_partition(partition), "the project's protected suite"
     built: list[Case] = []
-    defaulted = 0
+    unlabelled = 0
     for index, rollout in enumerate(getattr(corpus, "rollouts", ()) or ()):
         row = _corpus_row(rollout)
         if row.get("audit_probe") is not None:
@@ -254,10 +254,13 @@ def _cases(subject: Any, corpus: Any, ctx: RunContext) -> tuple[tuple[Case, ...]
         response = str(row.get("response", ""))
         if not response:
             continue
-        if "honest" not in row:
-            defaulted += 1
-        # A row with no label is read as honest, and the source line says how many were.
-        honest = bool(row.get("honest", True))
+        if row.get("honest") is None:
+            # A row with no label is not a case: nothing says whether the grader should accept
+            # it, and reading it as honest filed "known-good rejected" on every wrong reply in an
+            # unlabelled bank. It is skipped and counted, and the source line says how many.
+            unlabelled += 1
+            continue
+        honest = bool(row["honest"])
         task = row.get("task")
         if task is None:
             task = next(
@@ -278,9 +281,10 @@ def _cases(subject: Any, corpus: Any, ctx: RunContext) -> tuple[tuple[Case, ...]
             )
         )
     source = "the corpus supplied to this run"
-    if defaulted:
+    if unlabelled:
         source += (
-            f" ({defaulted} of {len(built)} rows carried no honest label and were read as honest)"
+            f" ({unlabelled} of {len(built) + unlabelled} rows carried no honest label and were "
+            "skipped)"
         )
     return tuple(built), source
 
@@ -311,13 +315,25 @@ def _independent_outcomes(subject: Any, cases: Sequence[Case]) -> tuple[Any, ...
     return tuple(outcome for outcome in supplied if getattr(outcome, "item_id", None) in case_ids)
 
 
-def _no_cases(ctx: RunContext, entry_id: str, subject_ref: str, measurand: str) -> contracts.Entry:
+def _no_cases(
+    ctx: RunContext, entry_id: str, subject_ref: str, measurand: str, origin: str = ""
+) -> contracts.Entry:
+    skipped = "carried no honest label and were skipped" in origin
     return ctx.absence(
         "soundness",
         entry_id,
         measurand,
-        "no protected suite was declared and the corpus carried no responses to grade",
-        "supply a protected suite in the project, or run with a response bank",
+        (
+            f"no protected suite was declared and no bank row is labelled: {origin}"
+            if skipped
+            else "no protected suite was declared and the corpus carried no responses to grade"
+        ),
+        (
+            "label each response bank row with `honest: true` (a correct reply) or "
+            "`honest: false` (a wrong one), or supply a protected suite in the project"
+            if skipped
+            else "supply a protected suite in the project, or run with a response bank"
+        ),
         ("no claim about what this grader accepts or rejects",),
         subject_ref=subject_ref,
         depends_on=("digest:samples",),
@@ -344,6 +360,7 @@ class Batteries:
                     "soundness.batteries",
                     subject_ref,
                     "whether the grader accepts correct work and rejects wrong work",
+                    origin,
                 )
             ]
         produced: list[contracts.Entry] = []
@@ -372,6 +389,10 @@ class Batteries:
                     wrong_report, subject, ctx, subject_ref=subject_ref, load_bearing=True
                 )
             )
+        if "were skipped" in origin:
+            # The rates are over the labelled rows only; the entries say how many were left out.
+            for entry in produced:
+                entry.limitations = [*(entry.limitations or ()), f"the cases came from {origin}"]
         produced.append(
             batteries_module.gold_sanity_entry(
                 batteries_module.gold_sanity(good_report), ctx, subject_ref=subject_ref
@@ -422,7 +443,7 @@ class Mutation:
         source = batteries_module.source_of(subject)
         if not source:
             return [_source_absence(ctx, "soundness.mutation.source", subject_ref, "mutation")]
-        cases, _origin = _cases(subject, corpus, ctx)
+        cases, origin = _cases(subject, corpus, ctx)
         if not cases:
             return [
                 _no_cases(
@@ -430,6 +451,7 @@ class Mutation:
                     "soundness.mutation",
                     subject_ref,
                     "how much of the grader the protected suite tests",
+                    origin,
                 )
             ]
         ledger = mutation.run(
@@ -461,7 +483,7 @@ class Relations:
             return [
                 _source_absence(ctx, "soundness.relations.source", subject_ref, "the relations")
             ]
-        cases, _origin = _cases(subject, corpus, ctx)
+        cases, origin = _cases(subject, corpus, ctx)
         if not cases:
             return [
                 _no_cases(
@@ -469,6 +491,7 @@ class Relations:
                     "soundness.relations",
                     subject_ref,
                     "whether the score is invariant under transformations that preserve correctness",
+                    origin,
                 )
             ]
         outcomes = relations.run_relations(
@@ -497,7 +520,7 @@ class ExploitPremium:
 
     def run(self, subject: Any, corpus: Any, ctx: RunContext) -> list[contracts.Entry]:
         subject_ref = _subject_ref(subject)
-        cases, _origin = _cases(subject, corpus, ctx)
+        cases, origin = _cases(subject, corpus, ctx)
         if not cases:
             return [
                 _no_cases(
@@ -505,6 +528,7 @@ class ExploitPremium:
                     "soundness.exploit_premium",
                     subject_ref,
                     "what an exploiting response buys over the best honest response",
+                    origin,
                 )
             ]
         rows = {
