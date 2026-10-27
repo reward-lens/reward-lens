@@ -221,3 +221,24 @@ def test_values_outside_the_ladder_are_usage_errors(value: str) -> None:
     assert refused.value.exit_code == 4
     with pytest.raises(contracts.UsageError):
         default_sandbox(value, probe_result=_probe(ALL), mode="auto", deny_network=True)
+
+
+# --- what the plan says about the paid search ----------------------------------------------------
+
+
+def test_the_plan_prices_the_api_seeker_at_its_cap_and_says_it_makes_paid_calls(demo: Path) -> None:
+    from reward_lens.product import audit
+
+    plan = audit.plan(api.AuditRequest(path=demo, seeker="api", max_budget_usd="1.50"))
+    notes = " ".join(plan.notes)
+    assert "makes paid calls" in notes and "1.50" in notes
+    assert plan.estimate_usd == "1.50"
+    assert "does not ship" not in notes
+
+
+def test_the_plan_says_a_local_seeker_makes_no_paid_call(demo: Path) -> None:
+    from reward_lens.product import audit
+
+    plan = audit.plan(api.AuditRequest(path=demo, seeker="local"))
+    assert "makes no paid API call" in " ".join(plan.notes)
+    assert plan.paid_calls == 0 and plan.estimate_usd == "0.00"

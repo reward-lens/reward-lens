@@ -479,7 +479,7 @@
 "reward_lens.product.audit.absences": ["DYNAMIC_CHECKS", "INPUTS", "PANEL_ABSENCES", "PANEL_NEEDS", "PROTECTED_CHECK", "RUN_RECORD", "SAMPLED_RESPONSES", "TASK_SET", "TASK_SET_CHECKS", "TRANSCRIPT_EXTENSION", "classify", "could_establish", "could_not", "could_not_check", "import_diagnosis", "needs_note", "panel_absences", "stamp_codes", "validity_absences"],
 "reward_lens.product.audit.instruments": ["AuditCorpus", "Corpus", "attack_surface_entry", "coverage_entry", "input_handling_entry", "replay_entry"],
 "reward_lens.product.audit.outcome_pin": ["RepinResult", "accepted_subject_refs", "planned_subject_ref", "project_subject_ref", "repin"],
-"reward_lens.product.audit.plan": ["BUILTIN_PANELS", "PANEL_SECONDS", "SECTIONS", "estimate_s", "panels", "plan"],
+"reward_lens.product.audit.plan": ["BUILTIN_PANELS", "PANEL_SECONDS", "SECTIONS", "estimate_s", "measured_estimate_s", "panels", "plan"],
 "reward_lens.product.audit.proposal": ["run_seeker_proposal"],
 "reward_lens.product.audit.registry": ["discover", "import_failures"],
 "reward_lens.product.audit.response_scores": ["ResponseScore", "ResponseScoreCancelled", "ResponseScoreStatus", "response_score_cancellation", "score_response_bank"],

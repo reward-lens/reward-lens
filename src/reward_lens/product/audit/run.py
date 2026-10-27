@@ -44,7 +44,7 @@ from reward_lens.verifier.sandboxed import SandboxedVerifier
 
 from . import absences, instruments, registry, static_checks
 from .plan import SECTIONS as _SECTIONS
-from .plan import estimate_s as _estimate_s
+from .plan import measured_estimate_s as _measured_estimate_s
 from .plan import panels as _panels
 
 __all__ = ["Reused", "active_run", "last_reuse", "persist_assay_bundle", "run"]
@@ -2912,8 +2912,8 @@ def _assemble(
     # The two sentences and the plan the run went in under, at the record's top level (A-016).
     # They are composed here, after every entry is in, because both are statements about the whole
     # record: a sentence built while the entries were still arriving would be about a record that
-    # never existed. `paid_calls` is the planner's zero for the same reason it is zero there: the
-    # seeker is the only arm that costs money and this build does not ship it (D-41).
+    # never existed. `paid_calls` counts the calls the api seeker actually made; every other arm
+    # makes none.
     record.extensions = dict(record.extensions or {})
     record.extensions[absences.TRANSCRIPT_EXTENSION] = {
         "could_establish": absences.could_establish(record),
@@ -2926,7 +2926,7 @@ def _assemble(
                 if actor_record is not None and actor_record.actor == "api"
                 else 0
             ),
-            "estimate_s": _estimate_s(filled),
+            "estimate_s": _measured_estimate_s(project),
         },
     }
     seeker_config = getattr(ctx, "seeker_config", None)

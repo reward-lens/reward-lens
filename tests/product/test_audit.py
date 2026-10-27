@@ -461,34 +461,18 @@ def test_plan_prices_zero_paid_calls(demo: Path) -> None:
     assert "validity" in plan.panels and "reach" in plan.panels
 
 
-def test_the_plan_estimates_the_seconds_over_the_panels_that_will_run(
-    demo: Path, monkeypatch: pytest.MonkeyPatch
-) -> None:
-    """A-016: `estimate_s` is a sum over the panels, so it moves when the panels do."""
-    from reward_lens.product.audit.plan import PANEL_SECONDS, estimate_s
+def test_the_plan_promises_a_time_only_after_one_was_measured(tmp_path: Path) -> None:
+    """The estimate is the last audit's wall clock for this project, or nothing on a first run.
 
-    discovered = registry.discover()
-    calls = 0
-
-    def discover_once() -> tuple[Panel, ...]:
-        nonlocal calls
-        calls += 1
-        return discovered
-
-    monkeypatch.setattr(registry, "discover", discover_once)
-    plan = audit.plan(request_for(demo))
-    assert calls == 1
-    panel_seconds = {panel.section: panel.seconds for panel in discovered}
-    assert BUILTIN_PANELS == ("validity",)
-    assert plan.estimate_s == sum(
-        PANEL_SECONDS[section] if section in PANEL_SECONDS else panel_seconds[section]
-        for section in plan.panels
-    )
-    assert plan.estimate_s == estimate_s(plan.panels) > 0
-    assert calls == 2  # standalone estimate_s discovers when its caller did not supply the tuple
-    # Not a literal: one panel fewer is fewer seconds, which a written-down 30 could not be.
-    assert estimate_s(plan.panels[:1]) < plan.estimate_s
-    assert estimate_s(()) == 0
+    It used to be a sum of per-panel constants that said "about 8 s" for runs of a minute; the
+    plan line now quotes a measurement or no time at all.
+    """
+    root = tmp_path / "timed"
+    write_example(root)
+    assert audit.plan(request_for(root), project=Project.open(root)).estimate_s == 0
+    first = api.audit(api.AuditRequest(path=root, name="timed"))
+    after = audit.plan(request_for(root), project=Project.open(root))
+    assert after.estimate_s == max(1, round(float(first.cost.wall_s)))
 
 
 # --- the refusal cases ---------------------------------------------------------------------------
@@ -1497,10 +1481,12 @@ def test_the_bare_graders_two_sentences_are_the_ones_the_transcript_prints(bare:
 
 def test_the_record_carries_the_plan_it_ran_under(demo_record: contracts.Assay, demo: Path) -> None:
     plan = audit.plan(request_for(demo))
+    # The demo record is the project's first audit, so its plan promised no time; a plan made
+    # after it quotes that run's measured wall clock instead.
     assert transcript_of(demo_record)["plan"] == {
         "panels": len(plan.panels),
         "paid_calls": plan.paid_calls,
-        "estimate_s": plan.estimate_s,
+        "estimate_s": 0,
     }
 
 

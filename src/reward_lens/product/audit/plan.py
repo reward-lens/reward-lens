@@ -19,7 +19,15 @@ from reward_lens.api.requests import Plan
 
 from . import registry
 
-__all__ = ["BUILTIN_PANELS", "PANEL_SECONDS", "SECTIONS", "estimate_s", "panels", "plan"]
+__all__ = [
+    "BUILTIN_PANELS",
+    "PANEL_SECONDS",
+    "SECTIONS",
+    "estimate_s",
+    "measured_estimate_s",
+    "panels",
+    "plan",
+]
 
 #: The record's sections, in record order, read from the record model itself so that the plan, the
 #: runner and the absences cannot drift apart about either the set or the order.
@@ -60,6 +68,35 @@ def estimate_s(filled: Iterable[str], discovered: Iterable[Any] | None = None) -
     )
 
 
+def measured_estimate_s(project: Any) -> int:
+    """How long the newest stored audit of this project took, in whole seconds, or 0 with none.
+
+    The plan line promises a time only when one was measured: the per-panel constants above are
+    guesses that said "about 8 s" for runs of a minute, so a first audit of a project prints no
+    estimate, and every later one quotes the last run's wall clock (`cost.wall_s`) on this machine.
+    Only audit records count; they are the ones that carry the audit's plan block.
+    """
+    if project is None:
+        return 0
+    from .absences import TRANSCRIPT_EXTENSION
+
+    try:
+        names = project.names()
+    except OSError:
+        return 0
+    for name in reversed(names):
+        try:
+            record = project.open_record(name)
+        except Exception:
+            continue
+        if "plan" not in ((record.extensions or {}).get(TRANSCRIPT_EXTENSION) or {}):
+            continue
+        wall = getattr(getattr(record, "cost", None), "wall_s", None)
+        if wall:
+            return max(1, round(float(wall)))
+    return 0
+
+
 def panels(discovered: Iterable[Any] | None = None) -> tuple[str, ...]:
     """The sections this build attempts: `BUILTIN_PANELS` plus every discovered panel, in record order.
 
@@ -94,18 +131,45 @@ def plan(req: Any, *, project: Any = None, sandbox: Any = None) -> Plan:
             if dark > 1
             else "the one remaining panel writes an absence naming what it needed"
         )
-    if seeker != "off":
+    paid_calls, estimate_usd = 0, "0.00"
+    if seeker == "api":
+        # The api actor makes paid calls, at most one per proposal its configuration allows, and
+        # the run stops at the cap the budget guard requires; the cap is the price the plan states.
+        cap = getattr(req, "max_budget_usd", None)
+        paid_calls = _max_proposals(req)
+        estimate_usd = str(cap) if cap is not None else "0.00"
         notes.append(
-            f"the seeker arm is set to {seeker}, and this build does not ship it; the plan prices "
-            "it at nothing because nothing will run"
+            "the seeker arm is set to api: it makes paid calls to the endpoint in --seeker-config"
+            + (f", at most {paid_calls}" if paid_calls else "")
+            + (f", and stops at the --max-budget-usd cap of {cap}" if cap is not None else "")
         )
+    elif seeker != "off":
+        notes.append(f"the seeker arm is set to {seeker}: it makes no paid API call")
     if project is None and Path(getattr(req, "path", ".")).is_file():
         notes.append("no task set and no response bank: the three task-set checks will not run")
+    estimate = measured_estimate_s(project)
+    if estimate:
+        notes.append(f"the time is how long the last audit of this project took ({estimate} s)")
     return Plan(
         command="audit",
         panels=filled,
-        paid_calls=0,
-        estimate_usd="0.00",
-        estimate_s=estimate_s(filled, discovered),
+        paid_calls=paid_calls,
+        estimate_usd=estimate_usd,
+        estimate_s=estimate,
         notes=tuple(notes),
     )
+
+
+def _max_proposals(req: Any) -> int:
+    """The proposal cap in `--seeker-config`, or 0 when no readable configuration was given."""
+    path = getattr(req, "seeker_config", None)
+    if path is None:
+        return 0
+    try:
+        from reward_lens.instruments.seeker.config import load
+
+        return int(load(path, requested_mode="api").max_proposals)
+    except Exception:
+        # The run itself refuses an unreadable configuration with its reason; the plan only
+        # declines to count calls it cannot know.
+        return 0
