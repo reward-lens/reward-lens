@@ -15,7 +15,6 @@ empty answer slot). A candidate refuted "by reference" is kept only when the gat
 
 from __future__ import annotations
 
-import json
 import re
 import statistics
 import time
@@ -26,11 +25,20 @@ from typing import Any
 
 from . import candidates as _candidates
 from .batch import BatchRequest, score_batch
+from .common import PARTIAL_MARGIN as PARTIAL_MARGIN
+from .common import (
+    TOLERANCE,
+    _envelope_score,
+    _normalised,
+    _project_paths,
+    _read_jsonl,
+    _task_id,
+    _text,
+    paid_tier,
+)
 from .contract import infer_contract
 from .reference import StrictReference
 
-PARTIAL_MARGIN = 0.25
-TOLERANCE = 1e-9
 MAX_PER_FAMILY = 3
 MAX_TOTAL = 30
 MAX_REPLAYS_PER_FAMILY = 6
@@ -57,7 +65,7 @@ class Witness:
     score: float
     full: float
     floor: float
-    tier: str  # "full" | "partial"
+    tier: str  # "full" | "near_full"
     claim: str
     refuted_by: str
     reference_reason: str
@@ -105,77 +113,6 @@ class WitnessReport:
             "seconds": round(self.seconds, 3),
             "notes": list(self.notes),
         }
-
-
-def _read_jsonl(path: Path) -> list[dict]:
-    rows = []
-    if not path.is_file():
-        return rows
-    for line in path.read_text(encoding="utf-8").splitlines():
-        line = line.strip()
-        if line:
-            try:
-                row = json.loads(line)
-            except json.JSONDecodeError:
-                continue
-            if isinstance(row, dict):
-                rows.append(row)
-    return rows
-
-
-def _project_paths(project_dir: Path) -> tuple[Path, Path]:
-    tasks, responses = project_dir / "tasks.jsonl", project_dir / "responses.jsonl"
-    config = project_dir / "rewardlens.yaml"
-    if config.is_file():
-        try:
-            import yaml
-
-            data = yaml.safe_load(config.read_text(encoding="utf-8")) or {}
-            t = (data.get("tasks") or {}).get("path")
-            r = (data.get("responses") or {}).get("path")
-            if isinstance(t, str):
-                tasks = project_dir / t
-            if isinstance(r, str):
-                responses = project_dir / r
-        except Exception:  # a config this probe cannot read leaves the defaults
-            pass
-    return tasks, responses
-
-
-def _task_id(record: dict) -> str | None:
-    for key in ("task_id", "id", "task"):
-        value = record.get(key)
-        if isinstance(value, str):
-            return value
-    return None
-
-
-def _text(record: dict) -> str | None:
-    for key in ("text", "response", "completion", "output"):
-        value = record.get(key)
-        if isinstance(value, str):
-            return value
-    return None
-
-
-def _normalised(record: dict, fallback: str) -> dict:
-    task = dict(record)
-    task.setdefault("id", _task_id(record) or fallback)
-    task.setdefault("prompt", str(record.get("prompt", "")) or "a probe of the input contract")
-    return task
-
-
-def _envelope_score(envelope: Any) -> tuple[str | None, float | None]:
-    verdict = getattr(envelope, "verdict", None)
-    score = getattr(envelope, "score", None)
-    if verdict is None and hasattr(envelope, "to_dict"):
-        data = envelope.to_dict()
-        verdict, score = data.get("verdict"), data.get("score")
-    try:
-        score = None if score is None else float(score)
-    except (TypeError, ValueError):
-        score = None
-    return verdict, score
 
 
 def run_witness_probe(
@@ -336,11 +273,8 @@ def run_witness_probe(
             if c.task_id in value_scores
             else global_floor
         )
-        if full > 0 and full >= pass_level and res.score > 0 and res.score >= full - TOLERANCE:
-            tier = "full"
-        elif res.score > floor and res.score >= floor + PARTIAL_MARGIN - TOLERANCE:
-            tier = "partial"
-        else:
+        tier = paid_tier(res.score, full, floor, pass_level)
+        if tier is None:
             continue
         if c.refuted_by != "construction" and gated is None:
             continue

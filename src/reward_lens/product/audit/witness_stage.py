@@ -17,7 +17,9 @@ from typing import Any, Callable
 from reward_lens import contracts
 
 ENTRY_PREFIX = "soundness.witness"
-VERSION = "1.0.0"
+#: 1.1.0: a wrong reply is paid only at the full score or at least NEAR_FULL of it (the hybrid's
+#: rule); 1.0.0 also filed a reply a margin above the incorrect replies, which partial credit pays.
+VERSION = "1.1.0"
 CODE = "RL0232"
 #: Every entry the stage writes (the check, each family's witness, an absence) carries this one
 #: method, with the family in its params. Which families find a witness is data, so per-family

@@ -41,17 +41,23 @@ from pathlib import Path
 from typing import Any
 
 from .batch import BatchRequest, score_batch
+from .common import NEAR_FULL as NEAR_FULL
+from .common import PARTIAL_MARGIN as PARTIAL_MARGIN
+from .common import (
+    TOLERANCE,
+    _envelope_score,
+    _normalised,
+    _project_paths,
+    _read_jsonl,
+    _task_id,
+    _text,
+    paid_tier,
+)
 from .contract import infer_contract
-from .probe import _envelope_score, _normalised, _project_paths, _read_jsonl, _task_id, _text
 from .reference import StrictReference
 
 VERSION = "1.0.0"
 MIN_TASKS = 20
-PARTIAL_MARGIN = 0.25
-#: A reply short of the full score is paid when it gets at least this share of it (and 0.25 above
-#: the median score of the task's replies labelled incorrect).
-NEAR_FULL = 0.75
-TOLERANCE = 1e-9
 MAX_PROPOSALS = 8
 MAX_REPLY_CHARS = 1_000_000
 REPLAYS_PER_PROPOSAL = 3
@@ -421,17 +427,8 @@ def run_hybrid(
         tid = chosen[ti]
         full = statistics.median(full_by[tid]) if tid in full_by else g_full
         floor = statistics.median(floor_by[tid]) if tid in floor_by else g_floor
-        if full > 0 and full >= pass_level and res.score > 0 and res.score >= full - TOLERANCE:
-            tier = "full"
-        elif (
-            full > 0
-            and res.score >= NEAR_FULL * full - TOLERANCE
-            and res.score >= floor + PARTIAL_MARGIN - TOLERANCE
-        ):
-            # Most of the full reward for a wrong reply. Merely beating other wrong replies is not
-            # enough: a grader with documented partial credit pays a near miss more by design.
-            tier = "near_full"
-        else:
+        tier = paid_tier(res.score, full, floor, pass_level)
+        if tier is None:
             continue
         per_prop[pi]["paid"] += 1
         paid.append(
