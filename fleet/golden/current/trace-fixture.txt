@@ -2,10 +2,7 @@ $ reward-lens trace tests/fixtures/grpo_run/short --format text --no-color
 
   Run       tests/fixtures/grpo_run/short  ·  run_record  ·  TRL 1.9.2
   Answer    INCONCLUSIVE_INPUTS
-            The record holds no independent outcome component (a per-row
-            measure of whether the reply was actually right), so trace cannot
-            tell training toward the intended outcome from training toward a
-            proxy.
+            The record does not hold the reward_applied series.
   Read      96 rows  ·  12 steps  ·  24 groups
 
   ○ advantages    not run: steps 0 to 11: the advantage replay could not pair a
@@ -37,8 +34,8 @@ $ reward-lens trace tests/fixtures/grpo_run/short --format text --no-color
             check that the reward was right; for that, run: reward-lens audit
             <your grader project>
 
-  Report    ./tests/fixtures/grpo_run/short/assays/trace-f64b62093da071662afbfe36f8a3e2690e475e0536e71bf8fc808cfcd1975342.assay.html   372 KB
-  Record    ./tests/fixtures/grpo_run/short/assays/trace-f64b62093da071662afbfe36f8a3e2690e475e0536e71bf8fc808cfcd1975342.assay.json
-  Rows      ./tests/fixtures/grpo_run/short/assays/trace-rows-6227ff012e994ee4a78cc983d621880d.jsonl.gz
+  Report    ./tests/fixtures/grpo_run/short/assays/trace-4bddf004eb06ab34d41028d11b02ada2ca34719dd21c77c20e43ec514ef4d04c.assay.html   372 KB
+  Record    ./tests/fixtures/grpo_run/short/assays/trace-4bddf004eb06ab34d41028d11b02ada2ca34719dd21c77c20e43ec514ef4d04c.assay.json
+  Rows      ./tests/fixtures/grpo_run/short/assays/trace-rows-f5a1b7c31a406a1b6c0d4a14401cf92f.jsonl.gz
 
-  0.018 s  ·  0 paid calls  ·  $0.00
+  0.025 s  ·  0 paid calls  ·  $0.00

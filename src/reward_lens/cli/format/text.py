@@ -691,7 +691,15 @@ def _lead_block(label: str, value: str, explanation: str = "") -> list:
     """`label  value`, then the explanation wrapped under the value."""
     lines = [_field(label, value)]
     if explanation:
-        lines.extend(_wrapped(explanation, 2 + _FIELD_WIDTH, _NARRATIVE_WRAP - _FIELD_WIDTH))
+        # Never split a flag or an identifier at a hyphen: the reader may type it back.
+        pad = " " * (2 + _FIELD_WIDTH)
+        pieces = textwrap.wrap(
+            explanation,
+            width=_NARRATIVE_WRAP - _FIELD_WIDTH,
+            break_on_hyphens=False,
+            break_long_words=False,
+        )
+        lines.extend(pad + piece for piece in pieces)
     return lines
 
 
@@ -733,12 +741,6 @@ _TRACE_ANSWERS = {
         "The record is missing a series this answer needs, so trace chose none of the other four."
     ),
 }
-_NO_OUTCOME = (
-    "The record holds no independent outcome component (a per-row measure of whether the reply "
-    "was actually right), so trace cannot tell training toward the intended outcome from "
-    "training toward a proxy."
-)
-
 #: (entry family, label, what agreement means) for each composition check, in screen order.
 _TRACE_CHECKS = (
     ("advantages", "advantages", "the recorded advantages follow from the recorded rewards"),
@@ -784,7 +786,7 @@ def _trace_screen(doc: dict, *, artifacts, cwd: str | None, project: str | None)
         version = reconstruction.get("framework_version")
         run.append(f"{str(framework).upper()} {version}" if version else str(framework).upper())
     lines.append(_field("Run", "  ·  ".join(run)))
-    lines.extend(_trace_answer(entries, reconstruction))
+    lines.extend(_trace_answer(entries))
     read = []
     if reconstruction.get("rows") is not None:
         read.append(f"{reconstruction['rows']} rows")
@@ -831,15 +833,16 @@ def _trace_screen(doc: dict, *, artifacts, cwd: str | None, project: str | None)
     return lines
 
 
-def _trace_answer(entries: dict, reconstruction: dict) -> list:
+def _trace_answer(entries: dict) -> list:
     answer = (((entries.get("trace.fiveway") or {}).get("result") or {}).get("answer")) or {}
     kind = answer.get("kind")
     if not kind:
         return []
     meaning = _TRACE_ANSWERS.get(str(kind), "")
-    components = reconstruction.get("component_series") or ()
-    if kind == "INCONCLUSIVE_INPUTS" and "independent_outcome" not in components:
-        meaning = _NO_OUTCOME
+    reason = str(answer.get("reason") or "").strip()
+    if reason:
+        # The answer's own reason names the evidence and its numbers; it replaces the gloss.
+        meaning = reason[0].upper() + reason[1:] + ("" if reason.endswith(".") else ".")
     return _lead_block("Answer", str(kind), meaning)
 
 

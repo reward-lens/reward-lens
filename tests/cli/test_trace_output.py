@@ -131,11 +131,22 @@ def test_trace_text_leads_with_its_answer_and_names_every_check_that_ran(
     positions = [next(i for i, line in enumerate(lines) if line.startswith(want)) for want in order]
     assert positions == sorted(positions), lines
     assert "Read      16 rows  ·  2 steps  ·  4 groups" in result.stdout
-    assert "independent outcome component" in result.stdout
+    assert "'independent_outcome'" in result.stdout
     assert "does not check that the reward was right" in " ".join(line.strip() for line in lines)
     # None of the audit's panels is drawn: they are named once as not part of trace.
     assert not any(line.startswith("  ○ validity") for line in lines)
     assert sum("not measured: no evidence was supplied" in line for line in lines) == 0
+
+
+def test_trace_without_an_outcome_component_says_which_it_needs_and_how_to_name_one(
+    cli, tmp_path: Path
+) -> None:
+    _fixture_copy(tmp_path, "checked")
+    result = cli("trace", "checked", "--format", "text", cwd=tmp_path)
+    joined = " ".join(line.strip() for line in result.stdout.splitlines())
+    assert "Answer    INCONCLUSIVE_INPUTS" in result.stdout
+    assert "'independent_outcome'" in joined and "--outcome-column" in joined
+    assert "length_reward, shadow_reward, vowel_reward" in joined
 
 
 def test_trace_outcome_column_reads_the_named_component(cli, tmp_path: Path) -> None:
