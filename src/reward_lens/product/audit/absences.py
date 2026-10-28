@@ -635,6 +635,22 @@ def is_grader_failure(failure: BaseException) -> bool:
     return import_diagnosis(failure)[0] is not None
 
 
+class OpenEnvEntry(Exception):
+    """An OpenEnv project's reward entry: a client factory, not a `score(task, response)` grader.
+
+    The audit holds it where it holds a grader that failed to load, so every stage that would call
+    the entry as a grader writes a not-measured hole instead, and nothing is filed from a call that
+    could not have worked. The configured OpenEnv step is measured on its own route.
+    """
+
+
+OPENENV_NOT_SCORABLE = (
+    "not measured: this project's reward entry is an OpenEnv client factory, and this stage calls "
+    "a grader as score(task, response); the audit measures the configured OpenEnv step "
+    "(validity.openenv_step) and nothing that would call the factory as a grader"
+)
+
+
 _EXTRA_NAME = re.compile(r"reward-lens\[([A-Za-z0-9_-]+)\]")
 
 
@@ -681,6 +697,17 @@ def could_not_check(
     from reward_lens.verifier.sandboxed import SandboxedRunError
 
     detail = f"{type(failure).__name__}: {failure}".strip()
+    if isinstance(failure, OpenEnvEntry):
+        return ctx.absence(
+            section,
+            entry_id,
+            measurand,
+            OPENENV_NOT_SCORABLE,
+            "read validity.openenv_step for the OpenEnv score; to measure the rest, declare a "
+            "Python grader entry score(task, response) for the same reward",
+            tuple(affected_claims),
+            subject_ref=subject_ref,
+        )
     extra = _required_extra(failure)
     if extra is not None:
         # A missing optional extra is neither the grader's fault nor the instrument's: the remedy

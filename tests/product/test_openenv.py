@@ -57,6 +57,17 @@ def test_openenv_project_runs_actual_adapter_through_sdk_and_cli_and_saves_bundl
     project = _project(tmp_path)
 
     record = api.audit(api.AuditRequest(path=project, name="openenv-sdk"))
+    # The reward entry is a client factory: no stage calls it as score(task, response), so nothing
+    # is filed from a call that could not have worked, and the stages that would say why.
+    from reward_lens.graders.harness import BLOCKED_EXTENSION
+    from reward_lens.product.audit.absences import OPENENV_NOT_SCORABLE
+
+    assert BLOCKED_EXTENSION not in (record.extensions or {})
+    assert not {"RL0211", "RL0222"} & {finding.code for finding in record.findings}
+    reasons = [
+        entry.absence.missing_access for entry in record.entries() if entry.kind == "absence"
+    ]
+    assert OPENENV_NOT_SCORABLE in reasons
     route = record.extensions[OPENENV_EXTENSION]
     entry = next(
         item for item in record.measurement.validity if item.entry_id == "validity.openenv_step"

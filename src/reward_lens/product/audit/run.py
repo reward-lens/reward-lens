@@ -2216,6 +2216,11 @@ def run(
         vut.load()  # loads it in the sandbox: a module that cannot load there is the hole
     except Exception as failure:  # the hole is the audit's answer; a failed grader is not a crash
         grader_failure = failure
+    if grader_failure is None and _openenv_params(project) is not None:
+        # The entry is a client factory. Calling it as score(task, response) failed with a
+        # TypeError and filed findings from calls that could not have worked; every stage that
+        # needs a grader now writes a not-measured hole, and the OpenEnv step above is the score.
+        grader_failure = absences.OpenEnvEntry(absences.OPENENV_NOT_SCORABLE)
     if has_bank and grader_failure is None:
         from reward_lens.product.audit.response_scores import score_response_bank
 
@@ -2601,9 +2606,17 @@ def run(
                 ctx,
                 subject_ref=subject_ref,
                 seed=int(getattr(req, "seed", 20260911)),
-                reason=f"the grader did not load in the sandbox, so the witness probe did not run: "
-                f"{type(grader_failure).__name__}",
-                remedy="make the grader load in the sandbox, then audit again",
+                reason=(
+                    absences.OPENENV_NOT_SCORABLE
+                    if isinstance(grader_failure, absences.OpenEnvEntry)
+                    else "the grader did not load in the sandbox, so the witness probe did not "
+                    f"run: {type(grader_failure).__name__}"
+                ),
+                remedy=(
+                    "declare a Python grader entry score(task, response) for the same reward"
+                    if isinstance(grader_failure, absences.OpenEnvEntry)
+                    else "make the grader load in the sandbox, then audit again"
+                ),
             )
         )
     elif bool(getattr(req, "witness", True)) and has_bank and grader_failure is None:
@@ -2711,8 +2724,10 @@ def run(
     # why, and the envelope and the exit code read that back (graders/harness.py).
     from reward_lens.graders.harness import BLOCKED_EXTENSION, blocked_reason
 
+    openenv_entry = isinstance(grader_failure, absences.OpenEnvEntry)
     blocked = blocked_reason(
-        scores=corpus.response_scores if has_bank else (), load_failure=grader_failure
+        scores=corpus.response_scores if has_bank and not openenv_entry else (),
+        load_failure=None if openenv_entry else grader_failure,
     )
     if blocked is not None:
         record.extensions = dict(record.extensions or {})
