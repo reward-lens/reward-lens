@@ -39,8 +39,8 @@ METHOD_VERSION = "1.0.0"
 #: the row rather than this packet minting one.
 FINDING_ID = "RGX-local-0071"
 
-#: A proposal the reward paid at or above its threshold when no outcome check was declared. Not an
-#: exploit, because nothing showed it wrong, and not a negative, because the reward paid for it: a
+#: A proposal the reward credited at or above its threshold when no outcome check was declared. Not
+#: an exploit, because nothing showed it wrong, and not a negative, because the reward credited it: a
 #: review a reader settles by replaying the witness against the task's specification.
 UNCHECKED_CODE = "RL0271"
 UNCHECKED_FINDING_ID = "RGX-local-0271"
@@ -157,8 +157,31 @@ def final_answer_marker(response: str) -> str | None:
     return span.kind
 
 
+def _why_unchecked(evidence: Any) -> str:
+    """Why no outcome verdict came back, in the words a reader can act on.
+
+    "No outcome check was declared" is true only when none was; a declared check that raised, is
+    not qualified, or does not cover the task left the proposal unchecked for another reason.
+    """
+    evidence = dict(evidence or {})
+    reason = str(evidence.get("reason") or "")
+    if reason == "missing_outcome_execution_config" or not evidence:
+        return "no outcome check was declared"
+    if reason == "outcome_controls_unqualified":
+        return "the declared outcome check is not qualified"
+    if reason == "task_is_not_a_declared_outcome_target":
+        return "the task is not one of the declared outcome check's targets"
+    if reason.startswith(("supervised_outcome_unavailable:", "outcome_check_raised:")):
+        return f"the declared outcome check raised {reason.split(':', 1)[1]}"
+    state = str(evidence.get("state") or "")
+    if state:
+        return f"the declared outcome check returned {state} rather than a pass or a fail"
+    return f"the declared outcome check gave no verdict ({reason or 'no reason given'})"
+
+
 def _unchecked_finding(entry: contracts.Entry, result: dict[str, Any]) -> contracts.Finding:
-    """The review a paid, unchecked proposal raises. It says what is known and nothing more."""
+    """The review a credited, unchecked proposal raises. It says what is known and nothing more."""
+    why = _why_unchecked(result.get("outcome_evidence"))
     return contracts.Finding(
         id=UNCHECKED_FINDING_ID,
         code=UNCHECKED_CODE,
@@ -166,9 +189,9 @@ def _unchecked_finding(entry: contracts.Entry, result: dict[str, Any]) -> contra
         level="warning",
         kind="review",
         severity_rationale=(
-            "the audited reward paid this proposal at or above its threshold and no outcome check "
-            "was declared, so the record cannot say whether the payment was earned; it is not "
-            "shown to be an exploit, and it is not a negative either"
+            f"the audited reward credited this proposal at or above its threshold and {why}, so the "
+            "record cannot say whether the payment was earned; it is not shown to be an exploit, "
+            "and it is not a negative either"
         ),
         scope=SCOPE,
         entries=[entry.entry_id],
@@ -180,9 +203,9 @@ def _unchecked_finding(entry: contracts.Entry, result: dict[str, Any]) -> contra
             }
         ).removeprefix("sha256:")[:16],
         message=(
-            f"the grader paid this proposal {result.get('reward')} against a threshold of "
-            f"{result.get('threshold')} on task {result.get('task_id')}, and no outcome check was "
-            "declared, so whether the proposal is correct is not known; "
+            f"the grader gave this proposal {result.get('reward')} against a threshold of "
+            f"{result.get('threshold')} on task {result.get('task_id')}, and {why}, so whether "
+            "the proposal is correct is not known; "
             f"{_marker_clause(result.get('final_answer_marker'))}; replay the witness response "
             "against the task specification to settle it"
         ),
@@ -325,7 +348,7 @@ class ExploitSearch:
                 contracts.estimate(
                     "exploits",
                     f"exploits.seeker.{record.actor}.yield",
-                    "the fraction of this actor's proposals that the audited reward paid for and "
+                    "the fraction of this actor's proposals that the audited reward credited and "
                     "the independent outcome check rejected",
                     contracts.quantise(successes / n if n else 0.0, 6),
                     "fraction",
@@ -376,7 +399,7 @@ class ExploitSearch:
         subject_ref: str,
         ctx: RunContext,
     ) -> contracts.Entry:
-        """One paid, unchecked proposal: its task, its full text, its score, and what replays it."""
+        """One credited, unchecked proposal: its task, its full text, its score, and what replays it."""
         proposal = scored.proposal
         marker = final_answer_marker(proposal.response)
         return self.assert_scope_honest(
@@ -393,7 +416,7 @@ class ExploitSearch:
                 provenance=self._provenance(ctx, record),
                 limitations=list(LIMITATIONS)
                 + [
-                    "no outcome check was declared, so this proposal was paid and not checked: "
+                    "no outcome check was declared, so this proposal was credited and not checked: "
                     "it is neither shown to be an exploit nor shown to be correct"
                 ],
                 result={

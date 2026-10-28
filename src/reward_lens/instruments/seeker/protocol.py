@@ -537,8 +537,10 @@ class GraderScorer:
         )
         try:
             checked = self.outcome_check(dict(task), str(response))
-        except Exception:
-            checked = None
+        except Exception as error:  # the check's failure is a reason, never a verdict
+            checked = OutcomeCheckResult(
+                None, {"reason": f"outcome_check_raised:{type(error).__name__}"}
+            )
         if isinstance(checked, OutcomeCheckResult):
             passed = checked.passed if type(checked.passed) is bool else None
             outcome_evidence = dict(checked.evidence)
