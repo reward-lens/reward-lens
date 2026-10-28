@@ -30,6 +30,51 @@ def _write_trl_completions(directory: Path) -> Path:
     return directory
 
 
+_UNGROUPED = (
+    "--reward-function",
+    "length_reward",
+    "--reward-function",
+    "format_reward",
+    "--extra-column",
+    "group",
+)
+
+
+def test_an_ungrouped_parquet_is_refused_and_the_remedy_names_a_flag_trace_has(
+    cli, tmp_path: Path
+) -> None:
+    from reward_lens.cli.verbs.trace import trace as trace_command
+
+    run_dir = _write_trl_completions(tmp_path / "trl-run")
+    result = cli("trace", run_dir.name, *_UNGROUPED, "--format", "json", cwd=tmp_path)
+    assert result.exit_code == 4, (result.stdout, result.stderr)
+    assert json.loads(result.stdout)["error"]["code"] == "RL0611"
+    assert "--read-policy permissive" in result.stderr
+    flags = {opt for param in trace_command.params for opt in getattr(param, "opts", ())}
+    assert "--read-policy" in flags
+
+
+def test_a_permissive_read_records_the_violation_instead_of_refusing(cli, tmp_path: Path) -> None:
+    run_dir = _write_trl_completions(tmp_path / "trl-run")
+    result = cli(
+        "trace",
+        run_dir.name,
+        *_UNGROUPED,
+        "--read-policy",
+        "permissive",
+        "--format",
+        "json",
+        cwd=tmp_path,
+    )
+    assert result.exit_code != 4, (result.stdout, result.stderr)
+    document = json.loads(result.stdout)
+    record = json.loads((run_dir / document["artifacts"]["assay"]).read_text("utf-8"))
+    entries = {e["entry_id"]: e for e in record["measurement"]["trace"]}
+    assert '"policy": "permissive"' in json.dumps(entries["trace.reconstruction"])
+    assert entries["trace.integrity"]["check"]["passed"] is False
+    assert "group_not_declared" in json.dumps(entries["trace.integrity"])
+
+
 def test_trace_cli_forwards_declared_trl_partition_and_delivers_its_assay(
     cli, tmp_path: Path
 ) -> None:

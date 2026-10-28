@@ -170,6 +170,7 @@ def run(*, out, **opts) -> int:
         group_column=opts["group_column"],
         group_size=opts["group_size"],
         outcome_column=opts.get("outcome_column"),
+        read_policy=opts.get("read_policy") or "strict",
     )
     _refuse_an_unreadable_run(run_path)
     destination = _writable_destination(run_path, opts.get("out_dir"))
@@ -236,6 +237,17 @@ def run(*, out, **opts) -> int:
     default=None,
     metavar="K",
     help="the positive source-declared cardinality for each group",
+)
+@click.option(
+    "--read-policy",
+    type=click.Choice(["strict", "permissive"]),
+    default="strict",
+    show_default=True,
+    help=(
+        "strict refuses a record that fails an integrity rule, such as a group-relative "
+        "advantage with no declared group; permissive keeps the violation in the record and the "
+        "checks it breaks report absences"
+    ),
 )
 @click.option(
     "--outcome-column",

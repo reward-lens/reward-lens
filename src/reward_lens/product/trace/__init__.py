@@ -167,7 +167,9 @@ def run(request: Any, *, project: Any = None, sandbox: Any = None) -> Any:
                 "group_column": getattr(request, "group_column", None),
                 "group_size": getattr(request, "group_size", None),
             }
-        record = found.read(here, policy="strict", **trl_declarations)
+        record = found.read(
+            here, policy=getattr(request, "read_policy", "strict"), **trl_declarations
+        )
         root = here
         break
 

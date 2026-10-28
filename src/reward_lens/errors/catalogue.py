@@ -1026,8 +1026,8 @@ _SPECS: tuple[ErrorSpec, ...] = (
         [
             "record the missing structure at the source, then read the artifact again: run: "
             "reward-lens trace <the record path>",
-            "for an explicitly incomplete capture, read with a permissive policy and keep the "
-            "violation visible in the record",
+            "for an explicitly incomplete capture, read it again with --read-policy permissive "
+            "and keep the violation visible in the record",
         ],
         4,
         context_keys=("rule", "row", "source"),

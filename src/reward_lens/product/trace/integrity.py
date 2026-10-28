@@ -293,8 +293,9 @@ def enforce(data: CheckInput, *, policy: str = "strict") -> tuple[RuleResult, ..
         raise RecordIntegrity(
             message=f"{rule.name}: {first.message}",
             remediation=(
-                "record the missing structure at the source, or read this artifact with "
-                'policy="permissive" to carry the violation in the record instead of refusing'
+                "record the missing structure at the source, or read it again with "
+                '--read-policy permissive (policy="permissive" in the API) to keep the '
+                "violation in the record instead of refusing"
             ),
             context={
                 "rule": result.rule,

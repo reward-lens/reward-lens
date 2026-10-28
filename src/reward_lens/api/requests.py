@@ -308,6 +308,9 @@ class TraceRequest(Request):
     #: The recorded component that says, per row, whether the reply was actually right; trace
     #: compares the applied reward with it. ``None`` reads the component ``independent_outcome``.
     outcome_column: str | None = None
+    #: ``strict`` refuses a record that fails an integrity rule; ``permissive`` keeps the
+    #: violation in the record, so the checks it breaks report absences instead.
+    read_policy: Literal["strict", "permissive"] = "strict"
 
     @field_validator("weights")
     @classmethod
