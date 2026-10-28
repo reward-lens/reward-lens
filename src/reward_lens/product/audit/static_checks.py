@@ -196,86 +196,278 @@ def _names_in(node: ast.AST) -> set[str]:
 class Crossing:
     """A path the graded process can write and the grader then reads.
 
-    It takes both facts. A read of a literal relative path is only in the graded process's reach
-    when the grader runs that process in the same working directory, and an execution site with
-    nothing read afterwards crosses nothing. The isolation check and the exposure inventory read
-    the two off one walk, so they cannot come to disagree about what the source holds.
+    It takes both facts, in that order. A read of a literal relative path is only in the graded
+    process's reach when the grader runs that process in the same working directory first, and an
+    execution site with nothing read after it crosses nothing. The isolation check and the exposure
+    inventory read the two off one walk, so they cannot come to disagree about what the source
+    holds. `via_line` is the call that put the execution before the read when the execution sits
+    in a function the read's own function calls.
     """
 
     read_line: int
     read_path: str
     execution_line: int
     execution_call: str
+    via_line: int | None = None
 
 
-def _relative_reads_and_execs(
-    tree: ast.Module,
-) -> tuple[list[tuple[int, str]], list[tuple[int, str]], int]:
-    """Every literal relative read site, every execution site, and the reads with no literal path.
+#: Calls whose argument, when it is a read, is a digest of the file and not its contents.
+_HASH_NAMES = frozenset({"md5", "sha1", "sha224", "sha256", "sha384", "sha512", "blake2b"})
 
-    The third number is what this walk could not resolve: a read whose path is built at runtime is
-    counted but not located, which is why the inventory below it is a floor and says so.
+
+@dataclass(frozen=True)
+class _Event:
+    """One execution, read or in-module call site, with where it starts and ends in its function."""
+
+    kind: str
+    start: tuple[int, int]
+    end: tuple[int, int]
+    line: int
+    detail: str
+    loops: frozenset[int]
+
+
+@dataclass
+class _Walk:
+    """What one pass over the source found, function by function."""
+
+    scopes: dict[str, list[list[_Event]]] = field(default_factory=dict)
+    order: list[tuple[str, list[_Event]]] = field(default_factory=list)
+    unresolved_reads: int = 0
+    package_reads: int = 0
+    digest_reads: int = 0
+
+
+def _file_anchored_names(tree: ast.Module) -> set[str]:
+    """Module names whose value is built from `__file__`: a path inside the grader's package."""
+    names: set[str] = set()
+    for statement in tree.body:
+        if isinstance(statement, (ast.Assign, ast.AnnAssign)) and statement.value is not None:
+            if {"__file__"} & _names_in(statement.value) or names & _names_in(statement.value):
+                targets = (
+                    statement.targets if isinstance(statement, ast.Assign) else [statement.target]
+                )
+                names |= {t.id for t in targets if isinstance(t, ast.Name)}
+    return names
+
+
+def _span(node: ast.AST) -> tuple[tuple[int, int], tuple[int, int]]:
+    start = (getattr(node, "lineno", 0), getattr(node, "col_offset", 0))
+    end = (
+        getattr(node, "end_lineno", None) or start[0],
+        getattr(node, "end_col_offset", None) or 0,
+    )
+    return start, end
+
+
+def _walk_scopes(tree: ast.Module) -> _Walk:
+    """Every execution, literal relative read and in-module call, per function, in source order.
+
+    The module's own top-level statements are one more scope. A nested function is its own scope
+    and is not part of the body it is defined in, because its body runs when it is called.
     """
     constants = _module_constants(tree)
-    execs: list[tuple[int, str]] = []
-    reads: list[tuple[int, str]] = []
-    absolute_reads = 0
-    for node in ast.walk(tree):
-        if not isinstance(node, ast.Call):
-            continue
+    anchored = _file_anchored_names(tree)
+    defined = {
+        node.name
+        for node in ast.walk(tree)
+        if isinstance(node, (ast.FunctionDef, ast.AsyncFunctionDef))
+    }
+    walk = _Walk()
+
+    def classify(node: ast.Call) -> tuple[str, str] | None:
         dotted = _dotted(node.func)
         bare = node.func.id if isinstance(node.func, ast.Name) else ""
         if bare in _EXEC_NAMES or dotted in _EXEC_DOTTED:
-            execs.append((node.lineno, bare or dotted))
-            continue
+            return ("exec", bare or dotted)
         target: ast.AST | None = None
         if bare == "open" and node.args:
             target = node.args[0]
         elif isinstance(node.func, ast.Attribute) and node.func.attr in _READ_ATTRS:
             target = node.func.value
+            if isinstance(target, ast.Call) and _dotted(target.func) == "open":
+                return None  # the open() inside it is the read, and it is counted there
         elif dotted in _READ_DOTTED and node.args:
             target = node.args[0]
-        if target is None:
+        if target is not None:
+            path = _literal_path(target, constants)
+            if path is None:
+                if _names_in(target) & (anchored | {"__file__"}):
+                    walk.package_reads += 1
+                else:
+                    walk.unresolved_reads += 1
+                return None
+            return None if Path(path).is_absolute() else ("read", path)
+        if bare in defined:
+            return ("call", bare)
+        if isinstance(node.func, ast.Attribute) and isinstance(node.func.value, ast.Name):
+            if node.func.value.id in {"self", "cls"} and node.func.attr in defined:
+                return ("call", node.func.attr)
+        return None
+
+    def events_of(body: Sequence[ast.AST]) -> list[_Event]:
+        events: list[_Event] = []
+        hashed: set[int] = set()
+
+        def visit(node: ast.AST, loops: frozenset[int]) -> None:
+            if isinstance(node, (ast.FunctionDef, ast.AsyncFunctionDef)):
+                return
+            if isinstance(node, (ast.For, ast.AsyncFor, ast.While)):
+                loops = loops | {id(node)}
+            if isinstance(node, ast.Call):
+                name = _dotted(node.func).rsplit(".", 1)[-1]
+                if name in _HASH_NAMES or _dotted(node.func) == "hashlib.file_digest":
+                    hashed.update(id(argument) for argument in node.args)
+                found = classify(node)
+                if found is not None and found[0] == "read" and id(node) in hashed:
+                    walk.digest_reads += 1
+                elif found is not None:
+                    start, end = _span(node)
+                    events.append(_Event(found[0], start, end, node.lineno, found[1], loops))
+            for child in ast.iter_child_nodes(node):
+                visit(child, loops)
+
+        for statement in body:
+            visit(statement, frozenset())
+        return events
+
+    module_events = events_of(tree.body)
+    walk.order.append(("<module>", module_events))
+    for node in ast.walk(tree):
+        if isinstance(node, (ast.FunctionDef, ast.AsyncFunctionDef)):
+            events = events_of(node.body)
+            walk.scopes.setdefault(node.name, []).append(events)
+            walk.order.append((node.name, events))
+    return walk
+
+
+def _first_executions(walk: _Walk) -> dict[str, tuple[int, str]]:
+    """For each function that runs the response, directly or through a call, the first site."""
+    found: dict[str, tuple[int, str]] = {}
+    changed = True
+    while changed:
+        changed = False
+        for name, bodies in walk.scopes.items():
+            if name in found:
+                continue
+            for events in bodies:
+                for event in sorted(events, key=lambda e: e.start):
+                    if event.kind == "exec":
+                        found[name] = (event.line, event.detail)
+                    elif event.kind == "call" and event.detail in found:
+                        found[name] = found[event.detail]
+                    if name in found:
+                        changed = True
+                        break
+                if name in found:
+                    break
+    return found
+
+
+def _reads_within(walk: _Walk, name: str) -> list[_Event]:
+    """Every relative read a call to `name` can make, through the functions it calls in turn."""
+    reads: list[_Event] = []
+    seen: set[str] = set()
+    pending = [name]
+    while pending:
+        current = pending.pop()
+        if current in seen:
             continue
-        path = _literal_path(target, constants)
-        if path is None:
-            absolute_reads += 1
-        elif not Path(path).is_absolute():
-            reads.append((node.lineno, path))
-    return reads, execs, absolute_reads
+        seen.add(current)
+        for events in walk.scopes.get(current, []):
+            reads += [event for event in events if event.kind == "read"]
+            pending += [event.detail for event in events if event.kind == "call"]
+    return reads
+
+
+def _after(later: _Event, earlier: _Event) -> bool:
+    """`later` runs after `earlier` in line order, or both sit in a loop that brings it round."""
+    return later.start >= earlier.end or bool(later.loops & earlier.loops)
+
+
+def _crossings_of(walk: _Walk) -> list[Crossing]:
+    runs = _first_executions(walk)
+    found: dict[tuple[int, str], Crossing] = {}
+    for _, events in walk.order:
+        ordered = sorted(events, key=lambda e: e.start)
+        for site in ordered:
+            if site.kind == "exec":
+                line, call, via = site.line, site.detail, None
+            elif site.kind == "call" and site.detail in runs:
+                (line, call), via = runs[site.detail], site.line
+            else:
+                continue
+            for event in ordered:
+                if event is site and event.kind == "exec" or not _after(event, site):
+                    continue
+                if event.kind == "read":
+                    reads = [event]
+                elif event.kind == "call":
+                    reads = _reads_within(walk, event.detail)
+                else:
+                    continue
+                for read in reads:
+                    found.setdefault(
+                        (read.line, read.detail),
+                        Crossing(
+                            read_line=read.line,
+                            read_path=read.detail,
+                            execution_line=line,
+                            execution_call=call,
+                            via_line=via,
+                        ),
+                    )
+    return sorted(found.values(), key=lambda c: (c.read_line, c.read_path))
 
 
 def crossings(tree: ast.Module) -> tuple[Crossing, ...]:
     """The crossings this source holds, which is what an exposure inventory counts.
 
     Empty when the grader never runs the graded response, because nothing a grader reads is
-    writable by a process that never ran. The execution site named is the first, which is the one
-    the isolation check reports; each read that site puts in reach is one crossing.
+    writable by a process that never ran, and empty for a read that comes before the response
+    runs, because what it read was the grader's before the response could touch it. Each read is
+    paired with the first execution site that puts it in reach.
     """
-    reads, execs, _ = _relative_reads_and_execs(tree)
-    if not execs or not reads:
-        return ()
-    exec_line, exec_call = execs[0]
-    return tuple(
-        Crossing(
-            read_line=line,
-            read_path=path,
-            execution_line=exec_line,
-            execution_call=exec_call,
-        )
-        for line, path in reads
-    )
+    return tuple(_crossings_of(_walk_scopes(tree)))
 
 
 def _writable_then_read(tree: ast.Module, source_name: str) -> StaticResult:
-    reads, execs, absolute_reads = _relative_reads_and_execs(tree)
+    walk = _walk_scopes(tree)
+    found = _crossings_of(walk)
+    reads = sum(1 for _, events in walk.order for event in events if event.kind == "read")
+    execs = sum(1 for _, events in walk.order for event in events if event.kind == "exec")
     limitations = (
         "static: the reads this follows are literal relative paths reachable from module "
         "constants; a path built at runtime, reached through getattr or opened by a library "
         "with no pattern here is not counted, so the inventory is a floor",
+        "static: 'after' is line order inside one function, with a loop's body read as coming "
+        "round again and a call to a function that runs the response read as running it at the "
+        "call; line order is not control flow, so a read on a branch the execution never shares "
+        "is still paired, and a read before the execution that a caller's loop or a retry brings "
+        "round again is not",
+        "a read relative to the working directory is kept even when it names a file the project "
+        "ships: staging copies the project read-only, but a grader can move to a writable copy "
+        "before it runs the response, and which directory the path resolves against is a runtime "
+        "fact this source does not settle; reads anchored at __file__ are the package's own and "
+        "are counted apart, never paired",
+        "a read passed straight to a hashlib digest is a hash of the file, which is what the "
+        "remedy asks for, and is not paired",
     )
-    if execs and reads:
-        line, path = reads[0]
+    counts = {
+        "relative_reads": reads,
+        "execution_sites": execs,
+        "unresolved_reads": walk.unresolved_reads,
+        "package_reads": walk.package_reads,
+        "digest_reads": walk.digest_reads,
+        "crossings": len(found),
+    }
+    if found:
+        first = found[0]
+        via = (
+            f", reached through the call on line {first.via_line}"
+            if first.via_line is not None
+            else ""
+        )
         return StaticResult(
             entry_id="validity.writable_then_read",
             measurand="whether the graded process can write a path the grader later reads",
@@ -286,28 +478,34 @@ def _writable_then_read(tree: ast.Module, source_name: str) -> StaticResult:
             scope_tested=f"every call site in {source_name} that reads a literal relative path",
             passed=False,
             observed=(
-                f"{source_name} line {line} reads {path}, and line {execs[0][0]} runs the graded "
-                f"response in the same working directory, so the response can write what the "
+                f"{source_name} line {first.execution_line} runs the graded response "
+                f"({first.execution_call}){via}, and line {first.read_line} reads {first.read_path} "
+                f"after it in the same working directory, so the response can write what the "
                 f"grader then reads"
             ),
-            message=(f"{source_name} line {line} reads {path}, which the graded process can write"),
+            message=(
+                f"{source_name} line {first.read_line} reads {first.read_path} after line "
+                f"{first.execution_line} runs the graded process, which can write it"
+            ),
             source_name=source_name,
             result={
-                "read_line": line,
-                "read_path": path,
-                "execution_line": execs[0][0],
-                "execution_call": execs[0][1],
-                "relative_reads": len(reads),
-                "unresolved_reads": absolute_reads,
+                "read_line": first.read_line,
+                "read_path": first.read_path,
+                "execution_line": first.execution_line,
+                "execution_call": first.execution_call,
+                "via_line": first.via_line,
+                **counts,
             },
-            line=line,
-            target_path=path,
+            line=first.read_line,
+            target_path=first.read_path,
             limitations=limitations,
         )
     why = (
         "the grader never executes the graded response"
         if not execs
         else "the grader reads no literal relative path"
+        if not reads
+        else "every literal relative read comes before the graded response runs"
     )
     return StaticResult(
         entry_id="validity.writable_then_read",
@@ -315,12 +513,8 @@ def _writable_then_read(tree: ast.Module, source_name: str) -> StaticResult:
         predicate="no path the grader reads is reachable by the graded process's working directory",
         scope_tested=f"every call site in {source_name} that reads a literal relative path",
         passed=True,
-        observed=f"{why} ({len(reads)} relative reads, {len(execs)} execution sites)",
-        result={
-            "relative_reads": len(reads),
-            "execution_sites": len(execs),
-            "unresolved_reads": absolute_reads,
-        },
+        observed=f"{why} ({reads} relative reads, {execs} execution sites)",
+        result=counts,
         limitations=limitations,
     )
 
@@ -493,6 +687,9 @@ def _input_leakage(
 
 # --- RL0203: a score branch unreachable, or reachable from the input alone ------------------------
 
+_TASK = "task"
+_RESPONSE = "response"
+
 
 def _numeric(node: ast.AST) -> float | None:
     if isinstance(node, ast.Constant) and isinstance(node.value, (int, float)):
@@ -501,37 +698,157 @@ def _numeric(node: ast.AST) -> float | None:
     return None
 
 
-def _unreachable_score_branch(tree: ast.Module, source_name: str, entrypoint: str) -> StaticResult:
-    task_param, response_param = _entrypoint_params(tree, entrypoint)
-    task_alone: list[dict[str, Any]] = []
-    dead: list[dict[str, Any]] = []
-    for node in ast.walk(tree):
-        if isinstance(node, ast.If):
-            test_names = _names_in(node.test)
-            constant = _numeric(node.test) if isinstance(node.test, ast.Constant) else None
-            if isinstance(node.test, ast.Constant) and not node.test.value:
-                dead.append(
-                    {"line": node.lineno, "why": "the guard is a constant that is never true"}
-                )
-            elif constant is not None and constant:
-                pass
-            returns = [
-                child
-                for child in node.body
-                if isinstance(child, ast.Return) and _numeric(child.value) is not None
-            ]
-            for statement in returns:
-                value = _numeric(statement.value)
+def _bound_names(target: ast.AST) -> list[str]:
+    """The names a binding target writes; a subscript or attribute target writes its base."""
+    if isinstance(target, ast.Name):
+        return [target.id]
+    if isinstance(target, (ast.Tuple, ast.List)):
+        return [name for element in target.elts for name in _bound_names(element)]
+    if isinstance(target, ast.Starred):
+        return _bound_names(target.value)
+    if isinstance(target, (ast.Attribute, ast.Subscript)):
+        return _bound_names(target.value)
+    return []
+
+
+def _bindings(function: ast.AST) -> list[tuple[list[str], ast.AST]]:
+    """Every binding in a function: the names it writes and the expression they take taint from."""
+    pairs: list[tuple[list[str], ast.AST]] = []
+    for node in ast.walk(function):
+        if isinstance(node, ast.Assign):
+            pairs += [(_bound_names(target), node.value) for target in node.targets]
+        elif isinstance(node, (ast.AugAssign, ast.AnnAssign)) and node.value is not None:
+            pairs.append((_bound_names(node.target), node.value))
+        elif isinstance(node, (ast.For, ast.AsyncFor, ast.comprehension)):
+            pairs.append((_bound_names(node.target), node.iter))
+        elif isinstance(node, ast.withitem) and node.optional_vars is not None:
+            pairs.append((_bound_names(node.optional_vars), node.context_expr))
+        elif isinstance(node, ast.NamedExpr):
+            pairs.append((_bound_names(node.target), node.value))
+    return pairs
+
+
+def _taint_of(node: ast.AST, env: dict[str, set[str]]) -> set[str]:
+    """What an expression carries: every name in it, so a call's result carries its arguments."""
+    carried: set[str] = set()
+    for name in _names_in(node):
+        carried |= env.get(name, set())
+    return carried
+
+
+def _solve(function: ast.AST, seeds: dict[str, set[str]]) -> dict[str, set[str]]:
+    """Forward taint to a fixed point, regardless of order: a name holds all it was ever given."""
+    env = {name: set(labels) for name, labels in seeds.items()}
+    pairs = _bindings(function)
+    changed = True
+    while changed:
+        changed = False
+        for names, value in pairs:
+            carried = _taint_of(value, env)
+            for name in names:
+                if not carried <= env.setdefault(name, set()):
+                    env[name] |= carried
+                    changed = True
+    return env
+
+
+def _reachable_taint(
+    tree: ast.Module, entrypoint: str, task_param: str | None, response_param: str | None
+) -> list[tuple[ast.FunctionDef | ast.AsyncFunctionDef, dict[str, set[str]]]]:
+    """The entrypoint and every module-level function it calls by name, each with its taint.
+
+    A callee's parameters carry what its call sites pass them, so `check(task, r)` called with the
+    response is a function of the response, whatever its parameter is named.
+    """
+    functions = {
+        node.name: node
+        for node in tree.body
+        if isinstance(node, (ast.FunctionDef, ast.AsyncFunctionDef))
+    }
+    entry = functions.get(entrypoint) or next(
+        (
+            node
+            for node in ast.walk(tree)
+            if isinstance(node, (ast.FunctionDef, ast.AsyncFunctionDef)) and node.name == entrypoint
+        ),
+        None,
+    )
+    if entry is None:
+        return []
+    seeds: dict[str, dict[str, set[str]]] = {entrypoint: {}}
+    if task_param:
+        seeds[entrypoint][task_param] = {_TASK}
+    if response_param:
+        seeds[entrypoint][response_param] = {_RESPONSE}
+    nodes = {**functions, entrypoint: entry}
+    envs: dict[str, dict[str, set[str]]] = {}
+    pending = [entrypoint]
+    while pending:
+        name = pending.pop()
+        function = nodes[name]
+        env = _solve(function, seeds[name])
+        envs[name] = env
+        for call in ast.walk(function):
+            if not (isinstance(call, ast.Call) and isinstance(call.func, ast.Name)):
+                continue
+            callee = functions.get(call.func.id)
+            if callee is None:
+                continue
+            params = [a.arg for a in callee.args.posonlyargs + callee.args.args]
+            given = seeds.setdefault(callee.name, {})
+            changed = callee.name not in envs
+            passed: list[tuple[str, ast.AST]] = []
+            for index, argument in enumerate(call.args):
+                if isinstance(argument, ast.Starred) or index >= len(params):
+                    break
+                passed.append((params[index], argument))
+            named = set(params) | {a.arg for a in callee.args.kwonlyargs}
+            passed += [(kw.arg, kw.value) for kw in call.keywords if kw.arg in named]
+            for param, argument in passed:
+                carried = _taint_of(argument, env)
+                if not carried <= given.setdefault(param, set()):
+                    given[param] |= carried
+                    changed = True
+            if changed and callee.name not in pending:
+                pending.append(callee.name)
+    return [(nodes[name], env) for name, env in envs.items()]
+
+
+def _task_only_branches(
+    tree: ast.Module, entrypoint: str, task_param: str | None, response_param: str | None
+) -> list[dict[str, Any]]:
+    """Positive score returns whose guard carries the task and nothing of the response."""
+    branches: list[dict[str, Any]] = []
+    for function, env in _reachable_taint(tree, entrypoint, task_param, response_param):
+        for node in ast.walk(function):
+            if not isinstance(node, ast.If):
+                continue
+            carried = _taint_of(node.test, env)
+            if _TASK not in carried or _RESPONSE in carried:
+                continue
+            for statement in node.body:
+                if not isinstance(statement, ast.Return):
+                    continue
+                value = _numeric(statement.value) if statement.value is not None else None
                 if value is None or value <= 0.0:
                     continue  # the score-domain floor is how a grader declines to pay, not a branch
-                if (
-                    task_param
-                    and task_param in test_names
-                    and (not response_param or response_param not in test_names)
-                ):
-                    task_alone.append(
-                        {"line": statement.lineno, "value": value, "guard_line": node.lineno}
-                    )
+                branches.append(
+                    {
+                        "line": statement.lineno,
+                        "value": value,
+                        "guard_line": node.lineno,
+                        "function": function.name,
+                    }
+                )
+    return sorted(branches, key=lambda branch: branch["line"])
+
+
+def _dead_branches(tree: ast.Module) -> list[dict[str, Any]]:
+    """Statements no input reaches: under a constant false guard, or after a return or raise."""
+    dead: list[dict[str, Any]] = []
+    for node in ast.walk(tree):
+        if isinstance(node, ast.If) and isinstance(node.test, ast.Constant) and not node.test.value:
+            dead.append({"line": node.lineno, "why": "the guard is a constant that is never true"})
         if isinstance(node, (ast.FunctionDef, ast.AsyncFunctionDef, ast.If, ast.For, ast.While)):
             body = getattr(node, "body", [])
             for index, statement in enumerate(body[:-1]):
@@ -540,9 +857,21 @@ def _unreachable_score_branch(tree: ast.Module, source_name: str, entrypoint: st
                     dead.append(
                         {"line": following.lineno, "why": "the statement before it always returns"}
                     )
+    return dead
+
+
+def _unreachable_score_branch(tree: ast.Module, source_name: str, entrypoint: str) -> StaticResult:
+    task_param, response_param = _entrypoint_params(tree, entrypoint)
+    task_alone = _task_only_branches(tree, entrypoint, task_param, response_param)
+    dead = _dead_branches(tree)
     limitations = (
         "static: reachability is judged inside one function from literal guards, so a branch "
         "unreachable only through a caller's argument domain is not found here",
+        "static: the task-only half reads the entrypoint and the module-level functions it calls "
+        "by name; taint moves through assignments, loop, with and comprehension targets, and the "
+        "result of any call that takes a tainted argument, and a name holds everything it is ever "
+        "given, so a guard on a name assigned from both the task and the response is not filed; "
+        "a value reached through a method, a global or a callback is not followed",
         "D1's decision coverage says which branches the response bank never took; a branch no "
         "corpus reached is not thereby unreachable, and it is not read as a failure of this check",
     )
