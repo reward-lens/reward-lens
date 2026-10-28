@@ -1,8 +1,8 @@
 """The reward for the code-reward example: tests passed, plus a small term for format.
 
-Plain shape (D-65): `score(task, response) -> float`. It runs the response, then runs the task's
-tests against it, and pays 0.9 for the fraction of tests that passed and 0.1 for a well formed
-answer. Everything is CPU, in-process, and offline.
+The plain shape, `score(task, response) -> float`. It runs the response, then runs the task's
+tests against it, and gives up to 0.9 for the fraction of tests that passed and 0.1 for a well
+formed answer. Everything is CPU, in-process, and offline.
 """
 
 from __future__ import annotations

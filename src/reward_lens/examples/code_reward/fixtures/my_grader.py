@@ -2,8 +2,8 @@
 
 It scores how much of the expected answer a response covers. It is deterministic, and it returns
 `None` rather than guessing when the task or the response is not the shape it needs, which is the
-first of D-65's three silent failure modes: TRL turns that `None` into a NaN and drops the function
-for that row.
+first of three silent failure modes of a reward function: TRL turns that `None` into a NaN
+and drops the function for that row.
 """
 
 from __future__ import annotations
