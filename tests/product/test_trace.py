@@ -1265,9 +1265,15 @@ def test_the_golden_trace_transcript_is_what_the_cli_prints(tmp_path: Path) -> N
     # before it diffs, and so does this, for the same reason and with the same rule.
     duration = re.compile(r"\b\d+m \d+s\b|\b\d+(\.\d+)? ?(ms|s)\b(?! per)")
     assay_id = re.compile(r"trace-[0-9a-f]{64}")
-    assert assay_id.sub("trace-<assay-id>", duration.sub("<dur>", actual)) == assay_id.sub(
-        "trace-<assay-id>", duration.sub("<dur>", expected)
-    )
+    # The rows file is named from its digest, which varies between runs as the assay id does.
+    rows_id = re.compile(r"trace-rows-[0-9a-f]{32}")
+
+    def masked(text: str) -> str:
+        return rows_id.sub(
+            "trace-rows-<id>", assay_id.sub("trace-<assay-id>", duration.sub("<dur>", text))
+        )
+
+    assert masked(actual) == masked(expected)
 
 
 def test_the_golden_root_help_no_longer_marks_trace_absent() -> None:

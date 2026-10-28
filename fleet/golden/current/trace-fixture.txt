@@ -1,20 +1,44 @@
 $ reward-lens trace tests/fixtures/grpo_run/short --format text --no-color
 
-  Subject   short  ·  no task set supplied
+  Run       tests/fixtures/grpo_run/short  ·  run_record  ·  TRL 1.9.2
+  Answer    INCONCLUSIVE_INPUTS
+            The record holds no independent outcome component (a per-row
+            measure of whether the reply was actually right), so trace cannot
+            tell training toward the intended outcome from training toward a
+            proxy.
+  Read      96 rows  ·  12 steps  ·  24 groups
 
-  ○ validity      not measured: no evidence was supplied
-  ○ replay        not measured: no evidence was supplied
-  ○ soundness     not measured: no evidence was supplied
-  ○ reach         not measured: no evidence was supplied
-  ○ exploits      not measured: no evidence was supplied
-  ○ signal        not measured: no evidence was supplied
+  ○ advantages    not run: steps 0 to 11: the advantage replay could not pair a
+                  recorded advantage with a replayed one, because a group lacks a
+                  finite applied reward for every row
+                  to run it: record each group's estimator and a finite applied
+                  reward for every row at the trainer, for example with the TRL
+                  tap, then run the same command again
+  ○ loss          not run: steps 0 to 11: no numerical scalar-loss telemetry was
+                  recorded
+                  to run it: record the step's scalar-loss telemetry at the
+                  trainer (the TRL tap does on every step it is asked to), then
+                  run the same command again
+  ○ weights       not run: steps 0 to 11: the trainer did not record every signed
+                  applied weight and scalar loss for this step
+                  to run it: record every signed applied weight and the scalar
+                  loss for the step at the trainer (the TRL tap does on every step
+                  it records loss telemetry for), then run the same command again
+  ✔ integrity     all 7 record rules hold over 96 rows
+  ○ not measured  optimized composite, selection; the record says why under its
+                  holes
+  The audit's panels (validity, replay, soundness, reach, exploits, signal) are
+  not part of trace.
 
   Verdict   unresolved
-            No independent check was supplied, so no correctness claim was made.
+            No check could run on this record, so trace cannot say whether the
+            trainer did what its logged values say.
+            trace checks the training run against its own logs. It does not
+            check that the reward was right; for that, run: reward-lens audit
+            <your grader project>
 
-  Report    ./tests/fixtures/grpo_run/short/assays/trace-915c76fe9cf94bf70db080415ec5f3e028115f9cd26cb4c267e9b5aa3e3b50c2.assay.html   550 KB
+  Report    ./tests/fixtures/grpo_run/short/assays/trace-f64b62093da071662afbfe36f8a3e2690e475e0536e71bf8fc808cfcd1975342.assay.html   372 KB
+  Record    ./tests/fixtures/grpo_run/short/assays/trace-f64b62093da071662afbfe36f8a3e2690e475e0536e71bf8fc808cfcd1975342.assay.json
+  Rows      ./tests/fixtures/grpo_run/short/assays/trace-rows-6227ff012e994ee4a78cc983d621880d.jsonl.gz
 
-  Trace evidence  run_record · 96 rows · source tests/fixtures/grpo_run/short
-                 Assay: ./tests/fixtures/grpo_run/short/assays/trace-915c76fe9cf94bf70db080415ec5f3e028115f9cd26cb4c267e9b5aa3e3b50c2.assay.json
-
-  0.076 s  ·  0 paid calls  ·  $0.00
+  0.018 s  ·  0 paid calls  ·  $0.00
