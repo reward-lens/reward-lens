@@ -234,6 +234,7 @@ def run(request: Any, *, project: Any = None, sandbox: Any = None) -> Any:
             record,
             trace_entries=trace_entries,
             provenance=provenance,
+            outcome_component=getattr(request, "outcome_column", None),
         ),
     ]
     for section in type(assay.measurement).model_fields:

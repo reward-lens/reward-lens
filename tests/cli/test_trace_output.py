@@ -138,6 +138,21 @@ def test_trace_text_leads_with_its_answer_and_names_every_check_that_ran(
     assert sum("not measured: no evidence was supplied" in line for line in lines) == 0
 
 
+def test_trace_outcome_column_reads_the_named_component(cli, tmp_path: Path) -> None:
+    _fixture_copy(tmp_path, "checked")
+    result = cli(
+        "trace", "checked", "--outcome-column", "shadow_reward", "--format", "json", cwd=tmp_path
+    )
+    assert result.exit_code == 0, (result.stdout, result.stderr)
+    document = json.loads(result.stdout)
+    record = json.loads((tmp_path / "checked" / document["artifacts"]["assay"]).read_text("utf-8"))
+    (fiveway,) = [e for e in record["measurement"]["trace"] if e["entry_id"] == "trace.fiveway"]
+    answer = fiveway["result"]["answer"]
+    assert answer["outcome_component"] == "shadow_reward"
+    assert "rank correlation between the applied reward and 'shadow_reward'" in answer["reason"]
+    assert "over 16 rows" in answer["reason"]
+
+
 def test_trace_text_gives_each_check_that_could_not_run_its_reason_and_remedy(
     cli, tmp_path: Path
 ) -> None:

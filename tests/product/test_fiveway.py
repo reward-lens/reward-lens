@@ -93,6 +93,18 @@ def _rows(
     )
 
 
+#: Twelve rows, enough for the classifier to call an association (MIN_ASSOCIATION_ROWS is 10).
+SCORES12 = tuple(round(0.05 + 0.08 * index, 2) for index in range(12))
+ADVANTAGES12 = tuple(-1.0 if index % 2 == 0 else 1.0 for index in range(12))
+#: An outcome that rises with the applied reward, and one that falls.
+RISING12 = tuple(float(index >= 6) for index in range(12))
+FALLING12 = tuple(float(index < 6) for index in range(12))
+
+
+def _rows12() -> tuple[TraceRow, ...]:
+    return _rows(score=SCORES12, advantage=ADVANTAGES12, selection=(None,) * 12)
+
+
 def _provenance() -> contracts.EntryProvenance:
     return contracts.EntryProvenance(
         started="2026-09-26T00:00:00Z", duration_s=0.25, sandbox_tier="L3", offline=True
@@ -189,14 +201,8 @@ def test_the_frozen_observational_domain_has_exactly_five_kinds() -> None:
 
 
 def test_each_observational_kind_is_reachable_from_record_evidence() -> None:
-    intended = _record(
-        _rows(score=(0.1, 0.9, 0.2, 1.0), advantage=(-1.0, 1.0, -1.0, 1.0), selection=(None,) * 4),
-        outcome=(0.0, 1.0, 0.0, 1.0),
-    )
-    proxy = _record(
-        _rows(score=(0.1, 0.9, 0.2, 1.0), advantage=(-1.0, 1.0, -1.0, 1.0), selection=(None,) * 4),
-        outcome=(1.0, 0.0, 1.0, 0.0),
-    )
+    intended = _record(_rows12(), outcome=RISING12)
+    proxy = _record(_rows12(), outcome=FALLING12)
     selected = _record(_rows(score=(0.1, 0.9), advantage=(0.0, 0.0), selection=(0.0, 1.0)))
     signal = _record(
         _rows(score=(0.5, 0.5, 0.5, 0.5), advantage=(0.0, 0.0, 0.0, 0.0), selection=(None,) * 4)
@@ -217,11 +223,8 @@ def test_each_observational_kind_is_reachable_from_record_evidence() -> None:
 
 def test_the_intended_and_proxy_neighbour_texts_follow_the_classifier_direction() -> None:
     """Each neighbour text states the condition that would reach that kind, so it must match the rule."""
-    rows = _rows(
-        score=(0.1, 0.9, 0.2, 1.0), advantage=(-1.0, 1.0, -1.0, 1.0), selection=(None,) * 4
-    )
-    intended = answer(_record(rows, outcome=(0.0, 1.0, 0.0, 1.0)))
-    proxy = answer(_record(rows, outcome=(1.0, 0.0, 1.0, 0.0)))
+    intended = answer(_record(_rows12(), outcome=RISING12))
+    proxy = answer(_record(_rows12(), outcome=FALLING12))
     assert intended.kind is AnswerKind.OPTIMISED_AS_INTENDED
     assert proxy.kind is AnswerKind.OPTIMISED_PROXY
 
@@ -235,6 +238,60 @@ def test_the_intended_and_proxy_neighbour_texts_follow_the_classifier_direction(
         "rise as the applied composite rises"
         in proxy.distinguished_from[AnswerKind.OPTIMISED_AS_INTENDED]
     )
+
+
+def test_fewer_rows_than_the_minimum_are_inconclusive_and_the_answer_says_why() -> None:
+    rows = _rows(
+        score=(0.1, 0.9, 0.2, 1.0), advantage=(-1.0, 1.0, -1.0, 1.0), selection=(None,) * 4
+    )
+    result = answer(_record(rows, outcome=(0.0, 1.0, 0.0, 1.0)))
+    assert result.kind is AnswerKind.INCONCLUSIVE_INPUTS
+    assert "only 4 rows" in result.reason and "at least 10" in result.reason
+
+
+def test_a_tiny_positive_covariance_on_noise_is_inconclusive() -> None:
+    import random
+
+    generator = random.Random(20261119)
+    scores = tuple(generator.random() for _ in range(40))
+    noise = [generator.random() for _ in range(40)]
+    # Nudge one row so the raw covariance is positive, as the old sign rule would have read.
+    noise[max(range(40), key=lambda i: scores[i])] += 0.5
+    rows = _rows(score=scores, advantage=(1.0, -1.0) * 20, selection=(None,) * 40)
+    result = answer(_record(rows, outcome=tuple(noise)))
+    assert result.kind is AnswerKind.INCONCLUSIVE_INPUTS
+    assert "includes zero" in result.reason and "over 40 rows" in result.reason
+
+
+def test_a_clear_association_names_its_rank_correlation_and_interval() -> None:
+    result = answer(_record(_rows12(), outcome=RISING12))
+    assert result.kind is AnswerKind.OPTIMISED_AS_INTENDED
+    assert "rank correlation" in result.reason and "95% interval" in result.reason
+
+
+def test_an_answer_without_the_outcome_component_names_it_and_how_to_supply_it() -> None:
+    from dataclasses import replace
+
+    from reward_lens.product.trace.record import Series
+
+    record = replace(
+        _record(_rows12()), components={"shadow_reward": Series("shadow_reward", RISING12)}
+    )
+    result = answer(record)
+    assert result.kind is AnswerKind.INCONCLUSIVE_INPUTS
+    assert "'independent_outcome'" in result.reason
+    assert "shadow_reward" in result.reason and "--outcome-column" in result.reason
+    named = answer(record, outcome_component="shadow_reward")
+    assert named.kind is AnswerKind.OPTIMISED_AS_INTENDED
+    assert named.outcome_component == "shadow_reward"
+
+
+def test_a_persisted_answer_round_trips_its_reason_and_outcome_component() -> None:
+    record = _record(_rows12(), outcome=RISING12)
+    persisted = answer_entry(record, provenance=_provenance())
+    restored = answer_from_entry(persisted, evidence_entries=tuple(record.entries()))
+    assert restored.reason == answer(record).reason
+    assert restored.outcome_component == "independent_outcome"
 
 
 def test_answer_references_resolve_and_every_other_kind_is_distinguished() -> None:
@@ -351,10 +408,7 @@ def test_answer_materializes_trace_entries_once_for_digest_bound_unresolved_refs
 
 
 def test_digest_bound_entry_round_trips_a_reproduced_evaluator_mismatch() -> None:
-    record = _record(
-        _rows(score=(0.1, 0.9), advantage=(-1.0, 1.0), selection=(None, None)),
-        outcome=(1.0, 0.0),
-    )
+    record = _record(_rows12(), outcome=FALLING12)
     support = (
         _qualified_outcome(record.subject_ref),
         _reproduced_seeker_exploit(record.subject_ref),

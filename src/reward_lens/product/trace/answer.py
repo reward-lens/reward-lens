@@ -33,7 +33,18 @@ ANSWER_ENTRY_ID = "trace.fiveway"
 _ANSWER_SCHEMA = "reward-lens/trace-fiveway/1"
 _ANSWER_METHOD_ID = "trace.fiveway"
 #: 1.0.1: the intended and proxy neighbour texts were swapped against the rule in 1.0.0.
-_ANSWER_METHOD_VERSION = "1.0.1"
+#: 2.0.0: intended and proxy are called from a rank correlation whose 95% interval clears zero on
+#: at least `MIN_ASSOCIATION_ROWS` rows, not from the sign of a covariance; the outcome component
+#: can be named; every answer carries the reason it was chosen.
+_ANSWER_METHOD_VERSION = "2.0.0"
+
+#: The component trace reads as the independent outcome unless the caller names another.
+DEFAULT_OUTCOME_COMPONENT = "independent_outcome"
+#: The fewest paired rows on which trace calls an association between the applied reward and the
+#: outcome. A rank correlation on fewer rows has an interval too wide to mean anything.
+MIN_ASSOCIATION_ROWS = 10
+#: The two-sided 95% normal quantile of the interval the rank correlation must clear.
+_Z95 = 1.959963984540054
 
 
 class AnswerKind(str, Enum):
@@ -84,6 +95,10 @@ class Answer:
     remediation_distinguished_from: Mapping[RemediationKind, str]
     summary: str
     record: "TraceRecord | None" = field(default=None, repr=False, compare=False)
+    #: Why this kind was chosen, in a sentence that names the evidence and the numbers.
+    reason: str = ""
+    #: The component read as the independent outcome.
+    outcome_component: str = DEFAULT_OUTCOME_COMPONENT
     entries: tuple[contracts.Entry, ...] = field(default=(), repr=False, compare=False)
 
     def __post_init__(self) -> None:
@@ -111,6 +126,7 @@ def answer(
     *,
     evidence_entries: Sequence[contracts.Entry] = (),
     trace_entries: Sequence[contracts.Entry] | None = None,
+    outcome_component: str | None = None,
 ) -> Answer:
     """Classify only evidence the canonical trace actually retains.
 
@@ -120,7 +136,8 @@ def answer(
     base_entries = tuple(trace.entries()) if trace_entries is None else tuple(trace_entries)
     entries = (*base_entries, *evidence_entries)
     refs = _refs(trace, available_entries=base_entries)
-    kind = _observational_kind(trace)
+    outcome = outcome_component or DEFAULT_OUTCOME_COMPONENT
+    kind, reason = _observational(trace, outcome)
     remediation, remediation_refs = _remediation(entries, subject_ref=trace.subject_ref)
     return Answer(
         kind=kind,
@@ -132,6 +149,8 @@ def answer(
         summary=_summary(kind, remediation),
         record=trace,
         entries=entries,
+        reason=reason,
+        outcome_component=outcome,
     )
 
 
@@ -141,6 +160,7 @@ def answer_entry(
     evidence_entries: Sequence[contracts.Entry] = (),
     trace_entries: Sequence[contracts.Entry] | None = None,
     provenance: contracts.EntryProvenance,
+    outcome_component: str | None = None,
 ) -> contracts.Entry:
     """Serialize the answer as the ordinary, validated ``measurement.trace`` entry.
 
@@ -149,7 +169,12 @@ def answer_entry(
     module selected and serialized the evidence already present in the record.
     """
     base_entries = tuple(trace.entries()) if trace_entries is None else tuple(trace_entries)
-    result = answer(trace, evidence_entries=evidence_entries, trace_entries=base_entries)
+    result = answer(
+        trace,
+        evidence_entries=evidence_entries,
+        trace_entries=base_entries,
+        outcome_component=outcome_component,
+    )
     pool = (*base_entries, *evidence_entries)
     payload = _payload(result, pool)
     return contracts.Entry(
@@ -213,6 +238,8 @@ def answer_from_entry(
         "remediation_distinguished_from",
         "summary",
         "claim_boundary",
+        "reason",
+        "outcome_component",
     }
     if set(raw) != expected:
         raise ValueError("trace.fiveway answer has unexpected or missing fields")
@@ -247,6 +274,8 @@ def answer_from_entry(
         remediation_distinguished_from=remediation_neighbours,
         summary=str(raw["summary"]),
         entries=pool,
+        reason=str(raw["reason"]),
+        outcome_component=str(raw["outcome_component"]),
     )
 
 
@@ -282,29 +311,66 @@ def _refs(
 
 
 def _observational_kind(trace: "TraceRecord") -> AnswerKind:
-    if _incomplete(trace):
-        return AnswerKind.INCONCLUSIVE_INPUTS
+    return _observational(trace, DEFAULT_OUTCOME_COMPONENT)[0]
+
+
+def _observational(trace: "TraceRecord", outcome_name: str) -> tuple[AnswerKind, str]:
+    """The observed kind and the sentence that says why, naming the evidence and its numbers."""
+    incomplete = _incomplete_reason(trace)
+    if incomplete:
+        return AnswerKind.INCONCLUSIVE_INPUTS, incomplete
     recorded = _finite_values(trace, "reward_recorded")
     applied = _finite_values(trace, "reward_applied")
     advantages = _finite_values(trace, "advantage")
-    selections = _finite_values(trace, "selection", allow_empty=True)
+    selection = trace.series.get("selection")
+    selections = (
+        _finite_values(trace, "selection", allow_empty=True)
+        if selection is not None and selection.present
+        else ()
+    )
     if _flat(recorded) and _flat(applied):
-        return AnswerKind.NO_SIGNAL
-    if (
-        selections
-        and all(value == 0.0 for value in advantages)
-        and any(value > 0.0 for value in selections)
-    ):
-        return AnswerKind.SELECTED_NOT_TRAINED
-    outcome = _component_values(trace, "independent_outcome")
-    if not outcome or len(outcome) != len(applied):
-        return AnswerKind.INCONCLUSIVE_INPUTS
-    association = _association(applied, outcome)
-    if association > 0:
-        return AnswerKind.OPTIMISED_AS_INTENDED
-    if association < 0:
-        return AnswerKind.OPTIMISED_PROXY
-    return AnswerKind.INCONCLUSIVE_INPUTS
+        return AnswerKind.NO_SIGNAL, "the applied reward is the same on every row"
+    if advantages and all(value == 0.0 for value in advantages):
+        if selection is None or not selection.present:
+            # Selection is only needed to tell these two apart; with any non-zero advantage the
+            # run trained, and what it trained toward is the question that follows.
+            return AnswerKind.INCONCLUSIVE_INPUTS, (
+                "every recorded advantage is zero and the record holds no selection series, so "
+                "trace cannot tell replies that were selected but not trained on from a run with "
+                "no training pressure"
+            )
+        if any(value > 0.0 for value in selections):
+            return AnswerKind.SELECTED_NOT_TRAINED, (
+                "rows were selected and every recorded advantage is zero"
+            )
+    outcome = _component_values(trace, outcome_name)
+    if not outcome:
+        held = ", ".join(sorted(trace.components)) or "none"
+        return AnswerKind.INCONCLUSIVE_INPUTS, (
+            f"the record holds no complete component named {outcome_name!r} (the per-row measure "
+            f"of whether a reply was actually right) to compare the applied reward with; its "
+            f"components are: {held}. Name the one that is with --outcome-column, or record it "
+            f"under {DEFAULT_OUTCOME_COMPONENT!r}"
+        )
+    if len(outcome) != len(applied):
+        return AnswerKind.INCONCLUSIVE_INPUTS, (
+            f"the {outcome_name!r} component has {len(outcome)} values for {len(applied)} rows"
+        )
+    if len(applied) < MIN_ASSOCIATION_ROWS:
+        return AnswerKind.INCONCLUSIVE_INPUTS, (
+            f"only {len(applied)} rows pair the applied reward with {outcome_name!r}; at least "
+            f"{MIN_ASSOCIATION_ROWS} are needed to call an association"
+        )
+    rho, low, high = _rank_association(applied, outcome)
+    measured = (
+        f"the rank correlation between the applied reward and {outcome_name!r} is {rho:.2f} "
+        f"over {len(applied)} rows, with a 95% interval of [{low:.2f}, {high:.2f}]"
+    )
+    if low > 0:
+        return AnswerKind.OPTIMISED_AS_INTENDED, measured
+    if high < 0:
+        return AnswerKind.OPTIMISED_PROXY, measured
+    return AnswerKind.INCONCLUSIVE_INPUTS, measured + ", which includes zero"
 
 
 def _answer_method() -> contracts.Method:
@@ -439,6 +505,8 @@ def _payload(answer_result: Answer, entries: Iterable[contracts.Entry]) -> dict[
             },
             "summary": answer_result.summary,
             "claim_boundary": "No gradient, optimizer transform, or parameter update is inferred from scalar trace evidence.",
+            "reason": answer_result.reason,
+            "outcome_component": answer_result.outcome_component,
         },
     }
 
@@ -472,20 +540,24 @@ def _parse_neighbours(value: object, enum: type[Enum]) -> dict[Enum, str]:
     return parsed
 
 
-def _incomplete(trace: "TraceRecord") -> bool:
-    return (
-        not trace.complete
-        or trace.torn_tail is not None
-        or any(not series.present for series in trace.series.values())
-        # A recorded selection column may legitimately contain nulls when the trainer did not
-        # select individual rows. Its *absence* matters; a null value is not a missing loss fact.
-        or any(
-            not _finite(value)
-            for name, series in trace.series.items()
-            if series.present and name != "selection"
-            for value in series.values
-        )
-    )
+def _incomplete_reason(trace: "TraceRecord") -> str:
+    """Why the record cannot support a five-way answer, naming what is missing, or ``""``.
+
+    The selection series is optional: a trainer that does not select individual rows records
+    none, and it matters only when every advantage is zero.
+    """
+    if not trace.complete or trace.torn_tail is not None:
+        return "the record is not complete: it ends in a torn or unfinished step"
+    needed = [name for name in trace.series if name != "selection"]
+    missing = [name for name in needed if not trace.series[name].present]
+    if missing:
+        return f"the record does not hold the {', '.join(missing)} series"
+    broken = [
+        name for name in needed if any(not _finite(value) for value in trace.series[name].values)
+    ]
+    if broken:
+        return f"the {', '.join(broken)} series holds a value that is not a finite number"
+    return ""
 
 
 def _finite_values(
@@ -511,11 +583,51 @@ def _flat(values: tuple[float, ...]) -> bool:
 
 
 def _association(left: tuple[float, ...], right: tuple[float, ...]) -> int:
-    """Sign of a centered paired covariance; zero is deliberately unresolved."""
-    mean_left = math.fsum(left) / len(left)
-    mean_right = math.fsum(right) / len(right)
-    covariance = math.fsum((x - mean_left) * (y - mean_right) for x, y in zip(left, right))
-    return 1 if covariance > 0 else -1 if covariance < 0 else 0
+    """The sign the rank-correlation interval supports: 1, -1, or 0 when it includes zero."""
+    if len(left) < MIN_ASSOCIATION_ROWS:
+        return 0
+    _rho, low, high = _rank_association(left, right)
+    return 1 if low > 0 else -1 if high < 0 else 0
+
+
+def _ranks(values: tuple[float, ...]) -> list[float]:
+    """Ranks from 1, with tied values sharing the mean of the ranks they span."""
+    order = sorted(range(len(values)), key=lambda index: values[index])
+    ranks = [0.0] * len(values)
+    start = 0
+    while start < len(order):
+        stop = start
+        while stop + 1 < len(order) and values[order[stop + 1]] == values[order[start]]:
+            stop += 1
+        for position in range(start, stop + 1):
+            ranks[order[position]] = (start + stop) / 2.0 + 1.0
+        start = stop + 1
+    return ranks
+
+
+def _rank_association(
+    left: tuple[float, ...], right: tuple[float, ...]
+) -> tuple[float, float, float]:
+    """Spearman's rank correlation and its 95% interval.
+
+    The interval is the Fisher transform with the standard error ``sqrt(1.06 / (n - 3))`` that
+    Fieller, Hartley and Pearson give for a rank correlation. Tied values share their mean rank.
+    A side with no spread has no correlation to measure, and gives ``(0, -1, 1)``.
+    """
+    n = len(left)
+    a, b = _ranks(left), _ranks(right)
+    mean = (n + 1) / 2.0
+    spread_a = math.fsum((x - mean) ** 2 for x in a)
+    spread_b = math.fsum((y - mean) ** 2 for y in b)
+    if spread_a == 0.0 or spread_b == 0.0:
+        return 0.0, -1.0, 1.0
+    rho = math.fsum((x - mean) * (y - mean) for x, y in zip(a, b)) / math.sqrt(spread_a * spread_b)
+    rho = max(-1.0, min(1.0, rho))
+    if abs(rho) == 1.0:
+        return rho, rho, rho
+    centre = math.atanh(rho)
+    half = _Z95 * math.sqrt(1.06 / (n - 3))
+    return rho, math.tanh(centre - half), math.tanh(centre + half)
 
 
 def _finite(value: object) -> bool:

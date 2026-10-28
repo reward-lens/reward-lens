@@ -305,6 +305,9 @@ class TraceRequest(Request):
     weights: tuple[str, ...] = ()
     group_column: str | None = None
     group_size: int | None = None
+    #: The recorded component that says, per row, whether the reply was actually right; trace
+    #: compares the applied reward with it. ``None`` reads the component ``independent_outcome``.
+    outcome_column: str | None = None
 
     @field_validator("weights")
     @classmethod

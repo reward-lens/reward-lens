@@ -169,6 +169,7 @@ def run(*, out, **opts) -> int:
         weights=tuple(opts["weights"]),
         group_column=opts["group_column"],
         group_size=opts["group_size"],
+        outcome_column=opts.get("outcome_column"),
     )
     _refuse_an_unreadable_run(run_path)
     destination = _writable_destination(run_path, opts.get("out_dir"))
@@ -235,6 +236,17 @@ def run(*, out, **opts) -> int:
     default=None,
     metavar="K",
     help="the positive source-declared cardinality for each group",
+)
+@click.option(
+    "--outcome-column",
+    type=str,
+    default=None,
+    metavar="NAME",
+    help=(
+        "the recorded component that says whether each reply was actually right, for example a "
+        "reward function registered at weight 0; trace compares the applied reward with it "
+        "(default: independent_outcome)"
+    ),
 )
 @click.option(
     "--out",
