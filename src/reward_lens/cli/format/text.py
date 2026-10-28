@@ -90,7 +90,12 @@ _SAMPLED = "sampled responses"
 REMEDIES = (
     ("task set", "a task set", "reach, exploits", "reward-lens audit x --tasks t.jsonl"),
     (_SAMPLED, f"128 {_SAMPLED}", "signal, cost, selection", "--responses r.jsonl"),
-    ("protected check", "a protected check", "soundness, verdict", "--outcome ./tests"),
+    (
+        "protected check",
+        "a protected check",
+        "soundness, verdict",
+        "outcome.execution in rewardlens.yaml",
+    ),
     ("run record", "a training run record", "the join, reward stats", "reward-lens trace <run>"),
 )
 
@@ -332,6 +337,19 @@ def _panel(doc, section, label, glyph) -> list:
     # A-028: one glyph line per section. Every finding of a lit section prints under the panel's
     # detail as continuation lines, whether the detail wrapped and whether it is the first finding
     # or the fifth, so two findings can never print two `validity` heads.
+    covered: set = set()
+    for finding in _findings(doc, section):
+        covered.update(finding.get("entries") or ())
+    if section == "validity":
+        # A failed check no finding speaks for is still named, so the tally above equals the
+        # failures a reader can see.
+        for entry in _validity_failures(doc):
+            if entry.get("entry_id") in covered:
+                continue
+            predicate = str((entry.get("check") or {}).get("predicate") or entry.get("measurand"))
+            lines.extend(
+                _wrapped(f"{entry.get('entry_id')} failed: {predicate}", _INDENT, _PANEL_WRAP)
+            )
     for finding in _findings(doc, section):
         if finding.get("level") not in ("error", "warning"):
             continue
@@ -443,19 +461,38 @@ def _fallback_detail(entries) -> str:
     return f"{count} {'entry' if count == 1 else 'entries'}"
 
 
+def _validity_failures(doc) -> list:
+    """Every validity check that failed: a check whose predicate failed, or one an error stands on."""
+    against = _failed_entries(doc)
+    return [
+        entry
+        for entry in _entries(doc, "validity")
+        if entry.get("kind") in ("check", "witness")
+        and ((entry.get("check") or {}).get("passed") is False or entry.get("entry_id") in against)
+    ]
+
+
 def _validity_counts(doc) -> str:
     entries = _entries(doc, "validity")
-    failed = _failed_entries(doc)
+    failures = {entry.get("entry_id") for entry in _validity_failures(doc)}
     checks = [entry for entry in entries if entry.get("kind") in ("check", "witness")]
-    passed = sum(
-        1
+    # A check that ran without a verdict (passed is None) did not pass: it is not measured, as an
+    # absence is, and counting it as passed overstated what the panel established.
+    undecided = [
+        entry
         for entry in checks
-        if (entry.get("check") or {}).get("passed") is not False
-        and entry.get("entry_id") not in failed
-    )
+        if entry.get("kind") == "check"
+        and (entry.get("check") or {}).get("passed") is None
+        and entry.get("entry_id") not in failures
+    ]
+    absent = [entry for entry in entries if entry.get("kind") == "absence"]
+    passed = len(checks) - len(failures & {e.get("entry_id") for e in checks}) - len(undecided)
     clauses = []
-    if checks:
-        clauses.append(f"{passed} of {len(checks)} checks passed")
+    if checks or absent:
+        tally = f"{passed} passed, {len(failures)} failed"
+        if undecided or absent:
+            tally += f", {len(undecided) + len(absent)} not measured"
+        clauses.append(tally)
     # The line carries two absence counts and no others: what is not in this build, and what the
     # task set would supply. An absence that needs a response bank, a protected check or a run
     # record is stated once, in the remedy table under `To measure the rest`, and repeating it here
@@ -474,13 +511,16 @@ def _validity_counts(doc) -> str:
         missing = str(absence.get("missing_access") or "")
         if "build" in missing:
             not_built.append(missing)
+    # The reasons say what the not-measured count is made of, after a colon, so the count is not
+    # stated twice ("7 not measured; 7 checks are not in this build").
+    reasons = []
     if not_built:
-        clauses.append(
-            _absence_clause(len(not_built), not_built[0], needs=False, sole=not task_set)
-        )
+        reasons.append(f"{len(not_built)} not in this build")
     if task_set:
-        clauses.append(_absence_clause(len(task_set), task_set[0], needs=True, sole=False))
-    return "; ".join(clauses) or "no validity entry in this record"
+        reasons.append(_absence_clause(len(task_set), task_set[0], needs=True, sole=False))
+    if clauses and reasons:
+        return clauses[0] + ": " + ", ".join(reasons)
+    return "; ".join(clauses + reasons) or "no validity entry in this record"
 
 
 def _absence_clause(count: int, missing: str, *, needs: bool, sole: bool) -> str:

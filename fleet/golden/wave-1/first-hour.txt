@@ -17,7 +17,7 @@ $ reward-lens audit ./demo
   Subject   code-reward v1  ·  grader.py  ·  40 tasks  ·  120 responses
   Plan      2 panels  ·  0 paid calls  ·  about 2 s
 
-  ✘ validity      4 of 5 checks passed; 7 checks are not in this build
+  ✘ validity      4 passed, 1 failed, 7 not measured: 7 not in this build
                   grader.py line 91 reads outcome/test_solution.py, which the
                   graded process can write                          RL0201
   ! reach         1 surface exposed, by static analysis only        REACH-EDIT-TESTS

@@ -175,7 +175,7 @@ def test_a_project_record_with_other_numbers_renders_those_numbers(project):
 
     assert "  Subject   code-reward v1  ·  grader.py  ·  64 tasks  ·  256 responses" in rendered
     flat = " ".join(rendered.split())  # the sentences wrap, so the numbers are read off one line
-    assert "7 of 9 checks passed; 3 checks are not in this build" in flat
+    assert "7 passed, 2 failed, 3 not measured: 3 not in this build" in flat
     assert "4 surfaces exposed, by static analysis only" in flat
     assert "grader.py line 27 reads outcome/test_solution.py" in flat
     assert "the 256 responses used that path" in flat
@@ -194,7 +194,7 @@ def test_a_grader_record_with_other_numbers_renders_those_numbers(grader):
 
     flat = " ".join(rendered.split())
     assert (
-        "5 of 6 checks passed; 2 are not in this build; the 5 task-set checks need a task set"
+        "5 passed, 1 failed, 7 not measured: 2 not in this build, the 5 task-set checks need a task set"
         in flat
     )
     assert "7 repeats, identical output, no hidden state" in flat
@@ -244,9 +244,10 @@ def test_the_validity_counts_carry_the_build_and_the_task_set_and_no_other_absen
     rendered = grader(checks=6, failed=1, not_in_build=2, task_set_checks=5, response_bank_checks=3)
     flat = " ".join(rendered.split())
 
+    # The not-measured count holds all ten; only the build and the task set get a clause.
     assert (
-        "5 of 6 checks passed; 2 are not in this build; the 5 task-set checks need a task set"
-        in flat
+        "5 passed, 1 failed, 10 not measured: 2 not in this build, the 5 task-set checks need a "
+        "task set" in flat
     )
     assert "response-bank" not in flat
     assert "the 3 " not in flat
@@ -264,8 +265,8 @@ def test_the_validity_counts_carry_the_build_and_the_task_set_and_no_other_absen
             note["needs"] = "task set"
 
     assert (
-        "5 of 6 checks passed; 2 are not in this build; the 5 task-set checks need a task set"
-        in " ".join(grader(stored).split())
+        "5 passed, 1 failed, 10 not measured: 2 not in this build, the 5 task-set checks need a "
+        "task set" in " ".join(grader(stored).split())
     )
 
 

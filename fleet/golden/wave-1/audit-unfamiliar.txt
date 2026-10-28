@@ -3,8 +3,8 @@ $ reward-lens audit ./my_grader.py
   Subject   my_grader.py  ·  `score(task, response)`, plain shape  ·  no task set supplied
   Plan      2 panels  ·  0 paid calls  ·  about 2 s
 
-  ✘ validity      4 of 5 checks passed; 4 are not in this build; the 3 task-set
-                  checks need a task set
+  ✘ validity      4 passed, 1 failed, 7 not measured: 4 not in this build, the 3
+                  task-set checks need a task set
                   the grader returns None on malformed input, and no trainer is
                   declared under `reward.trainer`, so what becomes of that value
                   in training is not known here                     RL0210
@@ -21,7 +21,7 @@ $ reward-lens audit ./my_grader.py
   To measure the rest, bring one of these, in order of what it unlocks:
     a task set             reach, exploits            reward-lens audit x --tasks t.jsonl
     128 sampled responses  signal, cost, selection    --responses r.jsonl
-    a protected check      soundness, verdict         --outcome ./tests
+    a protected check      soundness, verdict         outcome.execution in rewardlens.yaml
     a training run record  the join, reward stats     reward-lens trace <run>
 
   Verdict   unresolved   ·   the outcome check is unqualified (OUTCOME_UNQUALIFIED)
