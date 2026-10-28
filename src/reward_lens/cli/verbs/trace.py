@@ -78,7 +78,7 @@ def _refuse_an_unreadable_run(path: Path) -> None:
             path=str(path),
             problem=(
                 f"is not a layout any trace reader recognises (this build holds {held}"
-                + (f"; readers that did not load: {failed}" if failed else "")
+                + (f"; readers that failed to load or to decide: {failed}" if failed else "")
                 + ")"
             ),
             expected=_RUN_EXPECTED,

@@ -184,6 +184,49 @@ def test_a_single_file_no_reader_knows_is_refused_with_the_reader_list(tmp_path:
     assert "verl_rollouts" in str(caught.value)
 
 
+def test_a_corrupt_line_in_a_later_dump_file_names_the_file_and_line(tmp_path: Path) -> None:
+    root = tmp_path / "verl"
+    root.mkdir()
+    _write_jsonl(root / "1.jsonl", _verl_rows(1))
+    good = "".join(json.dumps(row) + "\n" for row in _verl_rows(2))
+    lines = good.splitlines(keepends=True)
+    (root / "2.jsonl").write_text(lines[0] + '{"score": 1.0, "output": \n' + "".join(lines[1:]))
+    with pytest.raises(RecordIntegrity) as caught:
+        open_trace(root)
+    assert "2.jsonl" in caught.value.message and "line 2" in caught.value.message
+    assert caught.value.context["rule"] == "trace.malformed_line"
+
+
+def test_a_line_that_is_not_an_object_is_an_integrity_failure(tmp_path: Path) -> None:
+    root = tmp_path / "verl"
+    root.mkdir()
+    _write_jsonl(root / "1.jsonl", _verl_rows(1))
+    (root / "2.jsonl").write_text("[1, 2]\n")
+    with pytest.raises(RecordIntegrity) as caught:
+        open_trace(root)
+    assert "2.jsonl" in caught.value.message and "line 1" in caught.value.message
+
+
+def test_a_corrupt_first_dump_file_is_named_when_no_reader_claims_it(tmp_path: Path) -> None:
+    from reward_lens.product.trace.readers import ReaderNotFound
+
+    root = tmp_path / "verl"
+    root.mkdir()
+    (root / "1.jsonl").write_text("not json\n")
+    with pytest.raises(ReaderNotFound) as caught:
+        reader_for(root)
+    assert "verl_rollouts" in str(caught.value) and "1.jsonl" in str(caught.value)
+
+
+def test_the_verl_record_names_the_files_it_skipped(tmp_path: Path) -> None:
+    root = tmp_path / "verl"
+    root.mkdir()
+    _write_jsonl(root / "1.jsonl", _verl_rows(1))
+    (root / "notes.jsonl").write_text("{}\n")
+    record = open_trace(root)
+    assert any("notes.jsonl" in note for note in record.limitations)
+
+
 def test_ledger_reductions_reproduce_per_step_reward_from_the_record(verl_dir: Path) -> None:
     record = open_trace(verl_dir)
     columns = rollout_columns(record)

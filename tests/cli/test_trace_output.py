@@ -230,6 +230,19 @@ def test_trace_refuses_dry_run_and_writes_nothing(cli, tmp_path: Path, flag: str
     assert _tree(tmp_path) == before
 
 
+def test_trace_cli_names_the_file_and_line_of_a_corrupt_rollout_dump(cli, tmp_path: Path) -> None:
+    root = tmp_path / "verl"
+    root.mkdir()
+    row = {"input": "p", "output": "o", "score": 1.0, "uid": "a", "step": 1}
+    (root / "1.jsonl").write_text(json.dumps(row) + "\n", encoding="utf-8")
+    (root / "2.jsonl").write_text(json.dumps(row) + "\n{broken\n", encoding="utf-8")
+    result = cli("trace", "verl", "--format", "json", cwd=tmp_path)
+    assert result.exit_code == 4, (result.stdout, result.stderr)
+    assert json.loads(result.stdout)["error"]["code"] == "RL0611"
+    assert "2.jsonl" in result.stderr and "line 2" in result.stderr
+    assert not (root / "assays").exists()
+
+
 def test_trace_envelope_lists_every_hole_the_record_holds(cli, tmp_path: Path) -> None:
     import shutil
 

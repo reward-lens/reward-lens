@@ -40,6 +40,15 @@ _STATEMENT = (
 _NAME = re.compile(r"^(?:step_)?(\d+)\.jsonl(?:\.gz)?$")
 
 
+def skipped_files(path: Path) -> list[str]:
+    """The files in a dump directory whose names are not a veRL dump file's, in name order."""
+    if not path.is_dir():
+        return []
+    return sorted(
+        child.name for child in path.iterdir() if child.is_file() and not _NAME.match(child.name)
+    )
+
+
 def dump_files(path: Path) -> list[tuple[int, Path]]:
     """`(step from the file name, path)` for every dump file at `path`, in step order."""
     if path.is_file():
@@ -142,6 +151,12 @@ class VerlRolloutsReader:
             limitations.append(
                 f"{step_disagreements} rows log a step that differs from their file name; the "
                 "row's own step was used"
+            )
+        skipped = skipped_files(root)
+        if skipped:
+            limitations.append(
+                f"{len(skipped)} files were not read because their names are not N.jsonl or "
+                f"step_N.jsonl[.gz]: {', '.join(skipped)}"
             )
         if not has_advantage:
             limitations.append(

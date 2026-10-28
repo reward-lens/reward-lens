@@ -133,24 +133,48 @@ def number(value: Any) -> float | None:
 
 
 def jsonl_lines(path: Path) -> Iterator[tuple[int, dict[str, Any]]]:
-    """`(line number, object)` for every non-blank line of a `.jsonl` or `.jsonl.gz` file."""
+    """`(line number, object)` for every non-blank line of a `.jsonl` or `.jsonl.gz` file.
+
+    A line that is not a JSON object, or a file that cannot be decoded, is a `RecordIntegrity`
+    failure naming the file and its line (counted from 1), so a corrupt dump is a data error the
+    user can find, not a defect in reward-lens.
+    """
     opener = gzip.open if path.name.endswith(".gz") else open
-    with opener(path, "rt", encoding="utf-8") as handle:
-        for number_, line in enumerate(handle):
-            if line.strip():
-                value = json.loads(line)
+    number_ = -1
+    try:
+        with opener(path, "rt", encoding="utf-8") as handle:
+            for number_, line in enumerate(handle):
+                if not line.strip():
+                    continue
+                try:
+                    value = json.loads(line)
+                except json.JSONDecodeError as error:
+                    raise _malformed(path, number_, f"not JSON ({error.msg})") from None
                 if not isinstance(value, dict):
-                    raise ValueError(f"{path.name}:{number_} is not a JSON object")
+                    raise _malformed(path, number_, "not a JSON object")
                 yield number_, value
+    except (UnicodeDecodeError, EOFError, gzip.BadGzipFile) as error:
+        raise _malformed(path, number_ + 1, f"cannot be decoded ({error})") from None
+
+
+def _malformed(path: Path, number_: int, problem: str) -> Exception:
+    from .errors import RecordIntegrity
+
+    return RecordIntegrity(
+        message=f"{path.name}, line {number_ + 1}: {problem}",
+        remediation="repair or remove that line of the dump, then run the same command again",
+        context={"rule": "trace.malformed_line", "file": path.name, "line": number_ + 1},
+    )
 
 
 def first_object(path: Path) -> dict[str, Any] | None:
-    """The first JSON object in a `.jsonl` or `.jsonl.gz` file, or `None`. Never raises."""
-    try:
-        for _, value in jsonl_lines(path):
-            return value
-    except Exception:  # noqa: BLE001 - a file that cannot be parsed has no opinion
-        return None
+    """The first JSON object in a `.jsonl` or `.jsonl.gz` file, or `None` for an empty one.
+
+    A file that cannot be parsed raises the `RecordIntegrity` of `jsonl_lines`: a reader asked
+    whether it can read such a file says why it cannot decide, and the reader lookup reports that.
+    """
+    for _, value in jsonl_lines(path):
+        return value
     return None
 
 
