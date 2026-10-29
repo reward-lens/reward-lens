@@ -183,9 +183,10 @@ def test_real_short_cpu_trl_training_preserves_rewards_and_measures_overhead(
     from transformers import GPT2Config, GPT2LMHeadModel, PreTrainedTokenizerFast
     from trl import GRPOConfig, GRPOTrainer
 
-    # 1.13.0 is the release this test was first verified on; 1.16.0 is the notebook pin.
+    # 1.13.0 is the release this test was first verified on; 1.16.0 is the notebook pin; 1.17.1
+    # and 1.18.1 are the newer releases the `train` extra admits, each run in a CI job of its own.
     trl_version = importlib.metadata.version("trl")
-    assert trl_version in ("1.13.0", "1.16.0"), trl_version
+    assert trl_version in ("1.13.0", "1.16.0", "1.17.1", "1.18.1"), trl_version
     torch.set_num_threads(1)
     vocab = {"<pad>": 0, "<unk>": 1, "<eos>": 2, "say": 3, "one": 4, "two": 5}
 

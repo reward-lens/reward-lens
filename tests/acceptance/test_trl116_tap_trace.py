@@ -20,6 +20,7 @@ from __future__ import annotations
 
 import json
 import math
+import os
 import pathlib
 import shutil
 from dataclasses import dataclass, field
@@ -68,7 +69,10 @@ def _pinned_model_snapshot() -> pathlib.Path:
         / MODEL_REVISION
     )
     if not snapshot.is_dir():
-        pytest.skip(f"pinned validation model {MODEL}@{MODEL_REVISION} is not in the HF cache")
+        missing = f"pinned validation model {MODEL}@{MODEL_REVISION} is not in the HF cache"
+        if os.environ.get("REWARD_LENS_REQUIRE_REAL_SUBJECTS") == "1":
+            pytest.fail(missing)
+        pytest.skip(missing)
     return snapshot
 
 
@@ -226,6 +230,17 @@ def reopened(trained) -> Any:
     back = api.open_record(saved)
     assert back.assay_id == assay.assay_id
     return back
+
+
+def test_the_run_names_the_trl_it_ran_on_and_that_release_is_tested(record_property, trained):
+    """The file is named for 1.16.0 and runs in the 1.16, 1.17 and 1.18 jobs; say which this was."""
+    from reward_lens.tap.adapters.trl_seams import TESTED_TRL
+
+    record_property("trl_version", trl.__version__)
+    record_property("torch_version", torch.__version__)
+    assert trl.__version__ in TESTED_TRL, trl.__version__
+    seams = trained["run"].lineage.extra["trl_seams"]
+    assert seams["trl_version"] == trl.__version__ and seams["intact"] is True
 
 
 def test_training_ran_and_every_step_generated(trained):

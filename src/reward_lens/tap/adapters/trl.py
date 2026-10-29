@@ -67,10 +67,13 @@ from __future__ import annotations
 
 import bisect
 import math
+import os
 import time
+import warnings
 from dataclasses import dataclass, field
 from typing import TYPE_CHECKING, Any, Callable, Mapping, Sequence
 
+from reward_lens.tap.adapters.trl_seams import SeamReport, verify_trl_seams
 from reward_lens.tap.contract import (
     DEFAULT,
     CallOutcome,
@@ -296,6 +299,7 @@ class TRLTap:
         name: str = "trl",
         loss_telemetry: bool = False,
         loss_telemetry_every: int = 1,
+        strict: bool | None = None,
     ) -> None:
         if max_steps < 1:
             raise ValueError(f"max_steps must be at least 1; got {max_steps}")
@@ -328,6 +332,13 @@ class TRLTap:
         #: Why loss telemetry was not captured, empty while it is (or was never asked for).
         self.loss_telemetry_refusal = ""
         self._loss_steps: dict[int, LossTelemetryStep] = {}
+        #: Refuse at attach a TRL the tap was not tested on, or one that breaks a seam it hooks.
+        #: ``None`` reads ``REWARD_LENS_TAP_STRICT=1`` from the environment.
+        self.strict = (
+            os.environ.get("REWARD_LENS_TAP_STRICT", "") == "1" if strict is None else strict
+        )
+        #: What the installed TRL holds of those seams, read at attach.
+        self.trl_seams: SeamReport | None = None
         #: One ``(first serial, rows, generation step)`` per generation the tap tagged.
         self._loss_generations: list[tuple[int, int, int]] = []
         self._loss_serial = 0
@@ -532,6 +543,13 @@ class TRLTap:
         Returns the trainer, so ``tap.attach(GRPOTrainer(...))`` works as one expression.
         """
         self._trainer = trainer
+        # Strict mode refuses here, before training starts, which is the one place it may raise.
+        report = verify_trl_seams(trainer, strict=self.strict)
+        self.trl_seams = report
+        # The reward seam needs none of the hooked methods, so a broken one is news only to a run
+        # that asked for loss telemetry; an untested release is news to every run.
+        if not report.tested or (self.loss_telemetry and not report.intact):
+            warnings.warn(f"reward-lens tap: {report.summary()}", RuntimeWarning, stacklevel=2)
         try:
             trainer.add_callback(self._build_callback())
             self._attached = True
@@ -539,7 +557,9 @@ class TRLTap:
             self._started_at = time.strftime("%Y-%m-%dT%H:%M:%S", time.gmtime())
         except Exception as exc:
             self._note(exc)
-        if self.loss_telemetry:
+        if self.loss_telemetry and not report.intact:
+            self.loss_telemetry_refusal = f"loss telemetry was not installed: {report.summary()}"
+        elif self.loss_telemetry:
             try:
                 self._install_loss_telemetry(trainer)
             except Exception as exc:
@@ -2034,6 +2054,8 @@ class TRLTap:
             "device": cfg.get("device"),
             "config": {k: v for k, v in cfg.items() if k != "device"},
         }
+        if self.trl_seams is not None:
+            lineage_extra["trl_seams"] = self.trl_seams.as_dict()
         if self.loss_telemetry:
             lineage_extra["trace_metadata"] = {
                 "composition": self._loss_envelope(steps, record_root, str(identifier))

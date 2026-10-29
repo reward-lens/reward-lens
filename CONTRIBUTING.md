@@ -27,8 +27,9 @@ The declared release matrix is `release/validation-matrix.json`. Run test
 directories in separate pytest invocations where their local `conftest` modules
 use direct imports. A missing fixture or collection error is a failure. Build the public inputs described in
 `release/public_inputs/README.md` and set their three explicit environment
-variables before running a profile. The `trl_110` and `trl_113` profiles need
-separate environments with their exact declared TRL versions. Do not run the
+variables before running a profile. The `trl_110`, `trl_113`, `trl_116`,
+`trl_117` and `trl_118` profiles need separate environments with their exact
+declared TRL versions. Do not run the
 entire historical test tree under an arbitrary trainer version.
 
 ```bash

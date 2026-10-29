@@ -86,6 +86,7 @@ reward-lens explain RL0341
 | [RL0704](RL0704.md) | the requested capability needs an extra that is not installed | 5 |
 | [RL0710](RL0710.md) | the reward has a shape this build does not adapt | 5 |
 | [RL0711](RL0711.md) | the provider could not complete the requested operation | 5 |
+| [RL0712](RL0712.md) | the installed TRL is not one the tap was tested on, or lacks a seam it hooks | 5 |
 | [RL0720](RL0720.md) | the requested tracker is unavailable | 5 |
 | [RL0801](RL0801.md) | a decision only you can make is waiting, and there is no terminal to ask on | 3 |
 | [RL0900](RL0900.md) | reward-lens failed internally | 7 |

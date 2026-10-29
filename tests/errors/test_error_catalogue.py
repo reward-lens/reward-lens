@@ -93,6 +93,7 @@ RESERVED_BY_THE_INTERFACES = (
     "RL0704",
     "RL0710",
     "RL0711",
+    "RL0712",
     "RL0720",
     "RL0801",
     "RL0900",

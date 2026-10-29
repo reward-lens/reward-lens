@@ -59,7 +59,8 @@ def _pinned_cpu_route():
     from trl import GRPOConfig, GRPOTrainer
 
     fixture = _fixture()
-    assert importlib.metadata.version("trl") == "1.10.0"
+    if importlib.metadata.version("trl") != "1.10.0":
+        pytest.skip("the pinned short fork is a TRL 1.10.0 fixture; it runs in the trl_110 job")
     torch.set_num_threads(int(fixture["limits"]["cpu_threads"]))
     random.seed(int(fixture["seed"]))
     np.random.seed(int(fixture["seed"]))

@@ -16,8 +16,11 @@ The four positive profiles cover distinct environments:
   with TRL 1.10.0, which their execution and restoration contracts require.
 - `trl_113`: the matched bare/tapped CPU trainer conformance test on Python 3.11
   with TRL 1.13.0. It uses random weights and a local tokenizer.
+- `trl_116`, `trl_117`, `trl_118`: the tap suite and the tap-and-trace acceptance
+  tests on Python 3.11 with TRL 1.16.0, 1.17.1 and 1.18.1, training the pinned
+  tiny Qwen3 model on CPU; `trl_116` adds the PEFT controlled-update test.
 
-All four profiles are required. Tests are grouped into separate pytest
+All seven profiles are required. Tests are grouped into separate pytest
 processes to keep local `conftest` imports and duplicate historical module
 basenames from colliding. `REWARD_LENS_EXIT_CHECK=1` enables the unconditional
 shipped-asset assertions; `REWARD_LENS_SLOW=1` enables whole-record schema

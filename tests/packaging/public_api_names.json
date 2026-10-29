@@ -649,6 +649,7 @@
 "reward_lens.tap.adapters.trl": ["DEFAULT_MAX_STEPS", "EXTRA_COLUMN", "METRIC_NAMES", "Skipped", "StepBucket", "TRLRunHandle", "TRLTap"],
 "reward_lens.tap.adapters.trl_contract": ["ContractSources", "ContractTRLTap", "EmitReport", "MappingSources"],
 "reward_lens.tap.adapters.trl_forecast": ["ForecastCallback", "METHODS", "MonitorSpec", "STATISTICS"],
+"reward_lens.tap.adapters.trl_seams": ["INPUT_KEYS", "METRIC_KEYS", "SEAMS", "SeamReport", "TESTED_TRL", "TapSeamError", "installed_trl_version", "verify_trl_seams"],
 "reward_lens.tap.adapters.trl_signature": ["EXPECTED", "SignatureDrift", "declared", "verify"],
 "reward_lens.tap.adapters.verifiers": ["BACKFILL_SITE", "CONVERTER_FINDINGS", "ConversionReport", "NOT_FILLED", "SCORE_GROUP_SITE", "SILENT_ZERO_SITE", "STEP_FIELD_MAP", "TOKEN_FIELDS", "TOKEN_FIELD_MAP", "TRAJECTORY_STEP_FIELDS", "VERIFIERS_COMMIT", "VerifiersConverter", "convert_trajectory", "estimator_spec", "group_by_trajectory", "score_tree"],
 "reward_lens.tap.contract": ["BreachKind", "CallOutcome", "DEFAULT", "GraderCall", "InstrumentEffect", "RECORD_FOOTPRINT_BYTES", "ReturnKind", "ReturnShape", "RunHandle", "SimpleRun", "TapBreach", "TapBudget", "classify_return", "is_sentinel", "quantile"],

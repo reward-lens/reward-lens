@@ -63,7 +63,15 @@ def _matrix() -> dict:
     assert data["schema"] == "reward-lens.release-validation/1"
     pyproject = tomllib.loads((REPO / "pyproject.toml").read_text(encoding="utf-8"))
     assert data["version"] == pyproject["project"]["version"]
-    assert set(data["profiles"]) == {"dev", "all_extras", "trl_110", "trl_113"}
+    assert set(data["profiles"]) == {
+        "dev",
+        "all_extras",
+        "trl_110",
+        "trl_113",
+        "trl_116",
+        "trl_117",
+        "trl_118",
+    }
     return data
 
 
@@ -349,11 +357,23 @@ def test_the_release_suites_exist_and_cover_all_tests() -> None:
     assert _profile("trl_113")["python"] == ["3.11"]
     assert _suite_paths("trl_110") == ["tests/learning", "tests/product/compare"]
     assert _suite_paths("trl_113") == ["tests/tap"]
+    acceptance = [
+        "tests/acceptance/test_trl116_loss_types.py",
+        "tests/acceptance/test_trl116_tap_trace.py",
+        "tests/tap",
+    ]
+    for profile in ("trl_116", "trl_117", "trl_118"):
+        assert _profile(profile)["python"] == ["3.11"]
+    assert _suite_paths("trl_116") == [*acceptance, "tests/learning/test_swap_trl116_peft.py"]
+    assert _suite_paths("trl_117") == acceptance
+    assert _suite_paths("trl_118") == acceptance
     assert "tests/product/compare" not in _suite_paths("dev")
     assert "tests/product/compare" not in _suite_paths("all_extras")
 
 
-@pytest.mark.parametrize("profile", ["dev", "all_extras", "trl_110", "trl_113"])
+@pytest.mark.parametrize(
+    "profile", ["dev", "all_extras", "trl_110", "trl_113", "trl_116", "trl_117", "trl_118"]
+)
 def test_declared_group_reaches_every_unguarded_import(profile: str) -> None:
     """The CI install for each profile must collect its exact suite list."""
     closure = _reachable(tuple(_profile(profile)["extras"]))

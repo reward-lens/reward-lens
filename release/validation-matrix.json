@@ -379,6 +379,49 @@
       "suites": [
         "tests/tap"
       ]
+    },
+    "trl_116": {
+      "python": [
+        "3.11"
+      ],
+      "extras": [
+        "all"
+      ],
+      "scan": "all_python",
+      "suites": [
+        "tests/acceptance/test_trl116_loss_types.py",
+        "tests/acceptance/test_trl116_tap_trace.py",
+        "tests/tap",
+        "tests/learning/test_swap_trl116_peft.py"
+      ]
+    },
+    "trl_117": {
+      "python": [
+        "3.11"
+      ],
+      "extras": [
+        "all"
+      ],
+      "scan": "all_python",
+      "suites": [
+        "tests/acceptance/test_trl116_loss_types.py",
+        "tests/acceptance/test_trl116_tap_trace.py",
+        "tests/tap"
+      ]
+    },
+    "trl_118": {
+      "python": [
+        "3.11"
+      ],
+      "extras": [
+        "all"
+      ],
+      "scan": "all_python",
+      "suites": [
+        "tests/acceptance/test_trl116_loss_types.py",
+        "tests/acceptance/test_trl116_tap_trace.py",
+        "tests/tap"
+      ]
     }
   },
   "non_release_research_tests": [

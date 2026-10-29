@@ -17,6 +17,7 @@ from __future__ import annotations
 
 import dataclasses
 import math
+import os
 import pathlib
 from typing import Any
 
@@ -85,7 +86,10 @@ def _pinned_model_snapshot() -> pathlib.Path:
         / MODEL_REVISION
     )
     if not snapshot.is_dir():
-        pytest.skip(f"pinned validation model {MODEL}@{MODEL_REVISION} is not in the HF cache")
+        missing = f"pinned validation model {MODEL}@{MODEL_REVISION} is not in the HF cache"
+        if os.environ.get("REWARD_LENS_REQUIRE_REAL_SUBJECTS") == "1":
+            pytest.fail(missing)
+        pytest.skip(missing)
     return snapshot
 
 

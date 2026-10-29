@@ -1229,6 +1229,21 @@ _SPECS: tuple[ErrorSpec, ...] = (
         context_keys=("provider", "operation", "detail"),
     ),
     _spec(
+        "RL0712",
+        "the installed TRL is not one the tap was tested on, or lacks a seam it hooks",
+        "strict tapping refused TRL {trl_version}: {detail}",
+        [
+            "install a TRL release the tap was tested on (1.13.0, 1.16.0, 1.17.1 or 1.18.1), "
+            "check which one the environment holds, then start the training again: run: "
+            "reward-lens doctor",
+            "or tap without strict mode (TRLTap(strict=False), with REWARD_LENS_TAP_STRICT unset) "
+            "to record the run with this report in its lineage and loss telemetry declined on a "
+            "broken seam",
+        ],
+        5,
+        context_keys=("trl_version", "detail"),
+    ),
+    _spec(
         "RL0720",
         "the requested tracker is unavailable",
         (
@@ -1529,6 +1544,11 @@ _LONG_FORMS: dict[str, tuple[str, dict[int, str]]] = {
     "RL0711": (
         "the provider the message names could not complete the requested operation, and the "
         "message says what happened",
+        {},
+    ),
+    "RL0712": (
+        "the tap was asked to run strictly, and the installed TRL is either a release its tests "
+        "never ran on or has changed a trainer method the tap hooks; the message names which",
         {},
     ),
     "RL0801": (
