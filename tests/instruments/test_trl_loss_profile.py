@@ -121,18 +121,22 @@ def test_a_loss_off_by_one_percent_fails(loss_type: str) -> None:
 
 def test_sequence_level_ratios_are_the_rows_mean_log_ratio() -> None:
     seq = tuple(replace(t, importance_ratio=R0 if t.row_id == "row-0" else R1) for t in _tokens())
-    # Same per-token log ratios within each row, so the sequence ratio equals the token one;
-    # a token ratio that is not the row's mean is refused.
+    # Same per-token log ratios within each row, so the sequence ratio equals the token one and a
+    # faithful record agrees.
     rebuilt = composition.reconstruct_scalar_loss(
         _record("grpo", EXPECTED["grpo"], importance_sampling_level="sequence", tokens=seq)
     )
     assert rebuilt.steps[0].agreement is True
+    assert rebuilt.steps[0].ratio_disagreement == ""
+    # Row 1's log ratios now average -0.4, so its recorded ratio exp(-0.3) is not the row's mean:
+    # the step is checked and disagrees, naming the row, rather than being left unchecked.
     skewed = seq[:2] + (replace(seq[2], old_log_probability=seq[2].log_probability + 0.5),)
     rebuilt = composition.reconstruct_scalar_loss(
         _record("grpo", EXPECTED["grpo"], importance_sampling_level="sequence", tokens=skewed)
     )
-    assert not rebuilt.steps[0].available
-    assert "importance ratio" in rebuilt.steps[0].reason
+    assert rebuilt.steps[0].available
+    assert rebuilt.steps[0].agreement is False
+    assert "importance ratio of row 'row-1'" in rebuilt.steps[0].ratio_disagreement
 
 
 @pytest.mark.parametrize(
