@@ -128,7 +128,14 @@ def grader(prompts, completions, completion_ids, **kwargs):
     return [len(c) / 10.0 for c in completions]
 
 
-def drive(tap: TRLTap, trainer: FakeTrainer, *, steps: int, rows: int = 4):
+def drive(
+    tap: TRLTap,
+    trainer: FakeTrainer,
+    *,
+    steps: int,
+    rows: int = 4,
+    train_metrics: dict | None = None,
+):
     """Run the whole loop by hand: wrap, attach, call the grader, fire the callbacks."""
     wrapped = tap.wrap(grader)
     tap.attach(trainer)
@@ -147,7 +154,7 @@ def drive(tap: TRLTap, trainer: FakeTrainer, *, steps: int, rows: int = 4):
         trainer._logs["prompt"] = prompts
         trainer._logs["completion"] = completions
         trainer._logs["advantages"] = [0.5, -0.5] * (rows // 2)
-        trainer._metrics["train"] = {"entropy": [1.25], "kl": [0.01]}
+        trainer._metrics["train"] = dict(train_metrics or {"entropy": [1.25], "kl": [0.01]})
         callback.on_step_end(trainer.args, state, None)
         callback.on_log(trainer.args, state, None, logs={"grad_norm": 0.3, "learning_rate": 1e-6})
     callback.on_train_end(trainer.args, FakeState(steps), None)
@@ -521,6 +528,20 @@ def test_the_estimator_spec_is_read_off_the_config():
     assert spec.kl_coefficient == pytest.approx(0.04)
     assert spec.advantage_whitening is False
     assert spec.off_policy_correction == "token"
+
+
+def test_the_clip_fraction_falls_back_to_the_region_key_trl_writes_from_1_16():
+    """TRL 1.16 and later log only ``clip_ratio/*``; 1.13 also logged a plain ``clip_ratio``."""
+    newer = TRLTap(run_id="fake", budget=GENEROUS)
+    drive(newer, FakeTrainer(), steps=1, train_metrics={"clip_ratio/region_mean": [0.125]})
+    (step,) = tuple(newer.finish().steps)
+    assert step.optimizer.clip_fraction == pytest.approx(0.125)
+    assert step.optimizer.extra["clip_ratio/region_mean"] == pytest.approx(0.125)
+    older = TRLTap(run_id="fake", budget=GENEROUS)
+    both = {"clip_ratio": [0.5], "clip_ratio/region_mean": [0.125]}
+    drive(older, FakeTrainer(), steps=1, train_metrics=both)
+    (step,) = tuple(older.finish().steps)
+    assert step.optimizer.clip_fraction == pytest.approx(0.5)
 
 
 def test_the_optimizer_telemetry_reaches_the_step():

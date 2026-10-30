@@ -1364,7 +1364,11 @@ class TRLTap:
                     optimizer=OptimizerTelemetry(
                         grad_norm_clipped=b.metrics.get("grad_norm"),
                         grad_norm_unclipped=None,
-                        clip_fraction=b.metrics.get("clip_ratio"),
+                        # TRL 1.16 and later log only the ``clip_ratio/*`` family; the region
+                        # mean is the share of tokens whose ratio either clip bound cut.
+                        clip_fraction=b.metrics.get(
+                            "clip_ratio", b.metrics.get("clip_ratio/region_mean")
+                        ),
                         kl_to_ref=b.metrics.get("kl"),
                         kl_to_previous=None,
                         entropy=b.metrics.get("entropy"),
