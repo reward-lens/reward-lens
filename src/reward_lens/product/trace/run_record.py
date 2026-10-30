@@ -290,6 +290,7 @@ class RunRecordReader:
             depends_on=("digest:training_semantics", "digest:samples", "digest:policy"),
             framework=getattr(lineage, "framework", "") or "",
             framework_version=getattr(lineage, "framework_version", "") or "",
+            limitations=tap_limitations(run),
             integrity=results,
             convenience={
                 "unit_weighted_component_sum": Series(
@@ -858,6 +859,26 @@ def _grader_source(run: Any) -> Mapping[str, str] | None:
         if isinstance(value, str) and value:
             source[key] = value
     return source if source["component_fingerprint"] else None
+
+
+def tap_limitations(run: Any) -> tuple[str, ...]:
+    """What the tap said went wrong while it recorded this run, as record limitations.
+
+    ``lineage.extra["tap_problems"]`` holds the tap's own sentences; a record written before the
+    tap reported them still says whether it was ever attached.
+    """
+    extra = getattr(getattr(run, "lineage", None), "extra", None) or {}
+    if not isinstance(extra, Mapping):
+        return ()
+    problems = extra.get("tap_problems")
+    if isinstance(problems, (list, tuple)) and problems:
+        return tuple(f"the tap reported: {problem}" for problem in problems)
+    if extra.get("attached") is False:
+        return (
+            "the tap reported: it was never attached to the trainer, so no step boundary, "
+            "metric or gradient presence was recorded",
+        )
+    return ()
 
 
 READER = RunRecordReader()

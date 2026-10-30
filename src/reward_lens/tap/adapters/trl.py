@@ -68,6 +68,7 @@ from __future__ import annotations
 import bisect
 import math
 import os
+import sys
 import time
 import warnings
 from dataclasses import dataclass, field
@@ -796,6 +797,9 @@ class TRLTap:
                     restore = outer._spy_per_token_logps(trainer, captured)
             except Exception as exc:
                 outer._note(exc)
+                outer._refuse_loss_telemetry(
+                    f"the per-token log-probability spy raised {type(exc).__name__}: {exc}"
+                )
                 restore = None
             try:
                 loss = original_loss(
@@ -811,9 +815,7 @@ class TRLTap:
                     except Exception as exc:
                         outer._note(exc)
             if restore is not None:
-                outer._guarded(
-                    outer._record_loss_call, trainer, inputs, captured, loss, num_items_in_batch
-                )
+                outer._record_loss_safely(trainer, inputs, captured, loss, num_items_in_batch)
             return loss
 
         trainer._generate_and_score_completions = generate
@@ -865,6 +867,44 @@ class TRLTap:
                 vars(trainer).pop(name, None)
 
         return restore
+
+    def _record_loss_safely(
+        self, trainer: Any, inputs: Any, captured: list[Any], loss: Any, items: Any
+    ) -> None:
+        """Record one micro-batch; a failure refuses the run's telemetry rather than leaving a gap.
+
+        A micro-batch missing from a step would make its rebuilt loss disagree with TRL's for a
+        reason that is the tap's, not the trainer's, so the whole telemetry goes.
+        """
+        try:
+            self._record_loss_call(trainer, inputs, captured, loss, items)
+        except Exception as exc:
+            self._note(exc)
+            self._refuse_loss_telemetry(
+                f"recording a micro-batch's loss raised {type(exc).__name__}: {exc}"
+            )
+
+    def tap_problems(self) -> list[str]:
+        """What went wrong inside the tap, in sentences, or an empty list.
+
+        The tap never raises into training, so these are the only trace of a failure: an attach
+        that did not take, exceptions it swallowed, and loss telemetry it refused.
+        """
+        problems: list[str] = []
+        if not self._attached:
+            problems.append(
+                "the tap was never attached to the trainer, so no step boundary, metric or "
+                "gradient presence was recorded"
+            )
+        if self.adapter_exceptions:
+            plural = "" if self.adapter_exceptions == 1 else "s"
+            problems.append(
+                f"the tap caught {self.adapter_exceptions} exception{plural}: "
+                + "; ".join(self.adapter_exception_keys)
+            )
+        if self.loss_telemetry and self.loss_telemetry_refusal:
+            problems.append(self.loss_telemetry_refusal)
+        return problems
 
     def _refuse_loss_telemetry(self, reason: str) -> None:
         """Stop recording loss telemetry for this run and drop what was recorded under it."""
@@ -2056,6 +2096,12 @@ class TRLTap:
         }
         if self.trl_seams is not None:
             lineage_extra["trl_seams"] = self.trl_seams.as_dict()
+        problems = self.tap_problems()
+        if problems:
+            lineage_extra["tap_problems"] = problems
+            message = "reward-lens tap: " + "; ".join(problems)
+            warnings.warn(message, RuntimeWarning, stacklevel=2)
+            sys.stderr.write(message + "\n")
         if self.loss_telemetry:
             lineage_extra["trace_metadata"] = {
                 "composition": self._loss_envelope(steps, record_root, str(identifier))
