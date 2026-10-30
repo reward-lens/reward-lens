@@ -103,3 +103,18 @@ def test_a_refusal_survives_a_later_matching_micro_batch() -> None:
     _record(tap, trainer, _trl_dapo_loss())
     assert tap.loss_telemetry_refusal
     assert tap._loss_steps == {}
+
+
+def test_vespo_under_vllm_importance_sampling_is_refused_before_any_loss_is_rebuilt() -> None:
+    """TRL 1.18 masks VESPO's tokens by the vLLM ratio (``token_mask``), which the tap does not
+    rebuild. That ratio reaches the batch only with ``use_vllm`` and the correction on, and there
+    the tap refuses the telemetry, so a faithful run cannot be called a disagreement."""
+    from reward_lens.tap.adapters.trl import _loss_telemetry_refusal
+
+    trainer = _trainer()
+    trainer.loss_type = "vespo"
+    trainer.get_gamma_weights = lambda **kwargs: None
+    assert "vespo" not in _loss_telemetry_refusal(trainer)
+    trainer.use_vllm = True
+    trainer.vllm_importance_sampling_correction = True
+    assert "vespo folds the vLLM importance-sampling ratio" in _loss_telemetry_refusal(trainer)
