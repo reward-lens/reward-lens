@@ -23,10 +23,11 @@ by the caller, and a table read with neither half declared refuses with RL0610.
 from __future__ import annotations
 
 import importlib
+import json
 import math
 from dataclasses import dataclass, field
 from pathlib import Path
-from typing import Any, Mapping, Sequence
+from typing import Any, Callable, Mapping, Sequence
 
 from reward_lens.core.extras import ExtraRequiredError, require_extra
 from reward_lens.product.trace.errors import RecordIncomplete
@@ -241,7 +242,7 @@ def read_completions(
             + ", ".join(middle),
             context={"series": ["reward_recorded"], "columns": list(middle), "source": str(target)},
         )
-    rows = tuple(table.to_pylist())
+    rows = _decoded_rows(table, target)
     return CompletionsTable(
         path=str(target),
         columns=columns,
@@ -251,6 +252,66 @@ def read_completions(
         weights=dict(weights or {}),
         engine="pyarrow",
     )
+
+
+def _json_decoder(arrow_type: Any) -> Callable[[Any], Any] | None:
+    """A function that decodes the JSON-typed parts of one value of `arrow_type`, or ``None``.
+
+    TRL 1.17 and later write the table through ``datasets`` with ``on_mixed_types="use_json"``,
+    which stores a field of mixed type, at any depth, as Arrow JSON text.
+    """
+    pa = importlib.import_module("pyarrow")
+    if getattr(arrow_type, "extension_name", None) == "arrow.json":
+        return lambda value: None if value is None else json.loads(value)
+    if pa.types.is_list(arrow_type) or pa.types.is_large_list(arrow_type):
+        item = _json_decoder(arrow_type.value_type)
+        if item is None:
+            return None
+        return lambda value: None if value is None else [item(part) for part in value]
+    if pa.types.is_struct(arrow_type):
+        fields = {}
+        for index in range(arrow_type.num_fields):
+            child = arrow_type.field(index)
+            decode = _json_decoder(child.type)
+            if decode is not None:
+                fields[child.name] = decode
+        if not fields:
+            return None
+        return lambda value: (
+            None
+            if value is None
+            else {key: fields[key](part) if key in fields else part for key, part in value.items()}
+        )
+    return None
+
+
+def _decoded_rows(table: Any, target: Path) -> tuple[dict[str, Any], ...]:
+    """The table's rows, with every JSON-typed field decoded to the value TRL logged."""
+    rows = tuple(table.to_pylist())
+    decoders = {
+        field.name: decode
+        for field in table.schema
+        if (decode := _json_decoder(field.type)) is not None
+    }
+    if not decoders:
+        return rows
+    decoded = []
+    for number, row in enumerate(rows):
+        out = dict(row)
+        for name, decode in decoders.items():
+            try:
+                out[name] = decode(row.get(name))
+            except ValueError as error:
+                raise RecordIncomplete(
+                    message=(
+                        f"{target}: row {number}, column {name}, is stored as JSON but does not "
+                        f"parse ({error})"
+                    ),
+                    remediation="repair or regenerate the completions file, then read it again",
+                    context={"series": ["reward_recorded"], "source": str(target), "column": name},
+                ) from None
+        decoded.append(out)
+    return tuple(decoded)
 
 
 def read_directory(
