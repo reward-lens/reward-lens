@@ -1470,3 +1470,31 @@ def test_a_disagreeing_check_rejects_and_names_the_check(tmp_path: Path, monkeyp
     assert identity.result["negative_loss"] == pytest.approx(-0.5)
     assert assay.decision.state == "rejected"
     assert "blocking_finding:trace.composition.applied_weight.step_0" in assay.decision.reasons
+
+
+def test_a_declared_group_column_is_scoped_to_its_step(tmp_path: Path) -> None:
+    """The same prompt id at two steps is two groups, as veRL and EleutherAI key them."""
+    for step in (0, 1):
+        _write_completions(tmp_path / "completions", step=step, rows=4, extra={"pid": ["p0"] * 4})
+    reader = next(item for item in discover() if item.name == "trl_completions")
+    record = reader.read(
+        tmp_path,
+        policy="permissive",
+        reward_functions=("length_reward", "format_reward"),
+        extra_columns=("pid",),
+        group_column="pid",
+    )
+    assert sorted({row.group_id for row in record.rows}) == ["0:p0", "1:p0"]
+
+
+def test_a_group_size_without_a_group_column_is_refused(tmp_path: Path) -> None:
+    _write_completions(tmp_path / "completions", rows=4)
+    reader = next(item for item in discover() if item.name == "trl_completions")
+    with pytest.raises(RecordIncomplete, match="no column names the groups") as caught:
+        reader.read(
+            tmp_path,
+            policy="permissive",
+            reward_functions=("length_reward", "format_reward"),
+            group_size=4,
+        )
+    assert "--group-column" in caught.value.remediation

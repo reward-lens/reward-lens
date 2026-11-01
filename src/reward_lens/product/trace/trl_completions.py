@@ -16,6 +16,7 @@ from typing import Any, Mapping, Sequence
 
 from reward_lens.record.convert import trl_parquet
 
+from .errors import RecordIncomplete
 from .integrity import CheckInput, enforce
 from .record import (
     SERIES_NAMES,
@@ -59,6 +60,18 @@ class TrlCompletionsReader:
         group_size: int | None = None,
     ) -> TraceRecord:
         root = Path(path)
+        if group_size is not None and not group_column:
+            raise RecordIncomplete(
+                message=(
+                    f"a group size of {group_size} was declared for {root}, but no column names "
+                    "the groups, so no row belongs to one"
+                ),
+                remediation=(
+                    "pass --group-column with the column that holds each row's group, or drop "
+                    "--group-size"
+                ),
+                context={"series": ["advantage"], "source": str(root)},
+            )
         tables = trl_parquet.read_directory(
             root,
             reward_functions=reward_functions,
@@ -83,11 +96,14 @@ class TrlCompletionsReader:
                 for name in names:
                     per_component[name].append(values[name])
                 group = raw.get(group_column) if group_column else None
+                step = int(raw.get("step", 0))
                 rows.append(
                     TraceRow(
                         index=index,
-                        step=int(raw.get("step", 0)),
-                        group_id=None if group is None else str(group),
+                        step=step,
+                        # Scoped to the step, as veRL and EleutherAI groups are: a prompt id
+                        # that recurs at a later step names a new group there.
+                        group_id=None if group is None else f"{step}:{group}",
                         row_id=f"{Path(table.path).name}:{position}",
                         components=values,
                         reward_recorded=totals[position],
