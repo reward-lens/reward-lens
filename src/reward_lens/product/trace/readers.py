@@ -105,15 +105,22 @@ def reader_for(path: Any, *, name: str | None = None) -> Reader:
                 return reader
         except Exception as failure:  # noqa: BLE001 - a reader that cannot answer has no opinion
             import_failures[reader.name] = f"{type(failure).__name__}: {failure}"
+    loaded = {reader.name for reader in readers}
     undecided = "".join(
-        f"; {reader.name} could not decide: {import_failures[reader.name]}"
-        for reader in readers
-        if reader.name in import_failures
+        f"; {name} could not decide: {why}"
+        for name, why in import_failures.items()
+        if name in loaded
+    )
+    unloaded = "".join(
+        f"; {name.rsplit('.', 1)[-1]} failed to import: {why}"
+        for name, why in import_failures.items()
+        if name not in loaded
     )
     raise ReaderNotFound(
         f"no reader in this build recognises {candidate}; this build holds "
         + _names(readers)
         + undecided
+        + unloaded
     )
 
 

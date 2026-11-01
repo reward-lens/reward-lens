@@ -432,3 +432,26 @@ def test_eleuther_incomplete_group_is_refused_under_strict(tmp_path: Path) -> No
     record = READER.read(run, policy="permissive")
     failed = {result.rule for result in record.integrity if not result.passed}
     assert failed == {"trace.incomplete_group"}
+
+
+def test_a_reader_that_failed_to_import_is_named_when_nothing_recognises_a_path(
+    tmp_path: Path, monkeypatch
+) -> None:
+    import importlib
+
+    from reward_lens.product.trace import readers as trace_readers
+
+    real_import = importlib.import_module
+
+    def broken(name, *args, **kwargs):
+        if name.endswith(".verl_rollouts"):
+            raise ImportError("a dependency of this reader is missing")
+        return real_import(name, *args, **kwargs)
+
+    monkeypatch.setattr(trace_readers.importlib, "import_module", broken)
+    (tmp_path / "notes.txt").write_text("nothing a reader knows\n")
+    with pytest.raises(trace_readers.ReaderNotFound) as caught:
+        trace_readers.reader_for(tmp_path)
+    message = str(caught.value)
+    assert "verl_rollouts" in message and "ImportError" in message
+    assert "a dependency of this reader is missing" in message
