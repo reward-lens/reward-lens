@@ -155,6 +155,39 @@ def test_verl_native_dump_without_advantage(tmp_path: Path) -> None:
     assert {row.step for row in record.rows} == {3}
 
 
+def test_a_path_two_readers_claim_is_read_by_the_first_and_says_so(
+    tmp_path: Path, monkeypatch
+) -> None:
+    from reward_lens import api
+    from reward_lens.product.trace import readers as trace_readers
+
+    root = tmp_path / "verl"
+    root.mkdir()
+    _write_jsonl(root / "1.jsonl", _verl_rows(1))
+    real = trace_readers.discover()
+    verl = next(reader for reader in real if reader.name == "verl_rollouts")
+
+    class Rival:
+        name = "zz_rival"
+
+        def can_read(self, path):
+            return True
+
+        def read(self, path, **kwargs):  # pragma: no cover - never chosen, it sorts last
+            raise AssertionError("the first claimant in name order is used")
+
+    monkeypatch.setattr(trace_readers, "discover", lambda package=None: (*real, Rival()))
+    assert trace_readers.claimants(root) == ("verl_rollouts", "zz_rival")
+    record = api.trace(api.TraceRequest(run=str(root), offline=True))
+    reconstruction = next(
+        e for e in record.measurement.trace if e.entry_id == "trace.reconstruction"
+    )
+    assert any("zz_rival" in line and "--reader" in line for line in reconstruction.limitations), (
+        reconstruction.limitations
+    )
+    assert verl.can_read(root)
+
+
 def test_verl_reader_ignores_files_it_does_not_recognise(tmp_path: Path) -> None:
     from reward_lens.product.trace.verl_rollouts import READER
 

@@ -12,6 +12,7 @@ root help, because `cli/availability.py` reads that pointer table and looks for 
 
 from __future__ import annotations
 
+import dataclasses
 import time
 from pathlib import Path
 from typing import Any
@@ -41,7 +42,15 @@ from .integrity import (
     require_series,
     rows_digest,
 )
-from .readers import PACKAGE, Reader, ReaderNotFound, discover, import_failures, reader_for
+from .readers import (
+    PACKAGE,
+    Reader,
+    ReaderNotFound,
+    claimants,
+    discover,
+    import_failures,
+    reader_for,
+)
 from .record import (
     SERIES_NAMES,
     CompositionTelemetry,
@@ -137,8 +146,9 @@ def run(request: Any, *, project: Any = None, sandbox: Any = None) -> Any:
         if not here.exists():
             unread.append(f"nothing exists at {here}")
             continue
+        chosen = getattr(request, "reader", None)
         try:
-            found = reader_for(here)
+            found = reader_for(here, name=chosen)
         except ReaderNotFound as why:
             unread.append(str(why))
             continue
@@ -170,6 +180,17 @@ def run(request: Any, *, project: Any = None, sandbox: Any = None) -> Any:
         record = found.read(
             here, policy=getattr(request, "read_policy", "strict"), **trl_declarations
         )
+        others = () if chosen else tuple(n for n in claimants(here) if n != found.name)
+        if others:
+            record = dataclasses.replace(
+                record,
+                limitations=(
+                    *record.limitations,
+                    f"{1 + len(others)} readers recognise this input ({found.name}, "
+                    f"{', '.join(others)}); {found.name} read it, being first in name order. "
+                    "Pass --reader to choose another",
+                ),
+            )
         root = here
         break
 

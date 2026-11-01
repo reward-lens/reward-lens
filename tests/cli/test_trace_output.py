@@ -301,6 +301,47 @@ def test_trace_refuses_dry_run_and_writes_nothing(cli, tmp_path: Path, flag: str
     assert _tree(tmp_path) == before
 
 
+def _verl_dump(root: Path) -> Path:
+    root.mkdir()
+    rows = [
+        {"input": "p", "output": f"o{i}", "score": float(i), "uid": "a", "step": 1}
+        for i in range(4)
+    ]
+    (root / "1.jsonl").write_text("".join(json.dumps(r) + "\n" for r in rows), encoding="utf-8")
+    return root
+
+
+def test_trace_reader_flag_reads_with_the_named_reader(cli, tmp_path: Path) -> None:
+    run = _verl_dump(tmp_path / "verl")
+    result = cli("trace", "verl", "--reader", "verl_rollouts", "--format", "json", cwd=tmp_path)
+    assert result.exit_code != 4, (result.stdout, result.stderr)
+    document = json.loads(result.stdout)
+    record = json.loads((run / document["artifacts"]["assay"]).read_text("utf-8"))
+    (reconstruction,) = [
+        e for e in record["measurement"]["trace"] if e["entry_id"] == "trace.reconstruction"
+    ]
+    assert '"reader": "verl_rollouts"' in json.dumps(reconstruction)
+
+
+def test_trace_reader_flag_refuses_an_unknown_name_and_lists_the_readers(
+    cli, tmp_path: Path
+) -> None:
+    _verl_dump(tmp_path / "verl")
+    result = cli("trace", "verl", "--reader", "nosuch", "--format", "json", cwd=tmp_path)
+    assert result.exit_code == 4, (result.stdout, result.stderr)
+    joined = " ".join(result.stderr.split())
+    assert "nosuch" in joined and "verl_rollouts" in joined and "run_record" in joined
+
+
+def test_trace_reader_flag_refuses_a_reader_that_does_not_recognise_the_input(
+    cli, tmp_path: Path
+) -> None:
+    _verl_dump(tmp_path / "verl")
+    result = cli("trace", "verl", "--reader", "run_record", "--format", "json", cwd=tmp_path)
+    assert result.exit_code == 4, (result.stdout, result.stderr)
+    assert "run_record" in " ".join(result.stderr.split())
+
+
 def test_trace_cli_names_the_file_and_line_of_a_corrupt_rollout_dump(cli, tmp_path: Path) -> None:
     root = tmp_path / "verl"
     root.mkdir()

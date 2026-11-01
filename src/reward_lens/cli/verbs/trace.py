@@ -47,7 +47,7 @@ _RUN_EXPECTED = (
 )
 
 
-def _refuse_an_unreadable_run(path: Path) -> None:
+def _refuse_an_unreadable_run(path: Path, reader: str | None = None) -> None:
     """Refuse a run that is not there, or that no reader recognises, before anything is written.
 
     Both are usage errors (exit 4) on the command line. The Python API keeps its sealed absence
@@ -67,6 +67,9 @@ def _refuse_an_unreadable_run(path: Path) -> None:
             command="trace",
         )
     # The engine's own reader lookup, so that the choice made here is the one `api.trace` makes.
+    if reader is not None:
+        _refuse_an_unknown_or_unwilling_reader(engine, path, reader)
+        return
     try:
         engine.reader_for(path)
     except engine.ReaderNotFound:
@@ -84,6 +87,34 @@ def _refuse_an_unreadable_run(path: Path) -> None:
             expected=_RUN_EXPECTED,
             command="trace",
         ) from None
+
+
+def _refuse_an_unknown_or_unwilling_reader(engine, path: Path, reader: str) -> None:
+    import click
+
+    held = engine.discover()
+    names = ", ".join(one.name for one in held) or "none"
+    failed = "; ".join(f"{name}: {why}" for name, why in engine.import_failures.items())
+    found = next((one for one in held if one.name == reader), None)
+    if found is None:
+        raise click.BadParameter(
+            f"no trace reader is named {reader!r}; this build holds {names}"
+            + (f"; readers that failed to load: {failed}" if failed else ""),
+            param_hint="--reader",
+        )
+    try:
+        recognised = bool(found.can_read(path))
+    except Exception as failure:  # noqa: BLE001 - a reader that cannot answer does not read
+        recognised = False
+        failed = f"{type(failure).__name__}: {failure}"
+    if not recognised:
+        others = ", ".join(engine.claimants(path)) or "none"
+        raise click.BadParameter(
+            f"the {reader} reader does not recognise {path}"
+            + (f" ({failed})" if failed and found.name in failed else "")
+            + f"; the readers that do: {others}",
+            param_hint="--reader",
+        )
 
 
 def _read_only(run_path: Path, destination: Path):
@@ -171,8 +202,9 @@ def run(*, out, **opts) -> int:
         group_size=opts["group_size"],
         outcome_column=opts.get("outcome_column"),
         read_policy=opts.get("read_policy") or "strict",
+        reader=opts.get("reader"),
     )
-    _refuse_an_unreadable_run(run_path)
+    _refuse_an_unreadable_run(run_path, opts.get("reader"))
     destination = _writable_destination(run_path, opts.get("out_dir"))
     record = api.trace(request)
     # Trace reads an existing run rather than making a reward-lens project record. The assay and
@@ -237,6 +269,17 @@ def run(*, out, **opts) -> int:
     default=None,
     metavar="K",
     help="the positive source-declared cardinality for each group",
+)
+@click.option(
+    "--reader",
+    "reader",
+    type=str,
+    default=None,
+    metavar="NAME",
+    help=(
+        "read the run with this trace reader instead of the first that recognises it; an unknown "
+        "name lists the readers this build holds"
+    ),
 )
 @click.option(
     "--read-policy",

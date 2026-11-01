@@ -77,6 +77,19 @@ def discover(package: str = PACKAGE) -> tuple[Reader, ...]:
     return tuple(found)
 
 
+def claimants(path: Any) -> tuple[str, ...]:
+    """The names of every reader that recognises `path`, in the order `reader_for` tries them."""
+    candidate = Path(path) if not isinstance(path, Path) else path
+    names = []
+    for reader in discover():
+        try:
+            if reader.can_read(candidate):
+                names.append(reader.name)
+        except Exception:  # noqa: BLE001 - a reader that cannot answer does not claim the path
+            continue
+    return tuple(names)
+
+
 def reader_for(path: Any, *, name: str | None = None) -> Reader:
     """The first reader that recognises `path`, or the one asked for by name."""
     readers = discover()

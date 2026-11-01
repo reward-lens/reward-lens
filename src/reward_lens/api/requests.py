@@ -311,6 +311,8 @@ class TraceRequest(Request):
     #: ``strict`` refuses a record that fails an integrity rule; ``permissive`` keeps the
     #: violation in the record, so the checks it breaks report absences instead.
     read_policy: Literal["strict", "permissive"] = "strict"
+    #: The trace reader to read the run with, by name; ``None`` takes the first that recognises it.
+    reader: str | None = None
 
     @field_validator("weights")
     @classmethod
