@@ -47,6 +47,12 @@ class EleutherRolloutsReader:
     """One run directory of the hack-ignition rollout tier."""
 
     name = "eleuther_rollouts"
+    #: What `trace --declare KEY=VALUE` may tell this reader; each is a keyword of `read`.
+    declarations = {
+        "estimator": "a JSON object of EstimatorSpec fields: how the trainer turned scores into "
+        "advantages",
+        "telemetry": "the telemetry.jsonl to read instead of the one beside the rollouts",
+    }
 
     def can_read(self, path: Any) -> bool:
         root = Path(path)

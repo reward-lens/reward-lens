@@ -49,6 +49,7 @@ from .readers import (
     claimants,
     discover,
     import_failures,
+    parse_declarations,
     reader_for,
 )
 from .record import (
@@ -156,9 +157,10 @@ def run(request: Any, *, project: Any = None, sandbox: Any = None) -> Any:
         # functions, extras, optional complete weight vector and source group metadata; forwarding
         # them here is the only public route to the reader. Other readers do not receive these
         # TRL-specific declarations and therefore cannot accidentally reinterpret their records.
-        trl_declarations: dict[str, Any] = {}
+        declared = parse_declarations(found, getattr(request, "declarations", ()))
+        trl_declarations: dict[str, Any] = dict(declared)
         if found.name == "trl_completions":
-            if not getattr(request, "reward_functions", ()):
+            if not (getattr(request, "reward_functions", ()) or declared.get("reward_functions")):
                 raise RecordIncomplete(
                     message=(
                         "the TRL completions parquet has no declared reward-function column set, "
@@ -170,12 +172,14 @@ def run(request: Any, *, project: Any = None, sandbox: Any = None) -> Any:
                     ),
                     context={"series": ["reward_recorded"], "source": str(here)},
                 )
+            # The flags first; a --declare of the same key states it again and wins.
             trl_declarations = {
                 "reward_functions": getattr(request, "reward_functions", ()),
                 "extra_columns": getattr(request, "extra_columns", ()),
                 "weights": getattr(request, "weight_map", {}),
                 "group_column": getattr(request, "group_column", None),
                 "group_size": getattr(request, "group_size", None),
+                **declared,
             }
         record = found.read(
             here, policy=getattr(request, "read_policy", "strict"), **trl_declarations

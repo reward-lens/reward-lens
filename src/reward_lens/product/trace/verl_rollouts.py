@@ -68,6 +68,16 @@ class VerlRolloutsReader:
     """A directory of veRL rollout dump files, read without importing `verl`."""
 
     name = "verl_rollouts"
+    #: What `trace --declare KEY=VALUE` may tell this reader; each is a keyword of `read`.
+    declarations = {
+        "estimator": "a JSON object of EstimatorSpec fields: how the trainer turned scores into "
+        "advantages",
+        "group_field": "the dump field that names each row's group (default uid; null for none)",
+        "group_size": "the number of rows in every group",
+        "kl_in_reward": "whether a KL penalty was folded into the reward "
+        "(algorithm.use_kl_in_reward)",
+        "framework_version": "the veRL version that wrote the dump",
+    }
 
     def can_read(self, path: Any) -> bool:
         try:

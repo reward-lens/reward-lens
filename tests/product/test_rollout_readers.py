@@ -455,3 +455,42 @@ def test_a_reader_that_failed_to_import_is_named_when_nothing_recognises_a_path(
     message = str(caught.value)
     assert "verl_rollouts" in message and "ImportError" in message
     assert "a dependency of this reader is missing" in message
+
+
+def test_declarations_reach_the_verl_reader_and_turn_on_the_advantage_replay(
+    verl_dir: Path,
+) -> None:
+    from reward_lens import api
+
+    def steps(record) -> list:
+        return [
+            e
+            for e in record.measurement.trace
+            if e.entry_id.startswith("trace.composition.advantages.step_")
+        ]
+
+    bare = api.trace(api.TraceRequest(run=str(verl_dir), offline=True))
+    assert all(e.state != "complete" for e in steps(bare))
+    declared = api.trace(
+        api.TraceRequest(
+            run=str(verl_dir),
+            offline=True,
+            declarations=(
+                "estimator=" + json.dumps(VERL_ESTIMATOR),
+                "kl_in_reward=false",
+                "group_size=4",
+            ),
+        )
+    )
+    replayed = steps(declared)
+    assert replayed and all(e.state == "complete" and e.check.passed for e in replayed)
+
+
+def test_a_declaration_the_reader_does_not_take_is_refused_by_name(verl_dir: Path) -> None:
+    from reward_lens import api
+    from reward_lens.contracts.errors import UsageError
+
+    with pytest.raises(UsageError) as caught:
+        api.trace(api.TraceRequest(run=str(verl_dir), offline=True, declarations=("tempo=3",)))
+    assert caught.value.code == "RL0001"
+    assert "'tempo'" in caught.value.message and "kl_in_reward" in caught.value.message

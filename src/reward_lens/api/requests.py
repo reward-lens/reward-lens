@@ -313,6 +313,9 @@ class TraceRequest(Request):
     read_policy: Literal["strict", "permissive"] = "strict"
     #: The trace reader to read the run with, by name; ``None`` takes the first that recognises it.
     reader: str | None = None
+    #: ``KEY=VALUE`` statements the chosen reader takes as keywords of its ``read``, such as a veRL
+    #: dump's estimator or ``kl_in_reward``; a key the reader does not take is refused by name.
+    declarations: tuple[str, ...] = ()
 
     @field_validator("weights")
     @classmethod

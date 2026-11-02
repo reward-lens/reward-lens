@@ -342,6 +342,20 @@ def test_trace_reader_flag_refuses_a_reader_that_does_not_recognise_the_input(
     assert "run_record" in " ".join(result.stderr.split())
 
 
+def test_trace_declare_reaches_the_reader_and_refuses_a_key_it_does_not_take(
+    cli, tmp_path: Path
+) -> None:
+    _verl_dump(tmp_path / "verl")
+    taken = cli(
+        "trace", "verl", "--declare", "kl_in_reward=false", "--format", "json", cwd=tmp_path
+    )
+    assert taken.exit_code != 4, (taken.stdout, taken.stderr)
+    refused = cli("trace", "verl", "--declare", "tempo=3", "--format", "json", cwd=tmp_path)
+    assert refused.exit_code == 4, (refused.stdout, refused.stderr)
+    joined = " ".join(refused.stderr.split())
+    assert "tempo" in joined and "verl_rollouts" in joined and "kl_in_reward" in joined
+
+
 def test_trace_cli_names_the_file_and_line_of_a_corrupt_rollout_dump(cli, tmp_path: Path) -> None:
     root = tmp_path / "verl"
     root.mkdir()

@@ -203,6 +203,7 @@ def run(*, out, **opts) -> int:
         outcome_column=opts.get("outcome_column"),
         read_policy=opts.get("read_policy") or "strict",
         reader=opts.get("reader"),
+        declarations=tuple(opts.get("declarations") or ()),
     )
     _refuse_an_unreadable_run(run_path, opts.get("reader"))
     destination = _writable_destination(run_path, opts.get("out_dir"))
@@ -269,6 +270,17 @@ def run(*, out, **opts) -> int:
     default=None,
     metavar="K",
     help="the positive source-declared cardinality for each group",
+)
+@click.option(
+    "--declare",
+    "declarations",
+    multiple=True,
+    metavar="KEY=VALUE",
+    help=(
+        "tell the reader something its input does not record, such as a veRL dump's estimator "
+        "(a JSON object) or kl_in_reward=false; repeatable, and a key the reader does not take "
+        "is refused with the keys it does"
+    ),
 )
 @click.option(
     "--reader",

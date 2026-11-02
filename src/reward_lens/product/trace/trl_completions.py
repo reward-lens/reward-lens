@@ -41,6 +41,15 @@ class TrlCompletionsReader:
     """One run directory of `completions_*.parquet`, read without importing `trl`."""
 
     name = "trl_completions"
+    #: What `trace --declare KEY=VALUE` may tell this reader; each is a keyword of `read`, and the
+    #: --reward-function, --extra-column, --weight, --group-column and --group-size flags set them.
+    declarations = {
+        "reward_functions": "a JSON list of the columns that are reward functions",
+        "extra_columns": "a JSON list of the other non-reserved columns",
+        "weights": "a JSON object of each reward function's weight",
+        "group_column": "the column that names each row's group",
+        "group_size": "the number of rows in every group",
+    }
 
     def can_read(self, path: Any) -> bool:
         try:

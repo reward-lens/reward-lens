@@ -13,6 +13,7 @@ plugin costs the reader it carries and nothing else.
 from __future__ import annotations
 
 import importlib
+import json
 import pkgutil
 from pathlib import Path
 from typing import Any, Protocol, runtime_checkable
@@ -75,6 +76,50 @@ def discover(package: str = PACKAGE) -> tuple[Reader, ...]:
         if reader is not None and isinstance(reader, Reader):
             found.append(reader)
     return tuple(found)
+
+
+def parse_declarations(reader: Reader, pairs: Any) -> dict[str, Any]:
+    """`KEY=VALUE` declarations checked against what `reader` takes, as `read` keywords.
+
+    A value is read as JSON when it parses (``false``, ``4``, ``{"family": "grpo"}``), from a file
+    when it starts with ``@``, and otherwise as the text it is. A key the reader does not take is
+    refused by name with the keys it does take.
+    """
+    from reward_lens.errors import make
+
+    accepted = dict(getattr(reader, "declarations", None) or {})
+    out: dict[str, Any] = {}
+    for pair in pairs or ():
+        key, separator, raw = str(pair).partition("=")
+        key = key.strip()
+        if not separator or not key:
+            raise make("RL0001", detail=f"--declare takes KEY=VALUE, and {pair!r} is not that")
+        if key not in accepted:
+            takes = ", ".join(sorted(accepted)) or "no declarations"
+            raise make(
+                "RL0001",
+                detail=f"the {reader.name} reader takes no declaration {key!r}; it takes {takes}",
+            )
+        if key in out:
+            raise make("RL0001", detail=f"--declare names {key!r} more than once")
+        out[key] = _declared_value(key, raw)
+    return out
+
+
+def _declared_value(key: str, raw: str) -> Any:
+    from reward_lens.errors import make
+
+    if raw.startswith("@"):
+        try:
+            return json.loads(Path(raw[1:]).read_text(encoding="utf-8"))
+        except (OSError, ValueError) as failure:
+            raise make(
+                "RL0001", detail=f"--declare {key}={raw} names a file that is not JSON: {failure}"
+            ) from None
+    try:
+        return json.loads(raw)
+    except ValueError:
+        return raw
 
 
 def claimants(path: Any) -> tuple[str, ...]:
