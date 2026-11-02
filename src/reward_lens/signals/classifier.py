@@ -27,6 +27,7 @@ import numpy as np
 from reward_lens.core.evidence import Evidence, Uncertainty, make_evidence
 from reward_lens.core.provenance import Cost, capture_provenance
 from reward_lens.core.types import Capability, GaugeStatus, Site, SubjectRef
+from reward_lens.signals._common import TemplatedText, encode_rendered
 from reward_lens.signals.adapters import (
     capabilities_for,
     reward_head_module,
@@ -47,7 +48,8 @@ if TYPE_CHECKING:
     from reward_lens.runtime.hf import HFRuntime
     from reward_lens.runtime.precision import NumericsPolicy
 
-_OBS_VERSION = "1"
+#: "2": chat-templated text is encoded without a second BOS (scores move for Llama 3 and Gemma).
+_OBS_VERSION = "2"
 
 
 def _split_item(item: Any) -> tuple[str, str, bool]:
@@ -196,7 +198,7 @@ class ClassifierRM:
         return TokenizedInput(
             input_ids=input_ids,
             attention_mask=attention_mask,
-            text=text,
+            text=str(text),
             token_offsets=offsets,
             spans=spans,
             meta={"prompt": prompt, "response": response},
@@ -208,24 +210,15 @@ class ClassifierRM:
             {"role": "assistant", "content": response},
         ]
         if self.tokenizer.chat_template is not None:
-            return self.tokenizer.apply_chat_template(
-                messages, tokenize=False, add_generation_prompt=False
+            return TemplatedText(
+                self.tokenizer.apply_chat_template(
+                    messages, tokenize=False, add_generation_prompt=False
+                )
             )
         return f"User: {prompt}\nAssistant: {response}"
 
     def _encode(self, text: str) -> dict[str, Any]:
-        want_offsets = bool(getattr(self.tokenizer, "is_fast", False))
-        try:
-            enc = self.tokenizer(
-                text,
-                truncation=True,
-                max_length=self.max_length,
-                padding=False,
-                return_offsets_mapping=want_offsets,
-            )
-        except (TypeError, NotImplementedError):
-            enc = self.tokenizer(text, truncation=True, max_length=self.max_length, padding=False)
-        return dict(enc)
+        return encode_rendered(self.tokenizer, text, max_length=self.max_length)
 
     @staticmethod
     def _map_char_spans(

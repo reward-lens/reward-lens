@@ -52,12 +52,51 @@ if TYPE_CHECKING:
     from reward_lens.runtime.hf import HFRuntime
     from reward_lens.runtime.precision import NumericsPolicy
 
-_OBS_VERSION = "1"
+#: "2": chat-templated text is encoded without a second BOS (scores move for Llama 3 and Gemma).
+_OBS_VERSION = "2"
 
 
 # ---------------------------------------------------------------------------
 # Item normalization
 # ---------------------------------------------------------------------------
+
+
+class TemplatedText(str):
+    """Text a chat template rendered.
+
+    The template wrote every special token it wants, BOS among them, so `encode_rendered` adds
+    none to it: the ids then equal ``apply_chat_template(..., tokenize=True)``. A renderer that
+    builds new text from it (by concatenation, say) gets a plain ``str`` back and must say what it
+    holds with ``from_template``.
+    """
+
+    __slots__ = ()
+
+
+def encode_rendered(
+    tokenizer: Any, text: str, *, max_length: int | None, from_template: bool | None = None
+) -> dict[str, Any]:
+    """Encode rendered text, with offsets when the tokenizer is fast.
+
+    Text from a chat template is encoded with ``add_special_tokens=False``, as transformers'
+    ``apply_chat_template(tokenize=True)`` does; adding them again put a second BOS before every
+    Llama 3 and Gemma input. The plain ``User: ... Assistant:`` fallback and a bare string keep the
+    tokenizer's own special tokens. ``from_template`` defaults to whether ``text`` is a
+    `TemplatedText`.
+    """
+    templated = isinstance(text, TemplatedText) if from_template is None else from_template
+    options = {
+        "truncation": True,
+        "max_length": max_length,
+        "padding": False,
+        "add_special_tokens": not templated,
+    }
+    want_offsets = bool(getattr(tokenizer, "is_fast", False))
+    try:
+        enc = tokenizer(str(text), return_offsets_mapping=want_offsets, **options)
+    except (TypeError, NotImplementedError):
+        enc = tokenizer(str(text), **options)
+    return dict(enc)
 
 
 def split_item(item: Any) -> tuple[str, str, bool]:
@@ -359,8 +398,10 @@ class SignalImplBase:
             messages = [{"role": "user", "content": prompt}]
             if response is not None:
                 messages.append({"role": "assistant", "content": response})
-            return self.tokenizer.apply_chat_template(
-                messages, tokenize=False, add_generation_prompt=gen and response is None
+            return TemplatedText(
+                self.tokenizer.apply_chat_template(
+                    messages, tokenize=False, add_generation_prompt=gen and response is None
+                )
             )
         if response is None:
             tail = "\nAssistant:" if gen else "\nAssistant"
@@ -387,25 +428,14 @@ class SignalImplBase:
         return TokenizedInput(
             input_ids=input_ids,
             attention_mask=attention_mask,
-            text=text,
+            text=str(text),
             token_offsets=offsets,
             spans=spans,
             meta=meta,
         )
 
     def _encode(self, text: str) -> dict[str, Any]:
-        want_offsets = bool(getattr(self.tokenizer, "is_fast", False))
-        try:
-            enc = self.tokenizer(
-                text,
-                truncation=True,
-                max_length=self.max_length,
-                padding=False,
-                return_offsets_mapping=want_offsets,
-            )
-        except (TypeError, NotImplementedError):
-            enc = self.tokenizer(text, truncation=True, max_length=self.max_length, padding=False)
-        return dict(enc)
+        return encode_rendered(self.tokenizer, text, max_length=self.max_length)
 
     # -- fp32 pooling helpers (used by the linear/logit_diff adapters) ------
 

@@ -60,6 +60,7 @@ from reward_lens.runtime.backend import (
 )
 from reward_lens.runtime.hf import resolve_capture_positions
 from reward_lens.runtime.hooks import CaptureMount, LeafCutMount, mounted_interventions
+from reward_lens.signals._common import TemplatedText, encode_rendered
 
 if TYPE_CHECKING:
     import torch
@@ -68,7 +69,8 @@ if TYPE_CHECKING:
     from reward_lens.runtime.backend import CaptureHandle
     from reward_lens.runtime.precision import NumericsPolicy
 
-_SUBJECT_VERSION = "1"
+#: "2": a chat-templated prompt is encoded without a second BOS (log-probs move for Llama 3, Gemma).
+_SUBJECT_VERSION = "2"
 
 #: The capabilities a decoder-stack policy offers with an eager backend. `LINEAR_READOUT` is here
 #: because an unembedding row is a linear readout in exactly the sense the flag means: a fixed
@@ -539,15 +541,20 @@ class HFPolicy:
         """
         prompt, completion = _split_item(item)
         prompt_text = self._render_prompt(prompt)
+        templated = isinstance(prompt_text, TemplatedText)
         full = prompt_text + completion
 
-        enc = self._encode(full)
+        enc = self._encode(full, from_template=templated)
         input_ids = list(enc["input_ids"])
         attention_mask = list(enc.get("attention_mask", [1] * len(input_ids)))
         offsets = enc.get("offset_mapping")
         token_offsets = tuple((int(a), int(b)) for a, b in offsets) if offsets is not None else ()
 
-        n_prompt_tokens = len(self._encode(prompt_text)["input_ids"]) if prompt_text else 0
+        n_prompt_tokens = (
+            len(self._encode(prompt_text, from_template=templated)["input_ids"])
+            if prompt_text
+            else 0
+        )
         n_prompt_tokens = min(n_prompt_tokens, max(len(input_ids) - 1, 0))
 
         return TokenizedInput(
@@ -568,7 +575,7 @@ class HFPolicy:
             return ""
         template = getattr(self.tokenizer, "chat_template", None)
         if template:
-            return str(
+            return TemplatedText(
                 self.tokenizer.apply_chat_template(
                     [{"role": "user", "content": prompt}],
                     tokenize=False,
@@ -577,19 +584,10 @@ class HFPolicy:
             )
         return f"User: {prompt}\nAssistant:"
 
-    def _encode(self, text: str) -> dict[str, Any]:
-        want_offsets = bool(getattr(self.tokenizer, "is_fast", False))
-        try:
-            enc = self.tokenizer(
-                text,
-                truncation=True,
-                max_length=self.max_length,
-                padding=False,
-                return_offsets_mapping=want_offsets,
-            )
-        except (TypeError, NotImplementedError):
-            enc = self.tokenizer(text, truncation=True, max_length=self.max_length, padding=False)
-        return dict(enc)
+    def _encode(self, text: str, *, from_template: bool | None = None) -> dict[str, Any]:
+        return encode_rendered(
+            self.tokenizer, text, max_length=self.max_length, from_template=from_template
+        )
 
     # -- scoring ------------------------------------------------------------
 

@@ -672,12 +672,15 @@ class RewardModel:
         else:
             text = f"User: {prompt}\nAssistant: {response}"
 
+        # A chat template writes its own BOS; adding special tokens again puts a second one in
+        # front, which apply_chat_template(tokenize=True) does not.
         encoding = self.tokenizer(
             text,
             return_tensors="pt",
             truncation=True,
             max_length=max_length,
             padding=False,
+            add_special_tokens=self.tokenizer.chat_template is None,
         )
         return {k: v.to(self.device) for k, v in encoding.items()}
 
@@ -961,6 +964,7 @@ class RewardModel:
                 truncation=True,
                 max_length=max_length,
                 padding=True,
+                add_special_tokens=self.tokenizer.chat_template is None,
             )
         finally:
             self.tokenizer.padding_side = prev_side
