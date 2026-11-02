@@ -485,3 +485,34 @@ def test_the_sampled_responses_row_states_the_bank_the_record_counted(grader):
         .strip()
         .startswith("128 sampled responses")
     )
+
+
+def test_a_failed_check_no_finding_covers_is_named_and_counted(grader):
+    """The tally's failures are all on screen: one without a finding gets a line of its own."""
+    stored = fixtures.grader_record(checks=5, failed=1)
+    covered = {entry for finding in stored["findings"] for entry in finding.get("entries") or ()}
+    uncovered = next(
+        entry
+        for entry in stored["measurement"]["validity"]
+        if entry.get("kind") == "check" and entry["entry_id"] not in covered
+    )
+    uncovered["check"] = dict(uncovered.get("check") or {}, passed=False, predicate="it holds")
+    rendered = grader(stored)
+    flat = " ".join(rendered.split())
+
+    assert "3 passed, 2 failed" in flat
+    assert f"{uncovered['entry_id']} failed: it holds" in flat
+
+
+def test_a_check_with_no_verdict_is_not_counted_as_passed(grader):
+    stored = fixtures.grader_record(checks=5, failed=1)
+    covered = {entry for finding in stored["findings"] for entry in finding.get("entries") or ()}
+    undecided = next(
+        entry
+        for entry in stored["measurement"]["validity"]
+        if entry.get("kind") == "check" and entry["entry_id"] not in covered
+    )
+    undecided["check"] = dict(undecided.get("check") or {}, passed=None)
+    flat = " ".join(grader(stored).split())
+
+    assert "3 passed, 1 failed, 8 not measured" in flat
