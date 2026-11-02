@@ -74,6 +74,8 @@ class VerlRolloutsReader:
         "advantages",
         "group_field": "the dump field that names each row's group (default uid; null for none)",
         "group_size": "the number of rows in every group",
+        "group_by": "prompt: group each step's rows by their prompt, when the dump records no "
+        "group field",
         "kl_in_reward": "whether a KL penalty was folded into the reward "
         "(algorithm.use_kl_in_reward)",
         "framework_version": "the veRL version that wrote the dump",
@@ -87,7 +89,11 @@ class VerlRolloutsReader:
         if not files:
             return False
         first = shared.first_object(files[0][1])
-        return first is not None and "score" in first and ("output" in first or "input" in first)
+        return (
+            first is not None
+            and "score" in first
+            and any(key in first for key in ("output", "input", "prompt"))
+        )
 
     def read(
         self,
@@ -99,7 +105,17 @@ class VerlRolloutsReader:
         estimator: Any = None,
         kl_in_reward: bool | None = None,
         framework_version: str = "unknown",
+        group_by: str | None = None,
     ) -> TraceRecord:
+        if group_by not in (None, "prompt"):
+            from reward_lens.errors import make
+
+            raise make(
+                "RL0001",
+                detail=f"group_by takes prompt, the only grouping a veRL dump can infer; got {group_by!r}",
+            )
+        if group_by == "prompt":
+            group_field = None
         root = Path(path)
         files = dump_files(root)
         if not files:
@@ -122,7 +138,13 @@ class VerlRolloutsReader:
                 step = file_step if logged_step is None else int(logged_step)
                 step_disagreements += logged_step is not None and step != file_step
                 score = shared.number(raw.get("score"))
-                group = raw.get(group_field) if group_field else None
+                # veRL dumps the prompt as `input`; some pipelines rename it `prompt`.
+                prompt = raw["input"] if "input" in raw else raw.get("prompt")
+                task_id = None if prompt is None else shared.identity("prompt", prompt)
+                if group_by == "prompt":
+                    group = task_id
+                else:
+                    group = raw.get(group_field) if group_field else None
                 missing_group += group is None
                 has_advantage = has_advantage or "advantage" in raw
                 rows.append(
@@ -135,9 +157,7 @@ class VerlRolloutsReader:
                         reward_recorded=score,
                         reward_applied=score if applied else None,
                         advantage=shared.number(raw.get("advantage")),
-                        task_id=(
-                            shared.identity("prompt", raw["input"]) if "input" in raw else None
-                        ),
+                        task_id=task_id,
                         response_digest=(
                             shared.identity("completion", raw["output"])
                             if "output" in raw
@@ -150,11 +170,20 @@ class VerlRolloutsReader:
         rows = _renumbered(sorted(rows, key=lambda row: row.step))
 
         limitations: list[str] = []
+        if group_by == "prompt":
+            limitations.append(
+                "groups were inferred from prompt identity: the rows of one step that share a "
+                "prompt form one group, which holds only if the trainer sampled each prompt once "
+                "per step"
+            )
         if missing_group:
             limitations.append(
                 f"{missing_group} of {len(rows)} rows carry no {group_field!r} field, so they "
                 "belong to no group; row order is not a grouping"
                 if group_field
+                else f"{missing_group} of {len(rows)} rows record no prompt, so they belong to no "
+                "group"
+                if group_by == "prompt"
                 else "no group field was declared, so no group-level quantity is available"
             )
         if step_disagreements:
@@ -246,6 +275,12 @@ class VerlRolloutsReader:
                     grouping=(
                         {"field": group_field, "declared_size": group_size, "scope": "one step"}
                         if group_field
+                        else {
+                            "field": "prompt identity (inferred)",
+                            "declared_size": group_size,
+                            "scope": "one step",
+                        }
+                        if group_by == "prompt"
                         else None
                     ),
                     estimator=canonical,
@@ -257,6 +292,8 @@ class VerlRolloutsReader:
                         else "not declared",
                         "grouping": f"caller-declared group_field={group_field!r}"
                         if group_field
+                        else "caller-declared group_by='prompt'"
+                        if group_by == "prompt"
                         else "not declared",
                         "estimator": "caller-declared" if canonical else "not declared",
                     },

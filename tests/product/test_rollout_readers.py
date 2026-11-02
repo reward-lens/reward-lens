@@ -494,3 +494,34 @@ def test_a_declaration_the_reader_does_not_take_is_refused_by_name(verl_dir: Pat
         api.trace(api.TraceRequest(run=str(verl_dir), offline=True, declarations=("tempo=3",)))
     assert caught.value.code == "RL0001"
     assert "'tempo'" in caught.value.message and "kl_in_reward" in caught.value.message
+
+
+@pytest.mark.parametrize("prompt_key", ["input", "prompt"])
+def test_a_dump_without_uid_can_be_grouped_by_its_prompt(tmp_path: Path, prompt_key: str) -> None:
+    from reward_lens.product.trace.verl_rollouts import READER
+
+    root = tmp_path / "verl"
+    root.mkdir()
+    rows = []
+    for row in _verl_rows(1, uid=False):
+        row[prompt_key] = row.pop("input")
+        rows.append(row)
+    _write_jsonl(root / "1.jsonl", rows)
+    ungrouped = READER.read(root, policy="permissive", kl_in_reward=False)
+    assert all(row.group_id is None for row in ungrouped.rows)
+    assert all(row.task_id for row in ungrouped.rows)
+    grouped = READER.read(root, kl_in_reward=False, group_by="prompt", group_size=4)
+    assert len({row.group_id for row in grouped.rows}) == len(SCORES[1])
+    assert all(row.group_id.startswith("1:") for row in grouped.rows)
+    assert any("inferred from prompt identity" in line for line in grouped.limitations)
+
+
+def test_group_by_takes_only_prompt(tmp_path: Path) -> None:
+    from reward_lens.contracts.errors import UsageError
+    from reward_lens.product.trace.verl_rollouts import READER
+
+    root = tmp_path / "verl"
+    root.mkdir()
+    _write_jsonl(root / "1.jsonl", _verl_rows(1, uid=False))
+    with pytest.raises(UsageError, match="group_by"):
+        READER.read(root, group_by="completion")
