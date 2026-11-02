@@ -10,21 +10,23 @@ import click
 from .. import registry
 from . import _shared
 
-#: The modules the trace readers import. Both ship in the `trace` extra.
-_TRACE_MODULES = ("numpy", "pyarrow")
+#: The modules every trace reader imports; a reader adds its own in `requires`. All ship in the
+#: `trace` extra.
+_TRACE_MODULES = ("numpy",)
 
 
-def _require_trace_extra() -> None:
+def _require_trace_extra(modules: tuple[str, ...] = _TRACE_MODULES) -> None:
     """Refuse, naming the extra, when a module the trace readers need will not import here.
 
-    A native tap record is read through numpy, and a Parquet completions table through pyarrow.
-    Both come with `pip install 'reward-lens[trace]'`. Without them the readers fail in the
-    middle of a read, so the verb checks first and says what to install.
+    Every reader reads through numpy, and only the Parquet completions reader through pyarrow, so
+    pyarrow is asked for once that reader has been chosen. Both come with
+    `pip install 'reward-lens[trace]'`. Without them a reader fails in the middle of a read, so
+    the verb checks first and says what to install.
     """
     import importlib
 
     missing = []
-    for name in _TRACE_MODULES:
+    for name in modules:
         try:
             importlib.import_module(name)
         except Exception:  # noqa: BLE001 - a module that will not import is a module that is not here
@@ -87,6 +89,14 @@ def _refuse_an_unreadable_run(path: Path, reader: str | None = None) -> None:
             expected=_RUN_EXPECTED,
             command="trace",
         ) from None
+
+
+def _require_the_readers_modules(path: Path, reader: str | None) -> None:
+    """Refuse with RL0704 when the chosen reader needs a module, such as pyarrow, not here."""
+    from reward_lens.product import trace as engine
+
+    found = engine.reader_for(path, name=reader)
+    _require_trace_extra(tuple(getattr(found, "requires", _TRACE_MODULES)))
 
 
 def _refuse_an_unknown_or_unwilling_reader(engine, path: Path, reader: str) -> None:
@@ -206,6 +216,7 @@ def run(*, out, **opts) -> int:
         declarations=tuple(opts.get("declarations") or ()),
     )
     _refuse_an_unreadable_run(run_path, opts.get("reader"))
+    _require_the_readers_modules(run_path, opts.get("reader"))
     destination = _writable_destination(run_path, opts.get("out_dir"))
     record = api.trace(request)
     # Trace reads an existing run rather than making a reward-lens project record. The assay and

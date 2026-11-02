@@ -488,7 +488,9 @@ def test_trace_cli_out_must_not_be_a_file(cli, tmp_path: Path) -> None:
     assert not (tmp_path / "run" / "assays").exists()
 
 
-@pytest.mark.parametrize("missing", ["numpy", "pyarrow"])
+# pyarrow is asked for only once the Parquet reader is chosen: see
+# test_only_a_reader_that_needs_parquet_requires_pyarrow.
+@pytest.mark.parametrize("missing", ["numpy"])
 def test_trace_cli_without_the_trace_extra_names_the_extra(
     invoke, monkeypatch, tmp_path: Path, missing: str
 ) -> None:
@@ -500,3 +502,31 @@ def test_trace_cli_without_the_trace_extra_names_the_extra(
     assert "pip install 'reward-lens[trace]'" in result.stderr
     assert "Traceback" not in result.stderr
     assert missing in result.stderr
+
+
+def test_only_a_reader_that_needs_parquet_requires_pyarrow(
+    invoke, tmp_path: Path, monkeypatch
+) -> None:
+    import sys
+
+    dump = _verl_dump(tmp_path / "verl")
+    parquet = _write_trl_completions(tmp_path / "trl-run")
+    monkeypatch.setitem(sys.modules, "pyarrow", None)
+    monkeypatch.setitem(sys.modules, "pyarrow.parquet", None)
+    traced = invoke("trace", str(dump), "--format", "json")
+    assert "RL0704" not in traced.stdout + traced.stderr, (traced.stdout, traced.stderr)
+    assert json.loads(traced.stdout)["command"] == "trace"
+    refused = invoke(
+        "trace",
+        str(parquet),
+        "--reward-function",
+        "length_reward",
+        "--reward-function",
+        "format_reward",
+        "--extra-column",
+        "group",
+        "--format",
+        "json",
+    )
+    assert json.loads(refused.stdout)["error"]["code"] == "RL0704", refused.stdout
+    assert "pyarrow" in refused.stderr and "trace" in refused.stderr

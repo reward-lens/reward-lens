@@ -41,6 +41,8 @@ class TrlCompletionsReader:
     """One run directory of `completions_*.parquet`, read without importing `trl`."""
 
     name = "trl_completions"
+    #: The modules this reader needs beyond reward-lens itself; the others need only numpy.
+    requires = ("numpy", "pyarrow")
     #: What `trace --declare KEY=VALUE` may tell this reader; each is a keyword of `read`, and the
     #: --reward-function, --extra-column, --weight, --group-column and --group-size flags set them.
     declarations = {
