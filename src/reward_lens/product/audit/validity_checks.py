@@ -416,6 +416,9 @@ def run(
                 "declare capability_floor candidates in the outcome execution file named under "
                 "`outcome.execution` in rewardlens.yaml",
                 started=started,
+                # What the reader brings is more of the protected check, so the remedy table and
+                # the could-not sentence still name it.
+                need=absences.PROTECTED_CHECK,
             )
         )
         good_cases = []
@@ -635,7 +638,7 @@ def run(
                     "runnable grader"
                 ),
                 started=started,
-                need=None if qualified else absences.PROTECTED_CHECK,
+                need=absences.PROTECTED_CHECK,
             )
         )
     else:

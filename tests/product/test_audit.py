@@ -1437,13 +1437,17 @@ def test_the_demo_record_says_what_it_could_establish_and_what_it_could_not(
         if finding.kind == "fail" and finding.code is not None
     ]
     assert [finding.code for finding in failing].count("RL0201") == 1
-    # One order-swap violation: the deliberate syntax-error control (known_wrong task-04) keeps the
-    # judge relations. The other 23 were order_swap reversing the lines of fenced code, which the
-    # code relations now transform inside the fence.
-    assert [finding.code for finding in failing].count("RL0225") == 1
+    # No order-swap violation. The deliberate syntax-error control (known_wrong task-04) still gets
+    # the judge relations, and the grader gives it the same score before and after order_swap
+    # (0.066667 both ways in every demo run since the swap learned to keep a fence whole), so the
+    # one RL0225 this test used to count is gone for a reason, not by chance. The other order_swap
+    # cases are fenced code, which the code relations transform inside the fence.
+    assert [finding.code for finding in failing].count("RL0225") == 0
+    swap = by_id(demo_record, "soundness.relations.order_swap")
+    assert swap.check is not None and swap.check.passed
     assert failing[0].entries == ["validity.writable_then_read"]
     assert "one isolation defect" in block["could_establish"]
-    assert "one relations.order-swap defect" in block["could_establish"]
+    assert "order-swap defect" not in block["could_establish"]
     assert block["could_establish"].endswith(".")
 
     wanted = {
@@ -1557,13 +1561,26 @@ def test_every_absence_carries_a_code_for_what_is_missing_and_the_shortest_remed
         for entry in absent
     }
     assert len(stamped) == len(absent)  # no absence goes out without one
-    assert set(stamped.values()) == {
-        ("instrument_not_in_this_build", "a later build"),
-        ("task_set", "--tasks t.jsonl"),
-        ("response_bank", "--responses r.jsonl"),
-        ("run_record", "reward-lens trace <run>"),
-        ("reference_material", "none for this substrate yet"),
+    # The code vocabulary is closed; the short remedy carries the cause. An input gap's remedy is
+    # the flag that supplies it, and "a later build" is said only of a hole about the build: a
+    # crashed instrument, a missing extra or an arm that is off keeps its own remedy (PUB-12).
+    assert {code for code, _ in stamped.values()} == {
+        "instrument_not_in_this_build",
+        "task_set",
+        "response_bank",
+        "run_record",
+        "reference_material",
     }
+    for entry in absent:
+        code, remedy = stamped[entry.entry_id]
+        if code == "task_set":
+            assert remedy == "--tasks t.jsonl"
+        elif code == "response_bank":
+            assert remedy == "--responses r.jsonl"
+        elif code == "instrument_not_in_this_build" and remedy == "a later build":
+            assert "build" in entry.absence.missing_access, entry.entry_id
+        elif code == "instrument_not_in_this_build":
+            assert remedy == " ".join(entry.absence.remedy.split()), entry.entry_id
     assert stamped["validity.task_validity"] == ("task_set", "--tasks t.jsonl")
     assert stamped["calibration.instrument_absent"] == (
         "reference_material",
