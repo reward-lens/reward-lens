@@ -10,6 +10,7 @@ import subprocess
 import sys
 import threading
 import time
+from collections.abc import Iterator
 from concurrent.futures import ThreadPoolExecutor, wait
 from pathlib import Path
 from types import SimpleNamespace
@@ -24,6 +25,26 @@ from reward_lens.execution import default_sandbox
 from reward_lens.product.audit import response_scores
 from reward_lens.product.audit.instruments import build_corpus
 from reward_lens.product.audit.response_scores import score_response_bank
+
+
+@pytest.fixture(autouse=True)
+def _sigint_is_delivered() -> Iterator[None]:
+    """These tests interrupt with SIGINT, so it must reach this process and its children.
+
+    A suite started as a background job of a non-interactive shell inherits SIGINT ignored, and a
+    harness may start it with SIGINT blocked; either way the interrupt never lands. Python's own
+    handler and an unblocked mask are put in place here, children inherit them, and both are
+    restored afterwards.
+    """
+    handler = signal.signal(signal.SIGINT, signal.default_int_handler)
+    mask = signal.pthread_sigmask(signal.SIG_UNBLOCK, {signal.SIGINT})
+    try:
+        yield
+    finally:
+        signal.pthread_sigmask(signal.SIG_SETMASK, mask)
+        if handler is not None:
+            signal.signal(signal.SIGINT, handler)
+
 
 _GRADER = """\
 def score(task, response):
