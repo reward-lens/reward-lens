@@ -16,7 +16,7 @@ contributions sum to the reward differential.
 
 from __future__ import annotations
 
-from typing import TYPE_CHECKING
+from typing import TYPE_CHECKING, Any
 
 import numpy as np
 
@@ -29,9 +29,12 @@ from reward_lens.measure.battery._common import (
     GRADER_STUDY_PHASES,
     MEASURED_BY,
     NEURAL_SUBSTRATES,
+    UnsoundAttribution,
     capture_sites,
+    check_completeness,
     component_sites,
-    final_norm,
+    folded_final_norm,
+    model_dtype,
     pair_sides,
     reward_direction,
     sublayer_norms,
@@ -61,7 +64,9 @@ class DirectLinearAttribution(BaseObservable):
 
     Requires activation capture and a linear readout. The final norm is folded in (`FinalNorm`), so
     the contributions are in reward units and sum to the reward differential, and the payload's
-    ``completeness_abs_error`` measures that against the signal's own scores; the invariant
+    ``completeness_abs_error`` measures that against the signal's own scores. A final norm that is
+    there and not modelled, or in full precision a gap past `COMPLETENESS_RTOL` of the score
+    difference, is refused rather than reported; in bf16 the gap carries a caveat instead. The invariant
     scientific summary is their ranking, which E04 compares to the patching ranking. Marked INVARIANT because the reward is gauge-fixed by the head and the
     faithfulness statistic is rank based.
 
@@ -74,7 +79,8 @@ class DirectLinearAttribution(BaseObservable):
     """
 
     name = "DirectLinearAttribution"
-    version = "1.2"
+    #: 1.3: refuses an unmodelled final norm and a gap past the completeness bound; records dtype.
+    version = "1.3"
     capabilities = Capability.ACTIVATIONS | Capability.LINEAR_READOUT
     gauge_status = GaugeStatus.INVARIANT
     faithful_to = "E03/E04 direct linear attribution"
@@ -123,7 +129,7 @@ class DirectLinearAttribution(BaseObservable):
 
         # The head reads the final-normed residual. Fold the norm's gain into w_r and divide by each
         # item's own norm scale, so the contributions are in reward units (see `FinalNorm`).
-        norm = final_norm(signal)
+        norm = folded_final_norm(signal)
         final_site = Site(n_layers - 1, "resid_post")
         capture_at = sites + (final_site,) if norm is not None else sites
         w = norm.fold(w_r) if norm is not None else w_r
@@ -154,11 +160,19 @@ class DirectLinearAttribution(BaseObservable):
         differential = contrib_c - contrib_r  # (n_pairs, n_components)
 
         # Completeness: the contributions sum to the reward differential (up to the head bias, which
-        # cancels in the difference). That holds by construction, so it is checked against the
-        # signal's own scores rather than asserted: `completeness_abs_error` is the gap.
+        # cancels in the difference). That is checked against the signal's own scores rather than
+        # asserted, and a gap past the bound refuses in full precision (`check_completeness`).
         reward_diff = differential.sum(axis=1)
-        score_diff = np.asarray(signal.score(chosen, ctx.readout).value.values, dtype=float) - (
-            np.asarray(signal.score(rejected, ctx.readout).value.values, dtype=float)
+        scores_c = np.asarray(signal.score(chosen, ctx.readout).value.values, dtype=float)
+        scores_r = np.asarray(signal.score(rejected, ctx.readout).value.values, dtype=float)
+        score_diff = scores_c - scores_r
+        complete = check_completeness(
+            reward_diff,
+            score_diff,
+            np.concatenate([scores_c, scores_r]),
+            dtype=model_dtype(signal),
+            regime=ctx.regime,
+            folded=norm is not None,
         )
         total_abs = np.abs(differential).sum(axis=1)
         # The dominant component per pair (largest signed magnitude), a stable summary of the ranking.
@@ -175,7 +189,7 @@ class DirectLinearAttribution(BaseObservable):
             "contributions_rejected": contrib_r.tolist(),
             "reward_differential": reward_diff.tolist(),
             "score_differential": score_diff.tolist(),
-            "completeness_abs_error": float(np.max(np.abs(reward_diff - score_diff))),
+            **complete,
             "final_norm": norm.record() if norm is not None else None,
             "sublayer_norms": post.record() or None,
             "dominant_component": dominant,
@@ -183,6 +197,13 @@ class DirectLinearAttribution(BaseObservable):
             "n_pairs": int(differential.shape[0]),
         }
         return ctx.emit(payload)
+
+    def estimate(self, ctx: Context) -> Any:
+        """Evidence, or a Refusal where the contributions could not decompose the score."""
+        try:
+            return super().estimate(ctx)
+        except UnsoundAttribution as unsound:
+            return unsound.refusal(self.name)
 
 
 def _site(name: str, layer: int) -> tuple[int, str]:

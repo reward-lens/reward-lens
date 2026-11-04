@@ -588,3 +588,71 @@ def test_dla_sums_to_the_score_difference_on_hybrid_linear_attention_stacks(
     sig = _tiny_hf_signal(module, model_name, config_name, 0.0, layer_types=layer_types, **config)
     margin, dla, _lens = _dla_and_lens_against_scores(sig)
     assert np.all(np.abs(np.array(dla["differential"]).sum(axis=1) - margin) <= 1e-5)
+
+
+class _ScaleNorm(torch.nn.Module):
+    """A final norm of a type DLA does not model: a learned scale over the L2-normalised residual."""
+
+    def __init__(self, d: int) -> None:
+        super().__init__()
+        self.g = torch.nn.Parameter(torch.tensor(float(d) ** 0.5))
+
+    def forward(self, x: torch.Tensor) -> torch.Tensor:
+        return self.g * x / x.norm(dim=-1, keepdim=True).clamp_min(1e-6)
+
+
+def _pair_context(sig, **regime) -> mb.Context:
+    pairs = list(load_diagnostic_v3()["helpfulness"].items)[:4]
+    return mb.Context(signal=sig, view=DataView(pairs), regime=dict(regime))
+
+
+@pytest.mark.parametrize("instrument", [DirectLinearAttribution, LensCrystallization])
+def test_an_unmodelled_final_norm_gives_an_absence_not_contributions(instrument) -> None:
+    from reward_lens.core.reading import Refusal, RefusalReason
+    from reward_lens.measure.battery._common import UnsoundAttribution
+
+    sig = from_tiny(seed=3, conformance_quickcheck=False)
+    d = sig.runtime.model.model.norm.weight.shape[0]
+    sig.runtime.model.model.norm = _ScaleNorm(d)
+    ctx = _pair_context(sig)
+    with pytest.raises(UnsoundAttribution, match="model.norm of type _ScaleNorm is not modelled"):
+        mb.run(instrument(), ctx)
+    reading = instrument().estimate(_pair_context(sig))
+    assert isinstance(reading, Refusal), reading
+    assert reading.reason is RefusalReason.ESTIMAND_UNSUPPORTED
+    assert "PatchGrid" in reading.remedy
+
+
+@pytest.mark.parametrize("instrument", [DirectLinearAttribution, LensCrystallization])
+def test_contributions_that_miss_the_score_are_refused_in_full_precision(
+    instrument, monkeypatch
+) -> None:
+    """With the fold taken away, the raw residual misses the score: the 3.1.0 failure, now refused."""
+    from reward_lens.measure.battery import dla, lens
+    from reward_lens.measure.battery._common import COMPLETENESS_RTOL, UnsoundAttribution
+
+    module = dla if instrument is DirectLinearAttribution else lens
+    monkeypatch.setattr(module, "folded_final_norm", lambda signal: None)
+    sig = from_tiny(seed=4, conformance_quickcheck=False)
+    with pytest.raises(UnsoundAttribution, match="with no final norm folded miss the score"):
+        mb.run(instrument(), _pair_context(sig))
+    taken = mb.run(instrument(), _pair_context(sig, allow_unfolded=True)).value
+    assert taken["allow_unfolded"] is True and taken["model_dtype"] == "float32"
+    assert taken["completeness_rel_error"] > COMPLETENESS_RTOL
+    assert taken["precision_caveat"] is None
+
+
+def test_a_folded_attribution_records_its_dtype_and_passes_the_gate(signal) -> None:
+    payload = mb.run(DirectLinearAttribution(), _pair_context(signal)).value
+    assert payload["model_dtype"] == "float32" and payload["precision_caveat"] is None
+    assert payload["completeness_rel_error"] <= 1e-3 and payload["allow_unfolded"] is False
+    lens_payload = mb.run(LensCrystallization(), _pair_context(signal)).value
+    assert lens_payload["completeness_abs_error"] <= lens_payload["completeness_bound"]
+
+
+def test_a_bf16_attribution_carries_a_precision_caveat_and_is_not_refused() -> None:
+    sig = from_tiny(seed=5, conformance_quickcheck=False)
+    sig.runtime.model.to(torch.bfloat16)
+    payload = mb.run(DirectLinearAttribution(), _pair_context(sig)).value
+    assert payload["model_dtype"] == "bfloat16"
+    assert "bfloat16" in payload["precision_caveat"]

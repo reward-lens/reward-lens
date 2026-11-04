@@ -17,7 +17,7 @@ checks it reproduces v1's per-pair crystallization layer and differential to 1e-
 
 from __future__ import annotations
 
-from typing import TYPE_CHECKING
+from typing import TYPE_CHECKING, Any
 
 import numpy as np
 
@@ -29,8 +29,11 @@ from reward_lens.measure.battery._common import (
     GRADER_STUDY_PHASES,
     MEASURED_BY,
     NEURAL_SUBSTRATES,
+    UnsoundAttribution,
     capture_sites,
-    final_norm,
+    check_completeness,
+    folded_final_norm,
+    model_dtype,
     pair_sides,
     resid_sites,
     reward_direction,
@@ -84,7 +87,9 @@ class LensCrystallization(BaseObservable):
     """
 
     name = "LensCrystallization"
-    version = "1.1"
+    #: 1.2: refuses an unmodelled final norm and a last point that misses the score difference
+    #: past the completeness bound; records dtype and the gap.
+    version = "1.2"
     capabilities = Capability.ACTIVATIONS | Capability.LINEAR_READOUT
     gauge_status = GaugeStatus.INVARIANT
     faithful_to = "E02 crystallization depth"
@@ -161,7 +166,7 @@ class LensCrystallization(BaseObservable):
         # The head reads the final-normed residual. With the norm folded (`FinalNorm`), each lens
         # point is divided by its item's final norm scale, so the curve is in reward units, its last
         # point is the head's own projection, and a lens point is the running DLA sum to that depth.
-        norm = final_norm(signal)
+        norm = folded_final_norm(signal)
         w = (norm.fold(w_r) if norm is not None else w_r).to(torch.float32)
         final_site = sites[-1]
 
@@ -184,6 +189,19 @@ class LensCrystallization(BaseObservable):
         crystal_frac = crystal_layers / n_layers
         final_diff = differential[:, -1]
 
+        # The last lens point is the head's own projection, so it must equal the score difference
+        # (the bias cancels); a curve whose end misses it is not in reward units at any depth.
+        scores_c = np.asarray(signal.score(chosen, ctx.readout).value.values, dtype=float)
+        scores_r = np.asarray(signal.score(rejected, ctx.readout).value.values, dtype=float)
+        complete = check_completeness(
+            final_diff,
+            scores_c - scores_r,
+            np.concatenate([scores_c, scores_r]),
+            dtype=model_dtype(signal),
+            regime=ctx.regime,
+            folded=norm is not None,
+        )
+
         payload = {
             "mean_crystal_frac": float(np.mean(crystal_frac)),
             "per_pair_crystal_frac": crystal_frac.tolist(),
@@ -194,8 +212,16 @@ class LensCrystallization(BaseObservable):
             "n_layers": n_layers,
             "n_pairs": int(differential.shape[0]),
             "final_norm": norm.record() if norm is not None else None,
+            **complete,
         }
         return ctx.emit(payload)
+
+    def estimate(self, ctx: Context) -> Any:
+        """Evidence, or a Refusal where the curve could not be put in reward units."""
+        try:
+            return super().estimate(ctx)
+        except UnsoundAttribution as unsound:
+            return unsound.refusal(self.name)
 
 
 __all__ = ["LensCrystallization", "crystallization_layer"]

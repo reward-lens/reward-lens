@@ -17,6 +17,8 @@ from __future__ import annotations
 from types import MappingProxyType
 from typing import TYPE_CHECKING, Any, Mapping
 
+import numpy as np
+
 from reward_lens.core.envelope import RegimeCondition
 from reward_lens.core.types import Phase, Site, Substrate
 from reward_lens.runtime.backend import CaptureSpec
@@ -262,24 +264,55 @@ def _rms_gain(module: Any, weight: "torch.Tensor", eps: float) -> tuple["torch.T
 def final_norm(signal: Any) -> FinalNorm | None:
     """Find the norm the signal's model applies to the last residual, or ``None``.
 
-    ``None`` means the instruments keep projecting the raw residual and say so in their payload
-    (``final_norm: null``): either the model has no such norm, its type is not one modelled here,
-    or it is an RMSNorm whose output neither ``weight`` nor ``1 + weight`` reproduces. Which of the
-    two an RMSNorm scales by is decided by running it on a probe (`_rms_gain`), not by its name.
+    ``None`` means no norm here can be folded: either the model has no such norm, its type is not
+    one modelled here, or it is an RMSNorm whose output neither ``weight`` nor ``1 + weight``
+    reproduces. Which of the two an RMSNorm scales by is decided by running it on a probe
+    (`_rms_gain`), not by its name. DLA and the lens read `folded_final_norm`, which refuses the
+    second and third cases instead of projecting the raw residual.
     """
+    return _final_norm_lookup(signal)[0]
+
+
+def folded_final_norm(signal: Any) -> FinalNorm | None:
+    """`final_norm`, refusing a norm module that is there and cannot be folded.
+
+    Projecting the pre-norm residual past such a norm is the 3.1.0 failure: DLA sums came out 4.2x
+    to 11.5x the real score difference. ``None`` here means the model has no norm under a known name,
+    so the instruments keep the raw residual, and `check_completeness` still holds them to the score.
+    """
+    norm, unmodelled = _final_norm_lookup(signal)
+    if unmodelled is not None:
+        path, cls, why = unmodelled
+        raise UnsoundAttribution(
+            f"final norm {path} of type {cls} is not modelled: {why}, so its gain cannot be folded "
+            "into the reward direction and the contributions would not sum to the score",
+            remedy=(
+                "measure the components causally with PatchGrid, which needs no fold; DLA and the "
+                "lens fold a LayerNorm, or an RMSNorm that scales by weight or by 1 + weight"
+            ),
+            statistics={"final_norm": path, "final_norm_type": cls},
+        )
+    return norm
+
+
+def _final_norm_lookup(
+    signal: Any,
+) -> tuple[FinalNorm | None, tuple[str, str, str] | None]:
+    """The foldable final norm, and else the first norm module found that cannot be folded."""
     import torch
 
     from reward_lens.policy.arch import ArchitectureError, _find_block_list
 
     model = getattr(getattr(signal, "runtime", None), "model", None)
     if model is None:
-        return None
+        return None, None
     try:
         block_path, _ = _find_block_list(model)
     except ArchitectureError:
-        return None
+        return None, None
     parent_path = block_path.rpartition(".")[0]
     parent = model.get_submodule(parent_path) if parent_path else model
+    unmodelled: tuple[str, str, str] | None = None
     for name in _FINAL_NORM_NAMES:
         module = getattr(parent, name, None)
         if not isinstance(module, torch.nn.Module):
@@ -293,7 +326,7 @@ def final_norm(signal: Any) -> FinalNorm | None:
                 if weight is not None
                 else torch.ones(module.normalized_shape, dtype=torch.float32)
             )
-            return FinalNorm(path, "layer", gain, float(module.eps))
+            return FinalNorm(path, "layer", gain, float(module.eps)), None
         if "RMSNorm" in cls and weight is not None:
             eps = getattr(module, "variance_epsilon", None)
             if eps is None:
@@ -303,10 +336,131 @@ def final_norm(signal: Any) -> FinalNorm | None:
                 eps = float(torch.finfo(torch.float32).eps)
             found = _rms_gain(module, weight, float(eps))
             if found is None:
-                return None
+                unmodelled = unmodelled or (
+                    path,
+                    cls,
+                    "its output is reproduced by neither weight nor 1 + weight",
+                )
+                continue
             gain, convention = found
-            return FinalNorm(path, "rms", gain, float(eps), convention)
-    return None
+            return FinalNorm(path, "rms", gain, float(eps), convention), None
+        unmodelled = unmodelled or (
+            path,
+            cls,
+            "it is neither a LayerNorm nor an RMSNorm with a weight",
+        )
+    return None, unmodelled
+
+
+class UnsoundAttribution(RuntimeError):
+    """DLA or the lens cannot give contributions that sum to the score on this model.
+
+    ``run`` raises it. The instruments' ``estimate`` returns it as a `Refusal`, the absence a caller
+    reads in place of numbers that look exact and are not.
+    """
+
+    def __init__(
+        self, detail: str, *, remedy: str, statistics: dict[str, Any] | None = None
+    ) -> None:
+        super().__init__(detail)
+        self.detail = detail
+        self.remedy = remedy
+        self.statistics = dict(statistics or {})
+
+    def refusal(self, instrument: str) -> Any:
+        from reward_lens.core.reading import Refusal, RefusalReason
+
+        return Refusal(
+            instrument=instrument,
+            reason=RefusalReason.ESTIMAND_UNSUPPORTED,
+            detail=self.detail,
+            remedy=self.remedy,
+            statistics=self.statistics,
+        )
+
+
+#: How far the contributions may miss the score difference in full precision, as a fraction of the
+#: mean |score difference|. Folded DLA met it with two orders of margin on real reward models in
+#: fp32 (largest gap 1.14e-5 of the difference); an unfolded projection misses it by several times.
+COMPLETENESS_RTOL = 1e-3
+#: A floor under that bound, as a fraction of the mean |score| (at least 1), so pairs a model scores
+#: almost alike are not refused for float rounding alone.
+COMPLETENESS_FLOOR = 1e-5
+_FULL_PRECISION = ("float32", "float64")
+
+
+def model_dtype(signal: Any) -> str:
+    """The dtype of the signal's model weights, such as ``float32`` or ``bfloat16``."""
+    model = getattr(getattr(signal, "runtime", None), "model", None)
+    try:
+        first = next(model.parameters())
+    except (AttributeError, StopIteration, TypeError):
+        return "unknown"
+    return str(first.dtype).removeprefix("torch.")
+
+
+def check_completeness(
+    summed: Any,
+    score_diff: Any,
+    scores: Any,
+    *,
+    dtype: str,
+    regime: Any,
+    folded: bool,
+) -> dict[str, Any]:
+    """Hold an attribution to the score difference it claims to decompose.
+
+    Returns the payload fields that report the gap. In full precision a gap past the bound raises
+    `UnsoundAttribution`, unless ``regime["allow_unfolded"]`` accepts contributions that do not sum
+    to the score. In reduced precision the gap is reported with a caveat and never refused: bf16
+    alone puts folded DLA at a median 1.05e-2 of the difference on a real reward model.
+    """
+    summed = np.asarray(summed, dtype=float)
+    diff = np.asarray(score_diff, dtype=float)
+    gap = np.abs(summed - diff)
+    abs_error = float(gap.max()) if gap.size else 0.0
+    scale = float(np.mean(np.abs(diff))) if diff.size else 0.0
+    rel_error = abs_error / scale if scale > 0 else None
+    score_scale = (
+        float(np.mean(np.abs(np.asarray(scores, dtype=float)))) if np.size(scores) else 0.0
+    )
+    bound = max(COMPLETENESS_RTOL * scale, COMPLETENESS_FLOOR * max(score_scale, 1.0))
+    allowed = bool((regime or {}).get("allow_unfolded", False))
+    full = dtype in _FULL_PRECISION
+    measured = "undefined" if rel_error is None else f"{rel_error:.3g}"
+    caveat = (
+        None
+        if full
+        else f"the model runs in {dtype}, where rounding alone moves the contributions away from "
+        f"the score; their gap is {measured} of the mean |score difference|, reported and not "
+        "gated, so read them in float32 before relying on a single component"
+    )
+    if full and abs_error > bound and not allowed:
+        unfolded = "" if folded else " with no final norm folded"
+        raise UnsoundAttribution(
+            f"the contributions{unfolded} miss the score difference by {abs_error:.3g} "
+            f"({measured} of the mean |score difference|), past the {COMPLETENESS_RTOL:g} a "
+            f"{dtype} model is held to, so they do not decompose the score",
+            remedy=(
+                "measure the components causally with PatchGrid; or pass "
+                'regime={"allow_unfolded": True} to take contributions that do not sum to the '
+                "score, reported with their gap"
+            ),
+            statistics={
+                "completeness_abs_error": abs_error,
+                "completeness_rel_error": rel_error,
+                "completeness_bound": bound,
+                "model_dtype": dtype,
+            },
+        )
+    return {
+        "model_dtype": dtype,
+        "completeness_abs_error": abs_error,
+        "completeness_rel_error": rel_error,
+        "completeness_bound": bound,
+        "allow_unfolded": allowed,
+        "precision_caveat": caveat,
+    }
 
 
 def _is_norm(module: Any) -> bool:
@@ -423,6 +577,11 @@ __all__ = [
     "reward_direction",
     "FinalNorm",
     "final_norm",
+    "folded_final_norm",
+    "UnsoundAttribution",
+    "check_completeness",
+    "model_dtype",
+    "COMPLETENESS_RTOL",
     "SublayerNorms",
     "sublayer_norms",
 ]
