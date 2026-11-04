@@ -322,6 +322,7 @@
         "tests/test_safety_case.py",
         "tests/test_sealed_guard.py",
         "tests/test_signals_adapters.py",
+        "tests/test_signals_bos.py",
         "tests/test_signals_conformance.py",
         "tests/test_signals_score.py",
         "tests/test_statistics.py",
