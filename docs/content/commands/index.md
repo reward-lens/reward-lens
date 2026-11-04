@@ -1,6 +1,6 @@
 # Commands
 
-reward-lens 3.1 is used through five commands. Each reads inputs you already have, writes a record
+reward-lens v3.1 is used through five commands. Each reads inputs you already have, writes a record
 (an assay) and a report into the project, and refuses with a coded message when an input is missing
 or a measurement is out of reach.
 

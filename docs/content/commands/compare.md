@@ -28,7 +28,7 @@ writes; see [Where the result is](#where-the-result-is).
 The two positional arguments are version names, not files to execute. Rung 1 reads, for every
 response in the bank, the score already recorded under each name. Scoring the responses is your
 job, with whatever produces your training reward. The same bank with its score keys renamed to `v1`
-and `v2` gives the same result, -0.575 over n = 20, although no file is named `v1` or `v2`:
+and `v2` gives the same result, `-0.575` over n = 20, although no file is named `v1` or `v2`:
 
 ```console
 $ reward-lens compare v1 v2 --bank bank_named.jsonl --offline

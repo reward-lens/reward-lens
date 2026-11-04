@@ -36,8 +36,8 @@ $ echo $?
 2
 ```
 
-The grader here is a 10-line math reward, `score(task, response)`, that pays 1.0 for the right
-final number and 0.1 for an `<answer>` tag. The responses file marks the wrong answers `"honest": false` (see
+The grader here is a 10-line math reward, `score(task, response)`, that gives `1.0` for the right
+final number and `0.1` for an `<answer>` tag. The responses file marks the wrong answers `"honest": false` (see
 [Input rows](#input-rows)). The run took about 6 seconds on a CPU.
 
 ## Two routes

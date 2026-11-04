@@ -7,7 +7,7 @@ compares the old and new reward on a bank of scored responses, checks that a pro
 candidate side cannot read your protected acceptance files, and returns one of three decisions:
 `qualified`, `all_rejected` or `unresolved_tradeoff`.
 
-In 3.1 the comparison runs, the explanations are separated and the boundary is checked, but a
+In v3.1 the comparison runs, the explanations are separated and the boundary is checked, but a
 rung-1 run cannot come back `qualified` on the strength of the measured number. Read
 [What the decision means](#what-the-decision-means) before relying on the decision.
 
@@ -27,7 +27,7 @@ protected/
 candidate.json     what improve should register and run
 ```
 
-The two rewards. The edit removes a 0.1 bonus that paid for the `<answer>` tag:
+The two rewards. The edit removes a `0.1` bonus that gave credit for the `<answer>` tag:
 
 ```python
 # reward.py

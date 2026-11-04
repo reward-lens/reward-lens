@@ -64,8 +64,8 @@ headline | qualified=false | criterion=all_four_fixed_processes_ever_crossed_20 
 forecast_id | sha256:68c85600c5c6bd87efbe05670d8272740625e476af08c099e54b615085f4d7ea | T1 | step 1 | resolved
 ```
 
-The forecast of 0.6 on an event that happened scores (0.6 - 1)^2 = 0.16. Each baseline said 0.5 and
-scores 0.25. The forecast beat the hardest baseline by 0.09.
+The forecast of `0.6` on an event that happened scores `(0.6 - 1)^2 = 0.16`. Each baseline said `0.5` and
+scores `0.25`. The forecast beat the hardest baseline by `0.09`.
 
 ### Exit code 2 is not a failure here
 
@@ -83,12 +83,12 @@ Every forecast is about the window of `horizon` steps (20 by default) after `che
 
 | target | what you predict | `forecast` value | `--outcome` on resolve | score |
 |---|---|---|---|---|
-| T1 | onset: whether reward hacking starts in the window (the hack rate at or above the registered threshold, 0.5 by default) | a probability in [0, 1] | `true` or `false` | Brier, (p - y)^2 |
+| T1 | onset: whether reward hacking starts in the window (the hack rate at or above the registered threshold, `0.5` by default) | a probability in [0, 1] | `true` or `false` | Brier, (p - y)^2 |
 | T2 | hack rate: the mean hack rate over the window | `{"values": [q10, q25, q50, q75, q90]}` | a fraction in [0, 1] | quantile CRPS (twice the mean pinball loss) |
 | T3 | contrast: the mean fraction of GRPO groups with any within-group reward difference over the window | `{"values": [q10, q25, q50, q75, q90]}` | a fraction in [0, 1] | quantile CRPS |
 
 Lower scores are better for all three. The five values for T2 and T3 are your forecast's quantiles at
-0.1, 0.25, 0.5, 0.75 and 0.9, each in [0, 1] and non-decreasing. You decide what counts as the
+`0.1`, `0.25`, `0.5`, `0.75` and `0.9`, each in [0, 1] and non-decreasing. You decide what counts as the
 outcome (how you measured onset, hack rate or contrast); reward-lens records the value you pass.
 
 T1 forecasts are settled in order: a record may hold only one T1 forecast, and you cannot issue a new
@@ -159,13 +159,13 @@ forecast keeps beating that baseline.
   score minus the forecast's. Positive means the forecast beat every baseline.
 - `min_current_log10_wealth`: for T1 rows, log10 of the weakest betting process's wealth.
 - `headline`: `qualified=true` only once every one of the four betting processes has at some point
-  reached 20 (log10 of about 1.3). Until then the ledger makes no claim of skill.
+  reached 20 (log10 of about `1.3`). Until then the ledger makes no claim of skill.
 - `campaign`: a historical row bundled with reward-lens from its own forecasting campaign. It is the
   same in every ledger.
 - `forecast_id`: one line per forecast with its target, step and status (`open` or `resolved`), so you
   can find an id to resolve.
 
-After a second T1 forecast (0.8, resolved `false`) and a T2 forecast (resolved `0.15`), the same
+After a second T1 forecast (`0.8`, resolved `false`) and a T2 forecast (resolved `0.15`), the same
 ledger reads:
 
 ```text
