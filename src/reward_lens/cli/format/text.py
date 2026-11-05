@@ -145,6 +145,9 @@ def render(
     if command == "compare":
         lines = _compare_screen(doc, artifacts=artifacts, cwd=cwd, project=project)
         return "\n".join(_paint(lines, out))
+    if command == "forecast":
+        lines = _forecast_screen(doc, artifacts=artifacts, cwd=cwd, project=project)
+        return "\n".join(_paint(lines, out))
     lines = [""]
     lines.extend(_subject_block(doc, shape=shape))
     lines.extend(_plan_block(plan))
@@ -999,6 +1002,83 @@ def _compare_scorecard_block(doc: dict) -> list:
         else:
             lines.extend(f"              {label}: {reason}" for label, reason in absent)
         lines.append("")
+    return lines
+
+
+#: What "no decision" means for a forecast ledger operation.
+_FORECAST_NO_DECISION = (
+    "recording and scoring a prediction decides nothing. Whether the forecasts show skill is "
+    "the ledger's headline: run reward-lens forecast ledger."
+)
+_FORECAST_LEDGER_NO_DECISION = (
+    "the ledger records and scores predictions; it decides nothing. Whether the forecasts show "
+    "skill is the headline row above."
+)
+
+
+def _forecast_screen(doc: dict, *, artifacts, cwd: str | None, project: str | None) -> list:
+    """forecast's own layout: what the operation sealed, settled or read, then the files.
+
+    The audit's panels are not part of forecast, and a ledger operation is not a verdict.
+    """
+    lines = [""]
+    entries = _entries(doc, "forecast")
+    entry = entries[0] if entries else {}
+    result = entry.get("result") or {}
+    entry_id = str(entry.get("entry_id") or "")
+    if entry.get("kind") == "absence":
+        absence = entry.get("absence") or {}
+        lines.extend(_lead_block("Ledger", "empty", str(absence.get("missing_access") or "")))
+        if absence.get("remedy"):
+            lines.extend(_lead_block("Next", str(absence["remedy"]).replace("`", "")))
+    elif entry_id.endswith(".issue"):
+        issued = result.get("issued") or []
+        count = len(issued)
+        lines.extend(
+            _lead_block(
+                "Sealed",
+                f"{count} forecast{'s' if count != 1 else ''}",
+                "sealed into the ledger before the outcome is known",
+            )
+        )
+    elif entry_id.endswith(".resolve"):
+        detail = f"outcome {result.get('outcome')}, score {result.get('score')}"
+        if result.get("hardest_baseline"):
+            detail += (
+                f", hardest baseline {result['hardest_baseline']} "
+                f"(difference {result.get('hardest_difference')})"
+            )
+        lines.extend(_lead_block("Settled", str(result.get("forecast_id") or "-"), detail))
+    elif entry_id.endswith(".ledger"):
+        count = int(result.get("forecasts", 0))
+        lines.extend(
+            _lead_block(
+                "Ledger",
+                f"{count} forecast{'s' if count != 1 else ''}, "
+                f"{result.get('resolved', 0)} resolved",
+            )
+        )
+    lines.append("")
+    lines.append(_field("Decision", "none"))
+    pad = 2 + _FIELD_WIDTH
+    if entry.get("kind") == "absence":
+        sentence = "the ledger records and scores predictions; it decides nothing."
+    elif entry_id.endswith(".ledger"):
+        sentence = _FORECAST_LEDGER_NO_DECISION
+    else:
+        sentence = _FORECAST_NO_DECISION
+    lines.extend(_wrapped(sentence, pad, _NARRATIVE_WRAP - _FIELD_WIDTH))
+    lines.append("")
+    lines.extend(
+        _files_block(
+            artifacts,
+            cwd=cwd,
+            project=project,
+            names=(("Report", "report"), ("Record", "assay")),
+        )
+    )
+    lines.extend(_footer(doc))
+    lines.append("")
     return lines
 
 

@@ -589,17 +589,6 @@ def _forecast_listing(
     ]
 
 
-LEDGER_POLICY = {
-    "id": "forecast.ledger_operation",
-    "version": "1.0.0",
-    "rule": (
-        "qualified when the operation was recorded or replayed against the append-only ledger; "
-        "unresolved when the ledger holds nothing to report. A refusal never reaches a result: it "
-        "exits non-zero with its reason. The decision says the operation held, not that a forecaster "
-        "has skill; skill is the headline state of the ledger."
-    ),
-}
-
 _OPERATIONS = {
     "forecast_issue": (
         "issue",
@@ -614,6 +603,25 @@ _OPERATIONS = {
         "the ledger chain replays and every settlement re-scores to its recorded score",
     ),
 }
+
+
+#: The decision reason every forecast ledger operation carries. Recording, settling and scoring a
+#: prediction is not a verdict: the record cannot hold a null decision, so it keeps `unresolved`
+#: for this one reason, and the envelope reports no decision and exit 0
+#: (`cli/verbs/_shared._decision`). Skill is the ledger's headline state, not a decision.
+_NO_DECISION_REASON = "policy_absent:forecast"
+
+
+def _no_decision(contracts: Any) -> Any:
+    return contracts.Decision(
+        state="unresolved",
+        action=None,
+        policy=None,
+        reasons=[_NO_DECISION_REASON],
+        tradeoff=None,
+        signature=None,
+        regression_cases=[],
+    )
 
 
 def _assay(
@@ -658,15 +666,7 @@ def _assay(
                 state="NOT_MEASURED",
             )
         ]
-        assay.decision = contracts.Decision(
-            state="unresolved",
-            action=None,
-            policy=None,
-            reasons=["required_missing:forecast.ledger"],
-            tradeoff=None,
-            signature=None,
-            regression_cases=[],
-        )
+        assay.decision = _no_decision(contracts)
     else:
         verb, predicate = _OPERATIONS[command]
         assay.measurement.forecast = [
@@ -693,17 +693,7 @@ def _assay(
                 ),
             )
         ]
-        assay.decision = contracts.Decision(
-            state="qualified",
-            action="other",
-            policy=contracts.models.PolicyRef(
-                id=LEDGER_POLICY["id"], digest=contracts.digest(LEDGER_POLICY)
-            ),
-            reasons=[],
-            tradeoff=None,
-            signature=None,
-            regression_cases=[],
-        )
+        assay.decision = _no_decision(contracts)
     assay.holes_from_entries()
     methods = sorted({entry.method.id for entry in assay.entries()})
     assay.producer.method_set = contracts.digest({"methods": methods})
@@ -918,6 +908,13 @@ def resolve(request: Any, *, project: Any = None, sandbox: Any = None) -> Any:
             "target": issued.target,
             "outcome": str(raw).lower(),
             "score": str(scored.score),
+            "baseline_scores": {name: str(value) for name, value in scored.baseline_scores.items()},
+            "hardest_baseline": (
+                min(scored.baseline_scores, key=lambda name: scored.baseline_scores[name])
+                if scored.baseline_scores
+                else None
+            ),
+            "hardest_difference": str(scored.hardest_difference),
             "not_scored": sorted(scored.unscored),
         },
     )
@@ -982,7 +979,8 @@ def render_ledger(project: Any = None) -> str:
         f"qualified={str(headline['qualified']).lower()} | "
         f"criterion={headline['criterion']} | "
         f"crossed={','.join(headline['crossed_baselines']) or '-'} | "
-        f"min_current_log10_wealth={headline['min_current_log10_wealth']}"
+        f"min_current_log10_wealth={headline['min_current_log10_wealth']} | "
+        f"settled={headline.get('settled', '-')} | n_min={headline.get('n_min', '-')}"
     )
     lines.append(
         "ledger_wealth | "

@@ -63,7 +63,9 @@ def test_crossing_before_n_min_settlements_does_not_qualify_the_headline(tmp_pat
     assert headline["n_min"] == 20
     assert headline["settled"] == 18
     assert headline["qualified"] is False
-    assert "qualified=false" in render_ledger(SimpleNamespace(root=tmp_path))
+    rendered = render_ledger(SimpleNamespace(root=tmp_path))
+    assert "qualified=false" in rendered
+    assert "settled=18 | n_min=20" in rendered
 
 
 def test_the_headline_qualifies_once_n_min_forecasts_are_settled(tmp_path: Path) -> None:

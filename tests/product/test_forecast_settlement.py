@@ -93,8 +93,9 @@ def test_a_recorded_settlement_reports_success_with_only_forecast_sections(
     assert ledger.exit_code == 0, ledger.output
     for result in (issued, settled):
         document = json.loads(result.output)
-        assert document["decision"]["state"] == "qualified"
-        assert not any(r.startswith("required_missing") for r in document["decision"]["reasons"])
+        # A ledger operation is not a verdict: nothing is decided, and the run is not a failure.
+        assert document["decision"]["state"] is None
+        assert document["decision"]["reasons"] == ["policy_absent:forecast"]
         assert document["holes"] == []
         assert "instrument not in this build" not in result.output
     assert json.loads(ledger.output)["forecasts"][0]["status"] == "resolved"
