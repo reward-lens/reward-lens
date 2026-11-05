@@ -1,0 +1,200 @@
+#!/usr/bin/env python3
+"""Write `docs/content/cli.md`, the command reference, from the command tree itself.
+
+The tree is the document `reward-lens describe --format json` prints, read here in process from
+`reward_lens.cli.describe.tree`. Every command, subcommand, option and exit status on the page comes
+from it, so the page cannot name a flag the program does not have.
+
+    python scripts/gen_cli_reference.py           # rewrite the page
+    python scripts/gen_cli_reference.py --check   # exit 1 if the page is stale
+
+Run it after any change to a command or an option. `tests/docs_contract/test_cli_reference.py`
+fails when the committed page differs from what this script writes.
+"""
+
+from __future__ import annotations
+
+import argparse
+import re
+import sys
+from pathlib import Path
+
+ROOT = Path(__file__).resolve().parents[1]
+PAGE = ROOT / "docs" / "content" / "cli.md"
+
+ENV_NOTE = re.compile(r"\s*\[env: ([A-Z0-9_]+)=\]")
+
+
+def load_tree() -> dict:
+    from reward_lens.cli.describe import tree
+
+    return tree()
+
+
+def cell(text: str | None) -> str:
+    """Make one table cell: environment notes in words, and nothing Markdown would act on."""
+    if not text:
+        return ""
+    text = ENV_NOTE.sub(lambda match: f" (environment: `{match.group(1)}`)", text)
+    text = " ".join(text.split())
+    return text.replace("|", "\\|").replace("<", "&lt;").replace(">", "&gt;").replace("*", "\\*")
+
+
+def kind_of(parameter: dict) -> str:
+    words = [parameter["type"]]
+    if parameter.get("choices"):
+        words = ["one of " + ", ".join(f"`{choice}`" for choice in parameter["choices"])]
+    if parameter["required"]:
+        words.append("required")
+    if parameter["multiple"]:
+        words.append("repeatable")
+    return ", ".join(words)
+
+
+def signature(parameter: dict) -> tuple:
+    return (
+        parameter["name"],
+        parameter["kind"],
+        parameter["type"],
+        parameter["required"],
+        parameter["multiple"],
+        parameter.get("help"),
+        tuple(parameter.get("choices", ())),
+    )
+
+
+def nodes(tree: dict):
+    """Yield (invocation, node) for every command and subcommand that takes parameters."""
+    for command in tree["commands"]:
+        if command["parameters"] or not command["subcommands"]:
+            yield command["name"], command
+        for sub in command["subcommands"]:
+            yield f"{command['name']} {sub['name']}", sub
+
+
+def shared_options(tree: dict) -> list[dict]:
+    """Options carried, word for word, by at least half of the commands that take options."""
+    counts: dict[tuple, int] = {}
+    first: dict[tuple, dict] = {}
+    takers = 0
+    for _, node in nodes(tree):
+        options = [p for p in node["parameters"] if p["kind"] == "option"]
+        if options:
+            takers += 1
+        for parameter in options:
+            key = signature(parameter)
+            counts[key] = counts.get(key, 0) + 1
+            first.setdefault(key, parameter)
+    shared = [first[key] for key, count in counts.items() if 2 * count >= takers]
+    return sorted(shared, key=lambda parameter: parameter["name"])
+
+
+def option_table(options: list[dict]) -> list[str]:
+    lines = ["| Option | Takes | What it does |", "| --- | --- | --- |"]
+    for parameter in options:
+        lines.append(
+            f"| `{parameter['name']}` | {kind_of(parameter)} | {cell(parameter['help'])} |"
+        )
+    return lines
+
+
+def node_section(invocation: str, node: dict, shared: set[tuple], level: str) -> list[str]:
+    lines = [f"{level} `reward-lens {invocation}`", ""]
+    if node.get("summary"):
+        lines += [node["summary"][0].upper() + node["summary"][1:] + ".", ""]
+    if node.get("output"):
+        lines += [f"Output: `{node['output']}`. What it touches: {node['side_effect']}.", ""]
+    arguments = [p for p in node["parameters"] if p["kind"] == "argument"]
+    if arguments:
+        words = []
+        for parameter in arguments:
+            state = "required" if parameter["required"] else "optional"
+            more = ", repeatable" if parameter["multiple"] else ""
+            words.append(f"`{parameter['name'].upper()}` ({state}{more})")
+        lines += ["Arguments: " + ", ".join(words) + ".", ""]
+    own = [p for p in node["parameters"] if p["kind"] == "option" and signature(p) not in shared]
+    common = [
+        p["name"] for p in node["parameters"] if p["kind"] == "option" and signature(p) in shared
+    ]
+    if own:
+        lines += option_table(own) + [""]
+    if common:
+        listed = ", ".join(f"`{name}`" for name in common)
+        lines += [f"It also takes these shared options: {listed}.", ""]
+    if not node["parameters"] and not node.get("subcommands"):
+        lines += ["It takes no options.", ""]
+    return lines
+
+
+def render(tree: dict) -> str:
+    shared = shared_options(tree)
+    shared_keys = {signature(parameter) for parameter in shared}
+    precedence = ", ".join(tree["precedence"])
+    lines = [
+        "# Command line",
+        "",
+        "<!-- Generated by scripts/gen_cli_reference.py from `reward-lens describe --format json`.",
+        "     Do not edit by hand: change the command, then run the script. -->",
+        "",
+        "Every command, option and exit status on this page is read from the program, so the page",
+        "changes when the program does. `reward-lens <command> --help` prints the same options in a",
+        "terminal, `reward-lens describe --format json` prints them as data, and",
+        "`reward-lens explain <code>` explains any refusal code a command prints.",
+        "",
+        f"When a setting is given in more than one place, the first of these wins: {precedence}.",
+        "",
+        "## Commands",
+        "",
+        "| Command | What it does |",
+        "| --- | --- |",
+    ]
+    for command in tree["commands"]:
+        lines.append(
+            f"| [`{command['name']}`](#reward-lens-{command['name']}) | {cell(command['summary'])} |"
+        )
+    lines += [
+        "",
+        "## Exit statuses",
+        "",
+        "Every command ends with one of these.",
+        "",
+        "| Exit | Meaning |",
+        "| --- | --- |",
+    ]
+    for code, meaning in sorted(tree["exit_codes"].items(), key=lambda item: int(item[0])):
+        lines.append(f"| {code} | {cell(meaning)} |")
+    lines += [
+        "",
+        "## Shared options",
+        "",
+        "Most commands take these, with the same meaning everywhere. Each command's section names the",
+        "ones it takes.",
+        "",
+        *option_table(shared),
+        "",
+    ]
+    for command in tree["commands"]:
+        lines += node_section(command["name"], command, shared_keys, "##")
+        for sub in command["subcommands"]:
+            lines += node_section(f"{command['name']} {sub['name']}", sub, shared_keys, "###")
+    return "\n".join(lines).rstrip() + "\n"
+
+
+def main(argv: list[str] | None = None) -> int:
+    parser = argparse.ArgumentParser(description=__doc__.splitlines()[0])
+    parser.add_argument("--check", action="store_true", help="exit 1 if the page is stale")
+    args = parser.parse_args(argv)
+    text = render(load_tree())
+    if args.check:
+        current = PAGE.read_text(encoding="utf-8") if PAGE.exists() else ""
+        if current != text:
+            print(f"{PAGE.relative_to(ROOT)} is stale: run python scripts/gen_cli_reference.py")
+            return 1
+        return 0
+    PAGE.write_text(text, encoding="utf-8")
+    print(f"wrote {PAGE.relative_to(ROOT)}")
+    return 0
+
+
+if __name__ == "__main__":
+    sys.exit(main())
