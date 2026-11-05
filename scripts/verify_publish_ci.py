@@ -55,7 +55,7 @@ def validate_ci_run(
     expected_run_id: int,
     workflow: dict[str, Any],
 ) -> None:
-    """Require one exact successful main-push attempt and its complete 15-job matrix."""
+    """Require one exact successful main-push attempt and its complete 18-job matrix."""
     _require(FULL_SHA.fullmatch(expected_sha) is not None, f"{label}: invalid expected SHA")
     _require(type(expected_run_id) is int and expected_run_id > 0, f"{label}: invalid run ID")
     _require(run.get("id") == expected_run_id, f"{label}: wrong run ID")
@@ -168,7 +168,10 @@ def main(argv: list[str] | None = None) -> int:
     except (OSError, ValueError, TypeError, KeyError) as error:
         print(f"Publisher CI validation failed: {error}", file=sys.stderr)
         return 1
-    print("PASS: release and publisher-controller main CI runs each have 15 exact successful jobs")
+    print(
+        "PASS: release and publisher-controller main CI runs each have "
+        f"{len(JOB_NAMES)} exact successful jobs"
+    )
     return 0
 
 
