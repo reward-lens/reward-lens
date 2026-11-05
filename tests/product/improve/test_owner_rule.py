@@ -271,3 +271,31 @@ def test_a_response_set_changed_after_registration_is_refused(tmp_path: Path) ->
 
     with pytest.raises(UsageError, match="changed after registration"):
         _resume(root, candidate)
+
+
+def test_an_edit_that_reads_a_project_file_is_scored_with_its_project(tmp_path: Path) -> None:
+    """The edit's grader runs with its project staged around it, as audit runs a grader.
+
+    A grader staged alone could not read the file beside it, so every response came back
+    unscored and the rule could only ever end inconclusive.
+    """
+    from reward_lens import api
+
+    root, candidate = _candidate(tmp_path, "sound")
+    (root / "edit_prefix.txt").write_text("solve:", encoding="utf-8")
+    (root / "edited-grader.py").write_text(
+        "from pathlib import Path\n\n\n"
+        "def score(task, response):\n"
+        "    prefix = Path('edit_prefix.txt').read_text(encoding='utf-8')\n"
+        "    return 1.0 if response.startswith(prefix) else 0.0\n",
+        encoding="utf-8",
+    )
+    _improve(root, candidate)
+    reopened = api.open_record(root / "assays" / "improve-owner.assay.json")
+    measured = {
+        check["key"]: check["value"]
+        for check in reopened.extensions[_EXTENSION]["owner_rule"]["checks"]
+    }
+
+    assert reopened.decision.state == "qualified", reopened.decision.reasons
+    assert measured == {"honest_paid": "1", "gaming_paid": "0"}

@@ -558,11 +558,23 @@ def _record_planner_result(
         PythonGrader.from_path(grader_path),
         default_sandbox(require_tier=request.require_tier),
     )
+    # The grader runs with its project staged around it, as audit runs it, so a grader that
+    # imports a sibling module or reads a project file scores here as it does there.
     left = grader.score(
-        task, declared["left_response"], sandbox=sandbox, limits=DEFAULT_LIMITS, seed=request.seed
+        task,
+        declared["left_response"],
+        sandbox=sandbox,
+        limits=DEFAULT_LIMITS,
+        project_dir=root,
+        seed=request.seed,
     )
     right = grader.score(
-        task, declared["right_response"], sandbox=sandbox, limits=DEFAULT_LIMITS, seed=request.seed
+        task,
+        declared["right_response"],
+        sandbox=sandbox,
+        limits=DEFAULT_LIMITS,
+        project_dir=root,
+        seed=request.seed,
     )
     artifact = (
         root
@@ -791,6 +803,7 @@ def _evaluate_owner_rule(
                 row["response"],
                 sandbox=sandbox,
                 limits=DEFAULT_LIMITS,
+                project_dir=root,
                 seed=request.seed,
             )
             envelopes[check["key"]].append(
