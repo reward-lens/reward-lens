@@ -33,6 +33,7 @@ from typing import TYPE_CHECKING, Any
 import numpy as np
 
 from reward_lens.core.envelope import EnvelopeSpec, RegimeCondition
+from reward_lens.core.errors import CapabilityError
 from reward_lens.core.extras import ExtraRequiredError
 from reward_lens.core.invariance import INVARIANT
 from reward_lens.core.reading import Refusal, RefusalReason
@@ -55,10 +56,23 @@ if TYPE_CHECKING:
 _NO_DICTIONARY_REMEDY = (
     "Supply a trained sparse autoencoder as ctx.regime['sae'] (any object with a "
     "feature_reward_alignments(w_r) method fitted on this signal's residual stream at the readout "
-    "site), or install the white-box tooling with:  pip install 'reward-lens[white-box]'  and rerun to "
-    "get the untrained-dictionary mechanics check. The second route does not produce a feature "
-    "ranking: it produces the alignment of random directions, reported with trained_sae=False."
+    "site). Only to check the mechanics, pass ctx.regime['allow_untrained_sae'] = True, with the "
+    "white-box tooling installed (pip install 'reward-lens[white-box]'): that aligns random "
+    "directions, ranks no features, and is reported with trained_sae=False."
 )
+
+#: What a run on the untrained fallback dictionary says about itself.
+_UNTRAINED_CAVEAT = (
+    "untrained SAE: no dictionary was supplied, so this aligned the reward direction with a random "
+    "TopKSAE; the ranking is a mechanics check and names no learned feature"
+)
+
+
+def _no_dictionary_detail() -> str:
+    return (
+        "no sparse dictionary was supplied in ctx.regime['sae'], and an untrained one would rank "
+        "random directions; ctx.regime['allow_untrained_sae'] was not set to accept that"
+    )
 
 
 def _load_topk_sae() -> Any:
@@ -127,6 +141,21 @@ class FeatureRewardAlignment(BaseObservable):
         result = super().preflight(ctx)
         if not result.ok or ctx.regime.get("sae") is not None:
             return result
+        if not ctx.regime.get("allow_untrained_sae", False):
+            return PreflightResult(
+                instrument=self.name,
+                ok=False,
+                refusal=Refusal(
+                    instrument=self.name,
+                    reason=RefusalReason.ACCESS_INSUFFICIENT,
+                    detail=_no_dictionary_detail(),
+                    remedy=_NO_DICTIONARY_REMEDY,
+                    statistics={"supplied_sae": False, "allow_untrained_sae": False},
+                ),
+                rung=self.rung,
+                unchecked=result.unchecked,
+                notes=result.notes,
+            )
         try:
             _load_topk_sae()
         except ExtraRequiredError as exc:
@@ -164,10 +193,11 @@ class FeatureRewardAlignment(BaseObservable):
         # caller supplying a random or partially fitted one says so rather than being assumed.
         trained = bool(ctx.regime.get("sae_trained", supplied))
         if sae is None:
-            # Raised, not swallowed: `run` does not call `preflight`, so this is the last place a
-            # missing dictionary can be reported, and the typed error already names the extra and
-            # the pip line. Returning a number here instead is the failure this library exists to
-            # prevent.
+            # `run` does not call `preflight`, so this is the last place a missing dictionary can be
+            # refused. A number from a random dictionary is returned only on the caller's explicit
+            # opt-in, and then says so in its payload; a missing extra still raises its typed error.
+            if not ctx.regime.get("allow_untrained_sae", False):
+                raise CapabilityError(f"{_no_dictionary_detail()}. {_NO_DICTIONARY_REMEDY}")
             TopKSAE = _load_topk_sae()
             n_features = int(ctx.regime.get("n_features", 4 * d_model))
             sae = TopKSAE(d_model=d_model, n_features=n_features, k=min(16, n_features))
@@ -189,6 +219,7 @@ class FeatureRewardAlignment(BaseObservable):
             "max_alignment": float(np.max(alignments)),
             "min_alignment": float(np.min(alignments)),
             "mean_abs_alignment": float(np.mean(np.abs(alignments))),
+            "caveat": None if supplied else _UNTRAINED_CAVEAT,
         }
         return ctx.emit(payload)
 

@@ -305,7 +305,7 @@ def test_sae_imports_and_topk_works_when_white_box_is_present():
 
 
 def test_the_battery_uses_the_documented_untrained_topk_fallback():
-    """With torch present and no supplied SAE, preflight permits a flagged untrained fallback.
+    """With no supplied SAE, preflight refuses unless the caller opts in to the flagged fallback.
 
     This checks the runtime behaviour only. Presence of torch proves the probe is available; it does
     not prove how the package was installed or what dependency group an environment selected.
@@ -314,9 +314,14 @@ def test_the_battery_uses_the_documented_untrained_topk_fallback():
     from reward_lens.measure.base import Context
     from reward_lens.measure.battery import FeatureRewardAlignment
 
-    result = FeatureRewardAlignment().preflight(Context(signal=None, view=None))
-    assert result.ok is True
-    assert result.refusal is None
+    refused = FeatureRewardAlignment().preflight(Context(signal=None, view=None))
+    assert refused.ok is False
+    assert "allow_untrained_sae" in refused.refusal.remedy
+    allowed = FeatureRewardAlignment().preflight(
+        Context(signal=None, view=None, regime={"allow_untrained_sae": True})
+    )
+    assert allowed.ok is True
+    assert allowed.refusal is None
 
 
 def test_a_supplied_dictionary_needs_no_additional_dictionary_extra():

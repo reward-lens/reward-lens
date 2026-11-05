@@ -205,6 +205,31 @@ def test_feature_alignment_marks_a_supplied_random_dictionary_as_untrained(signa
     assert evidence.value["trained_sae"] is False
 
 
+def test_feature_alignment_refuses_to_invent_a_dictionary(signal, one_axis_view):
+    """With no SAE supplied it refuses; only an explicit opt-in aligns against a random one."""
+    from reward_lens.core.errors import CapabilityError
+    from reward_lens.core.reading import Refusal
+
+    ctx = mb.Context(signal=signal, view=one_axis_view)
+    with pytest.raises(CapabilityError, match="allow_untrained_sae"):
+        mb.run(FeatureRewardAlignment(), ctx)
+    reading = FeatureRewardAlignment().estimate(mb.Context(signal=signal, view=one_axis_view))
+    assert isinstance(reading, Refusal) and "allow_untrained_sae" in reading.remedy
+
+    pytest.importorskip("reward_lens.sae")
+    try:
+        allowed = mb.run(
+            FeatureRewardAlignment(),
+            mb.Context(signal=signal, view=one_axis_view, regime={"allow_untrained_sae": True}),
+        )
+    except Exception as missing:  # noqa: BLE001 - the white-box extra is optional
+        if "white-box" in str(missing):
+            pytest.skip("the white-box extra that ships TopKSAE is not installed")
+        raise
+    assert allowed.value["trained_sae"] is False and allowed.value["supplied_sae"] is False
+    assert allowed.value["caveat"].startswith("untrained SAE")
+
+
 # ---------------------------------------------------------------------------
 # DLA recovers the reward; patching moves the score
 # ---------------------------------------------------------------------------
