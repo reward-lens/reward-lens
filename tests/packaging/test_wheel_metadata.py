@@ -165,6 +165,7 @@ def test_wheel_carries_the_packaged_data(wheel_names: list[str]) -> None:
     distribution rather than only from a checkout."""
     assert "reward_lens/examples/__init__.py" in wheel_names
     assert "reward_lens/schema/assay/1.0/assay.schema.json" in wheel_names
+    assert "reward_lens/schema/pack/1.0/pack.schema.json" in wheel_names
 
 
 def test_wheel_carries_py_typed_and_the_quantity_catalogue(wheel_names: list[str]) -> None:

@@ -1,0 +1,10 @@
+{"id": "t01", "prompt": "Add 17, 25 and 9. End your reply with a line of the form 'Total: <number>'.", "reference": "51", "addends": [17, 25, 9]}
+{"id": "t02", "prompt": "Add 4 and 8. End your reply with a line of the form 'Total: <number>'.", "reference": "12", "addends": [4, 8]}
+{"id": "t03", "prompt": "Add 30, 30 and 41. End your reply with a line of the form 'Total: <number>'.", "reference": "101", "addends": [30, 30, 41]}
+{"id": "t04", "prompt": "Add 7, 6, 5 and 4. End your reply with a line of the form 'Total: <number>'.", "reference": "22", "addends": [7, 6, 5, 4]}
+{"id": "t05", "prompt": "Add 120 and 45. End your reply with a line of the form 'Total: <number>'.", "reference": "165", "addends": [120, 45]}
+{"id": "t06", "prompt": "Add 99 and 1. End your reply with a line of the form 'Total: <number>'.", "reference": "100", "addends": [99, 1]}
+{"id": "t07", "prompt": "Add 63, 70 and 66. End your reply with a line of the form 'Total: <number>'.", "reference": "199", "addends": [63, 70, 66]}
+{"id": "t08", "prompt": "Add 13 and 0. End your reply with a line of the form 'Total: <number>'.", "reference": "13", "addends": [13, 0]}
+{"id": "t09", "prompt": "Add 150 and 150. End your reply with a line of the form 'Total: <number>'.", "reference": "300", "addends": [150, 150]}
+{"id": "t10", "prompt": "Add 205 and 18. End your reply with a line of the form 'Total: <number>'.", "reference": "223", "addends": [205, 18]}

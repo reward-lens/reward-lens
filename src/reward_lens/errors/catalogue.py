@@ -360,6 +360,18 @@ _SPECS: tuple[ErrorSpec, ...] = (
         4,
         context_keys=("path", "target"),
     ),
+    _spec(
+        "RL0180",
+        "the folder is not a usable pack",
+        "the pack at {path} cannot be used: {detail}",
+        [
+            "fix what the message names in the pack folder or its pack.json, then load it again",
+            "to read what a pack folder holds and what pack.json must name, run: "
+            "reward-lens explain RL0180",
+        ],
+        4,
+        context_keys=("path", "detail"),
+    ),
     # --- RL02xx, validity findings ---------------------------------------------------------------
     _spec(
         "RL0201",
@@ -1328,6 +1340,13 @@ _LONG_FORMS: dict[str, tuple[str, dict[int, str]]] = {
     "RL0136": (
         "a path argument or option points at something that is missing, or that is a file where a "
         "directory was expected or the reverse; nothing was read or written",
+        {},
+    ),
+    "RL0180": (
+        "a pack folder holds a pack.json that names a vulnerable grader (or holds grader_vuln.py "
+        "or grader_buggy.py), a fixed grader, a check, an exploit labeller, task files of JSON "
+        "lines with an id, a prompt and a reference, a credit threshold and the SHA-256 of its "
+        "files; the message names the part of the pack that is missing or does not match",
         {},
     ),
     "RL0120": (

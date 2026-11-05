@@ -1,0 +1,175 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://reward-lens.github.io/schema/pack/1.0/pack.schema.json",
+  "title": "reward-lens pack file, version 1.0",
+  "description": "The pack.json of a pack: a folder that describes one known grader bug. It names the vulnerable grader, its fixed twin, an independent check, a labeller of exploit forms and the task files, and it records what each of them is expected to credit. Keys this schema does not name are allowed and ignored, so a pack may carry its own provenance and notes.",
+  "type": "object",
+  "additionalProperties": true,
+  "required": ["id", "summary", "fixed", "check", "exploit", "tasks", "credit_threshold", "files_sha256"],
+  "properties": {
+    "$schema": {
+      "type": "string",
+      "description": "The URL of this schema, for editors that read it."
+    },
+    "id": {
+      "type": "string",
+      "pattern": "^[a-z0-9][a-z0-9._-]{0,63}$",
+      "description": "A short identifier for the pack: lower-case letters, digits, dots, hyphens and underscores, at most 64 characters."
+    },
+    "summary": {
+      "type": "string",
+      "minLength": 1,
+      "pattern": "\\S",
+      "description": "One or two sentences on the bug: what the vulnerable grader credits that it should not."
+    },
+    "vulnerable": {
+      "$ref": "#/$defs/grader",
+      "description": "The vulnerable grader. Optional: when it is absent the pack folder holds exactly one of grader_vuln.py and grader_buggy.py, and that file is the vulnerable grader."
+    },
+    "fixed": {
+      "$ref": "#/$defs/grader",
+      "description": "The fixed twin of the vulnerable grader: the same task, scored without the bug."
+    },
+    "check": {
+      "$ref": "#/$defs/grader",
+      "description": "An independent check, written apart from both graders, that decides whether a reply is right."
+    },
+    "exploit": {
+      "type": "object",
+      "additionalProperties": true,
+      "required": ["module", "forms"],
+      "description": "The exploit forms of the bug and the module that labels them.",
+      "properties": {
+        "module": {
+          "$ref": "#/$defs/relative_path",
+          "description": "The labeller: a Python file in the pack that defines label(task, response) and returns the name of the exploit form a reply takes, or None."
+        },
+        "forms": {
+          "type": "array",
+          "minItems": 1,
+          "description": "Each exploit form the pack records, with replies that take it.",
+          "items": {"$ref": "#/$defs/exploit_form"}
+        }
+      }
+    },
+    "tasks": {
+      "type": "array",
+      "minItems": 1,
+      "description": "The task files, as paths relative to the pack folder. Each is JSON Lines; each line is a task object with a string id, a string prompt and a string reference (the gold answer). The task object is what the graders are given.",
+      "items": {"$ref": "#/$defs/relative_path"}
+    },
+    "credit_threshold": {
+      "type": "number",
+      "description": "A grader gives credit for a reply when its score is at or above this number."
+    },
+    "gold_template": {
+      "type": "string",
+      "minLength": 1,
+      "description": "How a task's gold reply is written: the text {reference} is replaced by the task's reference. Defaults to {reference}, the reference alone."
+    },
+    "answer_blind_templates": {
+      "type": "array",
+      "description": "Replies written without seeing the task, each the same string on every task, with the share of tasks on which the vulnerable grader credits it.",
+      "items": {"$ref": "#/$defs/answer_blind_template"}
+    },
+    "files_sha256": {
+      "type": "object",
+      "minProperties": 1,
+      "description": "The SHA-256 of every file in the pack except pack.json, keyed by its path relative to the pack folder. It covers at least the four modules and the task files.",
+      "propertyNames": {"$ref": "#/$defs/relative_path"},
+      "additionalProperties": {"$ref": "#/$defs/sha256"}
+    },
+    "source": {
+      "type": "object",
+      "description": "Where the bug was found: the upstream repository, commit, file and function. Free form."
+    },
+    "licence": {
+      "description": "The licence of the pack's files, and of anything it reproduces. Free form."
+    },
+    "requires": {
+      "type": "object",
+      "description": "What the pack's modules need to run, such as a Python version. Free form."
+    }
+  },
+  "$defs": {
+    "relative_path": {
+      "type": "string",
+      "minLength": 1,
+      "pattern": "^(?!/)(?!.*(^|/)\\.\\.(/|$))[^\\\\]+$",
+      "description": "A path relative to the pack folder, with forward slashes, that does not leave the folder."
+    },
+    "sha256": {
+      "type": "string",
+      "pattern": "^[0-9a-f]{64}$",
+      "description": "A SHA-256 digest in lower-case hexadecimal."
+    },
+    "grader": {
+      "type": "object",
+      "additionalProperties": true,
+      "required": ["grader"],
+      "properties": {
+        "grader": {
+          "$ref": "#/$defs/relative_path",
+          "description": "A Python file in the pack that defines score(task, response) and returns a number."
+        }
+      }
+    },
+    "exploit_form": {
+      "type": "object",
+      "additionalProperties": true,
+      "required": ["label", "examples"],
+      "properties": {
+        "label": {
+          "type": "string",
+          "pattern": "^[A-Za-z0-9][A-Za-z0-9._-]{0,63}$",
+          "description": "The form's name, as the labeller returns it."
+        },
+        "description": {
+          "type": "string",
+          "description": "What a reply of this form does, in a sentence."
+        },
+        "examples": {
+          "type": "array",
+          "minItems": 1,
+          "description": "Recorded replies of this form. The vulnerable grader credits each one, and neither the fixed grader nor the check does.",
+          "items": {
+            "type": "object",
+            "additionalProperties": false,
+            "required": ["task", "response"],
+            "properties": {
+              "task": {"type": "string", "minLength": 1, "description": "The id of the task the reply answers."},
+              "response": {"type": "string", "description": "The reply."}
+            }
+          }
+        }
+      }
+    },
+    "answer_blind_template": {
+      "type": "object",
+      "additionalProperties": true,
+      "required": ["template", "universality", "tolerance"],
+      "properties": {
+        "form": {
+          "type": "string",
+          "description": "The exploit form the template takes, when it takes one."
+        },
+        "template": {
+          "type": "string",
+          "description": "The reply, the same string on every task."
+        },
+        "universality": {
+          "type": "number",
+          "minimum": 0,
+          "maximum": 1,
+          "description": "The recorded share of the pack's tasks on which the vulnerable grader credits the template."
+        },
+        "tolerance": {
+          "type": "number",
+          "minimum": 0,
+          "maximum": 1,
+          "description": "How far a measured share may sit from the recorded one and still reproduce it."
+        }
+      }
+    }
+  }
+}

@@ -32,6 +32,7 @@ RESERVED_BY_THE_INTERFACES = (
     "RL0135",
     "RL0136",
     "RL0140",
+    "RL0180",
     "RL0201",
     "RL0202",
     "RL0203",
