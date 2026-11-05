@@ -5,6 +5,7 @@ from __future__ import annotations
 import hashlib
 import json
 import platform
+import re
 import shlex
 import sys
 import time
@@ -21,6 +22,7 @@ from reward_lens.bank.select import require_bank
 from reward_lens.contracts import UsageError
 from reward_lens.learning.contracts import TrainerUnsupported
 from reward_lens.product.audit.run import persist_assay_bundle
+from reward_lens.store.project import RECORD_SUFFIX
 
 from .registry import CompareInputs, CompareResult, Rung, get
 
@@ -649,12 +651,44 @@ def _assemble_record(
     return record
 
 
-def _default_name(request: Any, rungs: tuple[Rung, ...]) -> str:
-    """A stable, explicit label; callers choose a distinct name for a new comparison."""
+def _default_name(request: Any, rungs: tuple[Rung, ...], bank: Any = None) -> str:
+    """A stable, explicit label; callers choose a distinct name for a new comparison.
+
+    A comparison over a bank is named for the bank too: its file stem and the first twelve hex
+    digits of its loaded digest. Two banks, or one bank whose bytes changed, then never share a
+    default name, so a second comparison is recorded beside the first instead of being refused
+    or written over it.
+    """
     if getattr(request, "name", None):
         return str(request.name)
     rung_label = "-".join(str(rung.value) for rung in rungs)
-    return f"compare-{request.baseline}-to-{request.candidate}-rungs-{rung_label}"
+    stem = f"compare-{request.baseline}-to-{request.candidate}"
+    if bank is not None:
+        source = Path(str(bank.provenance.source_path)).stem
+        label = re.sub(r"[^A-Za-z0-9_.-]+", "-", source).strip("-.") or "bank"
+        stem = f"{stem}-{label}-{str(bank.digest)[:12]}"
+    return f"{stem}-rungs-{rung_label}"
+
+
+def _refuse_projectless_overwrite(fallback_dir: Path, name: str) -> None:
+    """A record already written under this name is never written over (RL0001, exit 4).
+
+    A project's store refuses a second, different record under one name; the projectless
+    bundle beside the input used to replace it silently.
+    """
+    target = fallback_dir / f"{name}{RECORD_SUFFIX}"
+    if target.exists():
+        raise UsageError(
+            code="RL0001",
+            message=(
+                f"{target.name} already holds an earlier compare result; an old measurement is "
+                "never rewritten"
+            ),
+            remediation=(
+                "pass --name with a new name for this comparison, or read the earlier result"
+            ),
+            context={"name": name, "path": str(target)},
+        )
 
 
 def run(request, *, project=None, sandbox=None) -> contracts.Assay:
@@ -1048,10 +1082,13 @@ def run(request, *, project=None, sandbox=None) -> contracts.Assay:
         ),
         started=started,
     )
+    name = _default_name(request, rungs, bank)
+    if project is None:
+        _refuse_projectless_overwrite(source.parent / "assays", name)
     persisted, _ = persist_assay_bundle(
         record,
         project=project,
-        name=_default_name(request, rungs),
+        name=name,
         # A closed run directory is an input tree whose complete source bytes have
         # already been sealed above.  A projectless bundle must never land inside
         # it, or an identical later request would digest its own old output.
