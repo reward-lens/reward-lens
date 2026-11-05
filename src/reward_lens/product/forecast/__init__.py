@@ -458,7 +458,10 @@ def _t1_state(rows: list[dict[str, Any]], issues: Mapping[str, IssuedForecast]) 
         }
         settled += 1
         previous_resolution_time = resolved_time
-    headline_state = t1_headline_state(processes)
+    # The reported headline applies the registered spec's n_min; the rows above seal the raw one.
+    header = rows[0] if rows and rows[0].get("kind") == "header" else {}
+    n_min = _spec_from_mapping(header.get("spec")).n_min
+    headline_state = t1_headline_state(processes, settled=settled, n_min=n_min)
     return {
         "processes": processes,
         "settled": settled,

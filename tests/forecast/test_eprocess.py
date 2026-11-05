@@ -87,7 +87,8 @@ def test_headline_keeps_named_crossing_history_after_a_process_falls() -> None:
         baseline_scores={name: Decimal(0) for name in BASELINES},
     )
 
-    evidence = sequential_evidence("T1", (*wins, fall))
+    # n_min is set to the sixteen settlements here: this test is about crossing history, not count.
+    evidence = sequential_evidence("T1", (*wins, fall), n_min=16)
 
     assert evidence.all_crossed
     assert all(process.wealth < Decimal(20) for process in evidence.processes.values())

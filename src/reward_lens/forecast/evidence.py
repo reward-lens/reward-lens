@@ -420,6 +420,8 @@ class T1Evidence:
     """One predictable e-process per fixed baseline; skill requires all four crossings."""
 
     processes: Mapping[str, T1EProcess]
+    settled: int | None = None
+    n_min: int | None = None
 
     @property
     def all_crossed(self) -> bool:
@@ -427,22 +429,38 @@ class T1Evidence:
 
     @property
     def headline_state(self) -> dict[str, Any]:
-        return t1_headline_state(self.processes)
+        return t1_headline_state(self.processes, settled=self.settled, n_min=self.n_min)
 
 
-def t1_headline_state(processes: Mapping[str, T1EProcess]) -> dict[str, Any]:
-    """Machine-readable history and diagnostic state for four fixed T1 processes."""
+def t1_headline_state(
+    processes: Mapping[str, T1EProcess], *, settled: int | None = None, n_min: int | None = None
+) -> dict[str, Any]:
+    """Machine-readable history and diagnostic state for four fixed T1 processes.
+
+    With `n_min` the headline qualifies only when all four processes crossed and at least `n_min`
+    forecasts are settled: four crossings after a handful of settlements are not yet evidence under
+    a spec that asks for `n_min`. Without it the state is the raw crossing state, the form each
+    resolve row of a ledger seals and replay checks, so sealed rows keep their bytes.
+    """
     if set(processes) != set(BASELINES):
         raise ValueError("T1 evidence requires the four fixed named baseline processes")
     current_wealth = {name: str(processes[name].wealth) for name in BASELINES}
     first_crossing_index = {name: processes[name].first_crossing_index for name in BASELINES}
     first_crossing_time = {name: processes[name].first_crossing_time for name in BASELINES}
     crossed = tuple(name for name in BASELINES if first_crossing_index[name] is not None)
+    qualified = len(crossed) == len(BASELINES)
+    counted: dict[str, Any] = {}
+    if n_min is not None:
+        if settled is None:
+            raise ValueError("n_min needs the number of settled forecasts")
+        qualified = qualified and settled >= n_min
+        counted = {"n_min": n_min, "settled": settled}
     return {
         "criterion": "all_four_fixed_processes_ever_crossed_20",
         "threshold": "20",
         "crossing_time_basis": "local_tool_recorded_at_append_not_externally_authenticated",
-        "qualified": len(crossed) == len(BASELINES),
+        "qualified": qualified,
+        **counted,
         "crossed_baselines": list(crossed),
         "first_crossing_index": first_crossing_index,
         "first_crossing_time": first_crossing_time,
@@ -456,13 +474,18 @@ def t1_headline_state(processes: Mapping[str, T1EProcess]) -> dict[str, Any]:
     }
 
 
-def sequential_evidence(target: str, resolved: Iterable[ResolvedForecast]) -> T1Evidence:
+def sequential_evidence(
+    target: str, resolved: Iterable[ResolvedForecast], *, n_min: int = ForecastSpec.n_min
+) -> T1Evidence:
+    """The four T1 processes over `resolved`; the headline qualifies from `n_min` settlements."""
     if target in {"T2", "T3"}:
         raise ValueError("T2/T3 expose prospective proper scores but no sequential skill claim")
     if target != "T1":
         raise ValueError(f"unknown forecast target {target!r}")
     processes = {name: T1EProcess() for name in BASELINES}
+    settled = 0
     for index, row in enumerate(resolved):
+        settled = index + 1
         if row.issued.target != "T1":
             raise ValueError("T1 sequential evidence cannot include fraction forecasts")
         if set(row.baseline_scores) != set(BASELINES):
@@ -473,7 +496,7 @@ def sequential_evidence(target: str, resolved: Iterable[ResolvedForecast]) -> T1
                 baseline_brier=row.baseline_scores[name],
                 resolution_index=index,
             )
-    return T1Evidence(processes)
+    return T1Evidence(processes, settled=settled, n_min=n_min)
 
 
 def exact_binomial_excess(crossings: int, streams: int, *, alpha: float = 0.05) -> float:

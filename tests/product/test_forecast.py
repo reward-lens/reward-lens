@@ -196,7 +196,11 @@ def test_t1_replay_preserves_crossing_history_after_current_wealth_falls(tmp_pat
         )
 
     state = ledger_machine_state(project)
-    assert state["headline_state"]["qualified"] is True
+    # All four crossed and stay crossed after wealth falls; sixteen settlements are under n_min.
+    assert state["headline_state"]["crossed_baselines"] == list(
+        ("persistence", "climatology", "drift", "covariance")
+    )
+    assert state["headline_state"]["qualified"] is False
     assert all(Decimal(value) < 20 for value in state["current_wealth"].values())
     assert set(state) == {
         "first_crossing",
@@ -212,7 +216,7 @@ def test_t1_replay_preserves_crossing_history_after_current_wealth_falls(tmp_pat
     assert all(len(history) == 16 for history in state["wealth_history"].values())
     rendered = render_ledger(project)
     assert rendered.count("controlled-run") == 16
-    assert "headline | qualified=true" in rendered
+    assert "headline | qualified=false" in rendered
     assert "'current_wealth'" not in rendered
 
     path = tmp_path / ".reward-lens" / "forecast-ledger.jsonl"
