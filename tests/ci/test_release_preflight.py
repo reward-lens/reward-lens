@@ -275,6 +275,10 @@ def test_a_second_identity_fails(repo) -> None:
     _commit(path, {"b.txt": "two\n"}, "Add b", committer=("Bob Example", "bob@example.com"))
     result, detail = _outcome(preflight.check_history, path, base)
     assert result == "fail" and "2 identities" in detail
+    assert "b***@example.com" in detail
+    assert "bob@example.com" not in detail and "ada@example.com" not in detail
+    log = "".join(p.read_text() for p in (path.parent / "log").rglob("*") if p.is_file())
+    assert "bob@example.com" not in log and "ada@example.com" not in log
 
 
 @pytest.mark.parametrize(

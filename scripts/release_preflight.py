@@ -703,6 +703,12 @@ def default_branch(ctx: Context) -> str:
     return ref.strip().split("/", 1)[-1] if ref.strip() else "main"
 
 
+def _mask_address(address: str) -> str:
+    """Keep the first character and the domain, so a log names an identity without printing it."""
+    local, at, domain = address.partition("@")
+    return f"{local[:1]}***{at}{domain}" if at else f"{address[:1]}***"
+
+
 def check_history(ctx: Context) -> str:
     base = ctx.base_sha()
     problems: list[str] = []
@@ -726,7 +732,9 @@ def check_history(ctx: Context) -> str:
                     problems.append(f"{short} carries {label}")
                     break
     if len(identities) > 1:
-        listed = "; ".join(f"{n} <{e}> on {len(s)}" for (n, e), s in sorted(identities.items()))
+        listed = "; ".join(
+            f"{n} <{_mask_address(e)}> on {len(s)}" for (n, e), s in sorted(identities.items())
+        )
         problems.append(f"{len(identities)} identities: {listed}")
     branch = ctx.git("symbolic-ref", "--quiet", "--short", "HEAD", ok=(0, 1, 128)).strip()
     if branch and branch == default_branch(ctx):
