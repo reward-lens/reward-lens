@@ -142,6 +142,9 @@ def render(
     if shape == "trace":
         lines = _trace_screen(doc, artifacts=artifacts, cwd=cwd, project=project)
         return "\n".join(_paint(lines, out))
+    if command == "compare":
+        lines = _compare_screen(doc, artifacts=artifacts, cwd=cwd, project=project)
+        return "\n".join(_paint(lines, out))
     lines = [""]
     lines.extend(_subject_block(doc, shape=shape))
     lines.extend(_plan_block(plan))
@@ -916,6 +919,49 @@ def _number(value) -> str:
 
 #: Where compare stores its scorecards; the text output reads the measured rows from here.
 COMPARE_SCORECARD_EXTENSION = "https://reward-lens.github.io/extensions/compare-scorecard/1"
+
+#: What a compare decision of "none" means: the record keeps `unresolved` with a `policy_absent`
+#: reason, and the envelope reports no decision and exit 0 (`cli/verbs/_shared._decision`).
+_COMPARE_NO_POLICY = (
+    "compare measures how the two versions differ and decides nothing on its own; no policy was "
+    "given, so there is nothing to decide and the run exits 0."
+)
+
+
+def _compare_screen(doc: dict, *, artifacts, cwd: str | None, project: str | None) -> list:
+    """compare's own layout: the comparison first, then the decision, then the files.
+
+    The audit's panels are not part of compare, so they are not printed as "not measured".
+    """
+    lines = [""]
+    lines.extend(_subject_block(doc, shape="project"))
+    lines.append("")
+    lines.extend(_compare_scorecard_block(doc))
+    decision = doc.get("decision") or {}
+    reasons = [str(reason) for reason in decision.get("reasons") or ()]
+    pad = 2 + _FIELD_WIDTH
+    if reasons and all(reason.startswith("policy_absent:") for reason in reasons):
+        lines.append(_field("Decision", "none"))
+        lines.extend(_wrapped(_COMPARE_NO_POLICY, pad, _NARRATIVE_WRAP - _FIELD_WIDTH))
+    else:
+        lines.append(_field("Verdict", str(decision.get("state") or "no decision requested")))
+        missing = [reason for reason in reasons if not reason.startswith("policy_absent:")]
+        if missing:
+            lines.extend(
+                _wrapped("because: " + ", ".join(missing), pad, _NARRATIVE_WRAP - _FIELD_WIDTH)
+            )
+    lines.append("")
+    lines.extend(
+        _files_block(
+            artifacts,
+            cwd=cwd,
+            project=project,
+            names=(("Report", "report"), ("Record", "assay")),
+        )
+    )
+    lines.extend(_footer(doc))
+    lines.append("")
+    return lines
 
 
 def _compare_scorecard_block(doc: dict) -> list:

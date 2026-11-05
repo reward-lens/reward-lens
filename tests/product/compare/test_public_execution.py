@@ -313,7 +313,7 @@ def test_console_rung_six_reopens_project_bundle_from_a_different_cwd(tmp_path: 
         text=True,
         timeout=180,
     )
-    assert completed.returncode == 2, completed.stderr
+    assert completed.returncode == 0, completed.stderr  # measured; no policy, no decision
     envelope = json.loads(completed.stdout)
     reopened = contracts.Assay.model_validate_json(
         (root / envelope["artifacts"]["assay"]).read_bytes()
@@ -503,7 +503,7 @@ def test_console_rung_two_reopens_project_bundle_from_a_different_cwd(tmp_path: 
         timeout=180,
     )
 
-    assert completed.returncode == 2, completed.stderr
+    assert completed.returncode == 0, completed.stderr  # measured; no policy, no decision
     envelope = json.loads(completed.stdout)
     assert envelope["artifacts"] == {
         "assay": "assays/cli-selection.assay.json",
@@ -849,8 +849,9 @@ def test_console_compare_executes_rung_five_and_reports_the_saved_bundle(tmp_pat
         timeout=180,
     )
 
-    assert completed.returncode == 2, completed.stderr
+    assert completed.returncode in (0, 2), completed.stderr
     envelope = json.loads(completed.stdout)
+    assert completed.returncode == (0 if envelope["decision"]["state"] is None else 2)
     assert envelope["artifacts"]["assay"] == "assays/cli-short-fork.assay.json"
     saved = contracts.Assay.model_validate(
         json.loads((tmp_path / "assays" / "cli-short-fork.assay.json").read_text(encoding="utf-8"))
@@ -1004,8 +1005,9 @@ def test_console_compare_executes_rung_four_and_reports_the_saved_bundle(tmp_pat
         timeout=180,
     )
 
-    assert completed.returncode == 2, completed.stderr
+    assert completed.returncode in (0, 2), completed.stderr
     envelope = json.loads(completed.stdout)
+    assert completed.returncode == (0 if envelope["decision"]["state"] is None else 2)
     assert envelope["artifacts"]["assay"] == "assays/cli-controlled-update.assay.json"
     saved = contracts.Assay.model_validate(
         json.loads(
@@ -1047,8 +1049,9 @@ def test_console_rung_four_reports_bundle_beside_config_from_a_different_cwd(
         timeout=180,
     )
 
-    assert completed.returncode == 2, completed.stderr
+    assert completed.returncode in (0, 2), completed.stderr
     envelope = json.loads(completed.stdout)
+    assert completed.returncode == (0 if envelope["decision"]["state"] is None else 2)
     assert envelope["artifacts"] == {
         "assay": "assays/cli-controlled-update-different-cwd.assay.json",
         "report": "assays/cli-controlled-update-different-cwd.assay.html",

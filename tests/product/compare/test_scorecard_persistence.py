@@ -128,7 +128,7 @@ def test_cli_compare_saves_and_reopens_the_same_typed_scorecard(tmp_path: Path) 
         catch_exceptions=False,
     )
 
-    assert result.exit_code == 2, result.output
+    assert result.exit_code == 0, result.output  # measured; no policy, no decision
     reopened = api.open_record(root / "assays" / "cli-scorecard.assay.json")
     assert read_persisted_scorecards(reopened) == (_expected(bank),)
 

@@ -281,6 +281,61 @@ def _replace_measured_entries(record: contracts.Assay, results: Iterable[Compare
             by_section.setdefault(entry.section, []).append(entry)
     for section, entries in by_section.items():
         setattr(record.measurement, section, entries)
+    # The sections no rung measured belong to other verbs. Their placeholder absences said "not in
+    # this build", which is false: the instruments are present, compare just does not run them.
+    # Each keeps its entry id and its method identity (an absence's method id does not depend on
+    # its wording), so the subject and every digest derived from the method set stay as they were.
+    for section in type(record.measurement).model_fields:
+        if section in by_section:
+            continue
+        placeholders = getattr(record.measurement, section)
+        setattr(
+            record.measurement,
+            section,
+            [
+                _not_part_of_compare(entry) if _is_placeholder(entry) else entry
+                for entry in placeholders
+            ],
+        )
+
+
+def _not_compare_section(entry: contracts.Entry) -> bool:
+    """An absence that says the section is not part of compare (`_not_part_of_compare`)."""
+    return (
+        entry.kind == "absence"
+        and entry.entry_id == f"{entry.section}.instrument_absent"
+        and entry.absence.missing_access.startswith("not part of compare")
+    )
+
+
+def _is_placeholder(entry: contracts.Entry) -> bool:
+    """The absence `absent_record` put in a section before any rung ran."""
+    return entry.kind == "absence" and entry.entry_id == f"{entry.section}.instrument_absent"
+
+
+def _not_part_of_compare(entry: contracts.Entry) -> contracts.Entry:
+    absence = contracts.absence(
+        section=entry.section,
+        entry_id=entry.entry_id,
+        measurand=entry.measurand,
+        missing_access=(
+            "not part of compare: compare scores the two reward versions against each other and "
+            "does not measure this"
+        ),
+        remedy=f"run reward-lens audit on the project to measure {entry.section}",
+        affected_claims=list(entry.absence.affected_claims),
+        subject_ref=entry.subject_ref,
+        provenance=entry.provenance,
+        state="NOT_MEASURED",
+    )
+    absence.provenance = entry.provenance
+    return absence
+
+
+#: The decision reason a compare record carries when no policy was given. compare measures; with
+#: no policy there is nothing to decide, so the record stays unresolved for this reason alone and
+#: the envelope reports no decision and exits 0 (`cli/verbs/_shared._decision`).
+_NO_POLICY_REASON = "policy_absent:compare"
 
 
 def _bank_digest(bank: Any) -> str:
@@ -564,10 +619,14 @@ def _assemble_record(
         state="unresolved",
         action=None,
         policy=None,
-        reasons=[
+        reasons=[_NO_POLICY_REASON]
+        + [
             f"required_missing:{section}"
             for section in contracts.Measurement.model_fields
-            if all(entry.kind == "absence" for entry in getattr(record.measurement, section))
+            if any(
+                not _not_compare_section(entry) for entry in getattr(record.measurement, section)
+            )
+            and all(entry.kind == "absence" for entry in getattr(record.measurement, section))
         ],
         tradeoff=None,
         signature=None,

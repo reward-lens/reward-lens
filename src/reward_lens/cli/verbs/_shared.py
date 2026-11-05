@@ -529,7 +529,21 @@ def _decision(doc: dict) -> dict | None:
     decision = doc.get("decision")
     if decision is None:
         return None
-    return {field: decision.get(field) for field in DECISION_FIELDS}
+    projected = {field: decision.get(field) for field in DECISION_FIELDS}
+    if no_policy_decision(decision):
+        # The record cannot hold a null decision, so it keeps `unresolved` with the reason that no
+        # policy was given. The envelope says what that means: nothing was decided, and the run is
+        # not a failure, so the state is null and the exit code 0.
+        projected["state"] = None
+    return projected
+
+
+def no_policy_decision(decision: dict | None) -> bool:
+    """True when a record is unresolved only because no policy was given to decide it."""
+    if not decision or decision.get("state") != "unresolved":
+        return False
+    reasons = decision.get("reasons") or []
+    return bool(reasons) and all(str(reason).startswith("policy_absent:") for reason in reasons)
 
 
 def _subject(doc: dict) -> dict:

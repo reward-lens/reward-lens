@@ -237,7 +237,7 @@ def test_sdk_compare_request_persists_a_schema_valid_assay_and_report(tmp_path: 
     assert bank_identity["canonical_digest"].startswith("sha256:")
     assert bank_identity["source_digest"].startswith("sha256:")
     assert record.decision.state == "unresolved"
-    assert "required_missing:reward_statistics" not in record.decision.reasons
+    assert record.decision.reasons == ["policy_absent:compare"]
     _assert_bundle(root, "sdk-compare", record)
 
 
@@ -428,7 +428,7 @@ def test_cli_combines_real_rung_one_and_three_entries_in_one_persisted_assay(
         catch_exceptions=False,
     )
 
-    assert result.exit_code == 2, result.output
+    assert result.exit_code == 0, result.output  # measured; no policy, no decision
     document = json.loads(result.output)
     assert document["artifacts"]["assay"] == "assays/cli-rungs-one-three.assay.json"
     from reward_lens.store import Project
@@ -586,7 +586,7 @@ def test_cli_projectless_rung_three_reports_parent_bundle_paths(tmp_path: Path) 
         catch_exceptions=False,
     )
 
-    assert result.exit_code == 2, result.output
+    assert result.exit_code == 0, result.output  # measured; no policy, no decision
     document = json.loads(result.output)
     assert document["artifacts"]["assay"] == "assays/cli-projectless.assay.json"
     assert not (run_dir / "assays").exists()
@@ -639,19 +639,54 @@ def test_real_compare_cli_persists_and_reports_the_same_assay(tmp_path: Path) ->
         catch_exceptions=False,
     )
 
-    assert result.exit_code == 2, result.output
+    # A completed compare with no policy measured something and had nothing to decide: the
+    # envelope reports no decision and exits 0, and no section reads "not in this build".
+    assert result.exit_code == 0, result.output
     document = json.loads(result.output)
     assert document["command"] == "compare"
-    assert document["decision"]["state"] == "unresolved"
+    assert document["decision"]["state"] is None
+    assert document["decision"]["reasons"] == ["policy_absent:compare"]
+    assert "instrument not in this build" not in result.output
+    assert all(str(hole["missing"]).startswith("not part of compare") for hole in document["holes"])
     assert document["artifacts"]["assay"] == "assays/cli-compare.assay.json"
     assert document["artifacts"]["report"] == "assays/cli-compare.assay.html"
     from reward_lens.store import Project
 
     record = Project.open(root).open_record("cli-compare")
+    # The sealed record cannot hold a null decision, so it keeps `unresolved` for that one reason.
+    assert record.decision.state == "unresolved"
+    assert record.decision.reasons == ["policy_absent:compare"]
+    others = [entry for entry in record.entries() if entry.section != "reward_statistics"]
+    assert others and all(entry.kind == "absence" for entry in others)
+    assert all(entry.absence.missing_access.startswith("not part of compare") for entry in others)
     _assert_bundle(root, "cli-compare", record)
     from reward_lens.cli import availability
 
     assert availability.absent("compare") is False
+
+
+def test_compare_text_leads_with_the_comparison_and_says_nothing_was_decided(
+    tmp_path: Path,
+) -> None:
+    from click.testing import CliRunner
+
+    from reward_lens.cli.main import cli
+
+    root = _project(tmp_path / "cli-text-project")
+    source = _write_bank(root / "known-pairs.jsonl")
+    result = CliRunner().invoke(
+        cli,
+        ["compare", "v1", "v2", "--rung", "1", "--bank", str(source), "--project", str(root)]
+        + ["--name", "cli-text", "--format", "text"],
+        catch_exceptions=False,
+    )
+
+    assert result.exit_code == 0, result.output
+    assert "Comparison  v1 to v2" in result.output
+    assert "Decision  none" in result.output
+    assert "Verdict" not in result.output
+    assert "not measured: no evidence was supplied" not in result.output
+    assert "instrument not in this build" not in result.output
 
 
 def test_package_reexports_remain_public_without_polluting_root_help_imports() -> None:
