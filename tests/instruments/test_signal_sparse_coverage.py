@@ -2,8 +2,9 @@
 
 verify/t5b measured `uncertainty_for_tasks` on Bernoulli(0.1) task values at 15 tasks: the studentized
 task-cluster bootstrap (3d315c4) covered 0.452, the Rademacher wild cluster bootstrap-t covered 0.798.
-The bar here separates the two measured values. It does not claim nominal coverage: the interval is
-about 0.80 on sparse 0/1 values at 15 tasks, and the docstring says so.
+The bar here is a floor that separates the two measured values, not a coverage target. It does not
+claim nominal coverage: the interval is about 0.80 on sparse 0/1 values at 15 tasks, and the
+docstring says so.
 """
 
 from __future__ import annotations

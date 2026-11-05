@@ -198,8 +198,9 @@ def recalibrate(
     within-bin spread, so both vanish and the difference is `REL >= 0`. An equal-width bin holding
     several distinct forecasts that genuinely track their outcomes has `cov_k(p, y) > 0`, and
     flattening them to the bin mean throws that away. Measured over 200,000 draws from a perfectly
-    calibrated generator at 10 equal-width bins, recalibration raised the Brier score in 18 of them,
-    worst case 0.16484 to 0.17424 on eleven forecasts.
+    calibrated generator at 10 equal-width bins, recalibration raised the Brier score in a few draws
+    per 10,000, a rate that moves with the seed and with the number of forecasts per draw; one such
+    draw went from 0.16484 to 0.17424 on eleven forecasts.
 
     So the honest reading of a reliability term computed on equal-width bins is that part of it is
     within-bin spread rather than miscalibration, which is what `MurphyDecomposition.binning`

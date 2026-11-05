@@ -26,10 +26,11 @@ most exactly where the interval matters most, at small k:
 What else is here, and why each piece earns its place:
 
   - **Three estimators of tau2.** DerSimonian-Laird because it is what everyone ships and a reader
-    will want to compare against; Paule-Mandel and REML because DL is known to be biased downward
-    under substantial heterogeneity, which biases the prediction interval in the flattering
-    direction. All three are computed on every fit and reported together, because at small k the
-    spread between them is itself information. The default is PM.
+    will want to compare against; Paule-Mandel and REML because DL is a moment estimator whose tau2
+    can miss in either direction at small k, and a tau2 that comes out too small narrows the
+    prediction interval in the flattering direction. All three are computed on every fit and
+    reported together, because at small k the spread between them is itself information. The
+    default is PM.
   - **A confidence interval for tau2 itself** (Q-profile, Viechtbauer 2007). This is the piece the
     field's own critique asks for: an I2 of 0% or a tau2_hat of 0.00 at k = 6 is a point estimate
     with an enormous standard error, and reporting it bare invites the reader to conclude the
@@ -238,10 +239,11 @@ def generalised_q(effects: Sequence[float], variances: Sequence[float], tau2: fl
 def tau2_dersimonian_laird(effects: Sequence[float], variances: Sequence[float]) -> float:
     """The 1986 moment estimator: tau2 = max(0, (Q - df) / C).
 
-    Closed form, no iteration, and the one every package defaults to. Its known defect is that it is
-    biased downward when heterogeneity is substantial, and a downward-biased tau2 makes the
-    prediction interval too narrow, which is the direction that flatters the analysis. Reported here
-    alongside PM and REML rather than instead of them.
+    Closed form, no iteration, and the one every package defaults to. Its bias depends on k and on
+    the size of the heterogeneity, and this library's own simulations found no consistent direction,
+    so none is claimed here. A tau2 that comes out too small makes the prediction interval too
+    narrow, which is the direction that flatters the analysis, so it is reported alongside PM and
+    REML rather than instead of them.
     """
     y, v = _as_arrays(effects, variances)
     if y.size < 2:
@@ -554,6 +556,10 @@ def prediction_interval(
         spread = sqrt(tau2 + se^2)
         crit   = t(k-2, 1-alpha/2)     under HTS, or z(1-alpha/2) under NORMAL
         return pooled -/+ crit * spread
+
+    The level is nominal, not a guarantee. tau2 is estimated, and where it is small against the
+    within-study variances the interval under-covers: in this library's simulations at tau2 = 0.05
+    a 95% HTS interval held a new study's effect less than 95% of the time at k = 5, 10 and 20.
 
     Raises for k < 3 under HTS, because t on zero or negative degrees of freedom does not exist.
     Callers inside this module refuse before reaching that point; the raise is here so that anyone

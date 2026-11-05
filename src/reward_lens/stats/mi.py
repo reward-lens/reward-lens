@@ -18,8 +18,8 @@ Three estimators and one calibration:
     the mutual information between a discrete source value ``V`` and a continuous reward ``r``. This is
     the alignment channel's own shape, a categorical annotator value read out of a scalar reward, so it
     is the estimator the channel-capacity arm uses.
-  - ``mi_binned`` (histogram plug-in): the simple, robust, upward-biased estimator kept only as a
-    cross-check. Its bias is reported next to the KSG number, never hidden.
+  - ``mi_binned`` (histogram plug-in): the simple, robust estimator kept only as a cross-check. Its
+    bias has no fixed sign, and it is reported next to the KSG number, never hidden.
   - ``gaussian_mi_bits`` / ``calibrate_gaussian``: the closed-form bivariate-Gaussian mutual
     information ``I = -1/2 log2(1 - rho^2)`` and the harness that draws a correlated Gaussian of known
     MI, runs an estimator on it over several seeds, and reports the signed bias and its spread. An
@@ -220,8 +220,10 @@ def mi_binned(x: np.ndarray, y: np.ndarray, bins: int = 8, *, base: float = 2.0)
     """Histogram plug-in estimate of the mutual information between ``x`` and ``y`` (the cross-check).
 
     Bins both variables into ``bins`` equal-width cells, forms the joint and marginal histograms, and
-    sums ``p(x, y) log( p(x, y) / (p(x) p(y)) )`` over occupied cells. This estimator is biased upward
-    for continuous variables (finer bins invent mutual information), which is exactly why it is only the
+    sums ``p(x, y) log( p(x, y) / (p(x) p(y)) )`` over occupied cells. Its bias has no fixed sign for
+    continuous variables: few samples spread over many cells push it up (finer bins invent mutual
+    information), while coarse cells push it down by discarding the variables' detail, and which wins
+    depends on the bin count, the sample size and the true dependence. That is why it is only the
     cross-check and its bias is reported alongside the KSG number. Returned in bits by default.
     """
     xa = np.asarray(x, dtype=np.float64).ravel()

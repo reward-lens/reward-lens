@@ -387,7 +387,9 @@ def bca_bootstrap(
 
     The percentile bootstrap is biased when the sampling distribution of the
     statistic is skewed or when the statistic is a biased estimator (Cohen's d
-    and correlations both qualify). BCa corrects for that with two quantities:
+    and correlations both qualify). BCa adjusts for that with two quantities,
+    which reduces the error without removing it at small n (the coverage
+    figures below show plain BCa short of 0.95 on skewed inputs):
 
       - ``z0`` (bias correction): the normal quantile of the fraction of
         bootstrap replicates falling below the point estimate. If the
@@ -409,7 +411,9 @@ def bca_bootstrap(
     (the default) the target quantile ``z_alpha`` is first widened by Hesterberg's rule,
     ``z_alpha = -sqrt(n / (n - 1)) * t_{1 - alpha / 2, n - 1}`` (see ``expanded_tail``), and
     the BCa adjustment is applied to that. ``expand=False`` reproduces the old intervals.
-    ``n_resamples=None`` means 10,000, raised at five or fewer observations.
+    ``n_resamples=None`` means 10,000, raised at five or fewer observations and capped at
+    50,000; at four or fewer the expanded tail lies beyond that cap, so a bound sits close to
+    the most extreme replicate instead of at the requested level.
 
     Coverage of a mean, measured on fresh simulated samples (2,000 per cell; nominal 0.95),
     plain BCa then expanded BCa: normal 0.911 and 0.946 at n = 15, 0.939 and 0.946 at n = 30;

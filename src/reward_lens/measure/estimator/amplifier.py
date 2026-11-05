@@ -152,13 +152,14 @@ AMPLIFIER_ENVELOPE = EnvelopeSpec(
 )
 
 AMPLIFIER_BIAS = BiasStatement(
-    direction="unknown",
+    direction="upward",
     why=(
         "the ratio is a ratio of two pooled within-group variances, each unbiased for its own "
-        "population, and the ratio of two unbiased estimators is not unbiased. The direction "
-        "depends on the relative group counts and is not signed here. What is signed is the "
-        "small-sample behaviour: with few all-fail groups the numerator is noisy and the ratio is "
-        "heavy-tailed, which is why the reading carries the group counts beside it."
+        "population, read off disjoint groups and so independent. For independent estimates the "
+        "expected ratio is at least the ratio of expectations (Jensen's inequality on 1/x), so the "
+        "ratio reads high at every group count, most at few groups. With few all-fail groups the "
+        "numerator is also noisy and the ratio heavy-tailed, which is why the reading carries the "
+        "group counts beside it."
     ),
 )
 

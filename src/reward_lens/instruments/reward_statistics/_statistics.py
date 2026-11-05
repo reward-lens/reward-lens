@@ -19,7 +19,8 @@ the statistic; ``tests/test_stats_small_sample_intervals.py`` re-measures a subs
 
 Run through this function itself at its 15-completion floor (400 samples each), the default
 covered 0.975 on uniform values and 0.950 on the zero-inflated gamma. No rule here reaches 0.95
-for a ratio or a quantile under heavy skew at 15 completions.
+for a ratio or a quantile under heavy skew at 15 completions, and a mean of heavily skewed values
+(lognormal) stays short of 0.95 even with the studentized default, at 15 completions and at 100.
 """
 
 from __future__ import annotations
@@ -214,7 +215,8 @@ def completion_bootstrap(
 
     Coverage measured at 15 and 30 completions (see the module docstring): about 0.95 for a mean
     on symmetric values, 0.94 to 0.95 for a mean on exponential values, about 0.935 on t(5)
-    values. A ratio or a quantile under heavy skew can still fall well short of 0.95 at these
+    values. A mean of heavily skewed (lognormal) values stays short of 0.95 at 15 and at 100
+    completions, and a ratio or a quantile under heavy skew can fall well short of it at these
     sizes; below 15 completions no interval is reported at all.
     """
     if method not in METHODS:

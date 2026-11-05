@@ -35,10 +35,11 @@ trade and is worth taking here because the bias is the part that points one way 
 assumption, so `QUASI_STATIC` holding has to mean the assumption is established rather than merely
 not contradicted. A point estimate that lands below the threshold with an interval crossing it has
 established nothing. That interval is a basic bootstrap interval and it under-covers at small
-samples: measured over 200 replicates, a nominal 95 percent interval on the relaxation time covers
-the planted value 86 to 93 percent of the time at 20 points and 93 to 98 percent at 120. Under-
-coverage makes the upper bound optimistic, so the licence is slightly easier to get than 95 percent
-says, and the fix is more early steps rather than a wider nominal level.
+samples, the more so the more autocorrelated the series: on AR(1) series with fresh seeds, a
+nominal 95 percent interval on the relaxation time covered the planted value 0.826 of the time at
+20 points with phi 0.85, and 0.906 at 120 points with phi 0.6. Under-coverage makes the upper
+bound optimistic, so the licence is easier to get than 95 percent says, and the fix is more early
+steps rather than a wider nominal level.
 
 The two rung-0 estimators therefore disagree by construction, and that disagreement is published as
 a `Transfer` rather than reconciled: `tau_transfer` returns the section 2.8 chain term, which is

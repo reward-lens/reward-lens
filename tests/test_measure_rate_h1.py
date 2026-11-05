@@ -226,8 +226,8 @@ def test_the_measured_bias_is_reported_beside_the_corrected_coefficient():
 def test_the_relaxation_time_interval_covers_the_planted_one():
     """30 replicates at n = 50 and phi = 0.6, nominal 0.95. Asserted at 0.80.
 
-    The wider measurement is in the build report: over 200 replicates the realised coverage of this
-    interval is 0.86 to 0.93 at n = 20 and 0.93 to 0.98 at n = 120, so it under-covers at small n.
+    On fresh seeds the realised coverage of this interval was 0.826 at n = 20 (phi 0.85) and
+    0.906 at n = 120 (phi 0.6), so it under-covers, most at small n and strong autocorrelation.
     Under-coverage makes the upper bound on `Ad` optimistic, which is stated on the instrument.
     """
     target = tau_of(0.6)
