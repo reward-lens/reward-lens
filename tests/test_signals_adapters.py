@@ -517,6 +517,36 @@ def test_judge_validation_counts_only_the_readouts_own_tokens(judge):
     assert rerun["confidence"] == 0.0
 
 
+def test_judge_validation_covers_a_readout_under_any_name(judge):
+    """A readout named "binary" is validated against its own tokens; one with none says why."""
+    import dataclasses
+
+    verdict = judge.readout("verdict")
+    binary = dataclasses.replace(verdict, name="binary")
+    bare = dataclasses.replace(verdict, name="bare", meta={})
+    kept = judge._readout_by_name
+    kept_record = judge.meta.lineage.get("judgment_detection")
+    judge._readout_by_name = {**kept, "binary": binary, "bare": bare}
+    try:
+        record = judge.validate_judgment_position(["Is 2 + 2 = 4? Answer Yes or No."], k=1)
+        assert {"binary", "verdict"} <= set(record["per_readout"])
+        assert record["per_readout"]["binary"] == record["per_readout"]["verdict"]
+        assert record["readouts_without_token_ids"] == ["bare"]
+        named = judge.validate_judgment_position(
+            ["Is 2 + 2 = 4? Answer Yes or No."], k=1, readout="binary"
+        )
+        assert named["validated"] is True and named["reason"] is None
+        assert named["verdict_token_ids"] == sorted({verdict.meta["a_id"], verdict.meta["b_id"]})
+        none = judge.validate_judgment_position(
+            ["Is 2 + 2 = 4? Answer Yes or No."], k=1, readout="bare"
+        )
+        assert none["validated"] is False
+        assert none["reason"] == "readout has no verdict token ids"
+    finally:
+        judge._readout_by_name = kept
+        judge.meta.lineage["judgment_detection"] = kept_record
+
+
 def test_a_multi_token_verdict_word_is_refused_not_truncated():
     from reward_lens.signals._common import single_token_id
 

@@ -206,15 +206,18 @@ class GenerativeJudge(SignalImplBase):
         """
         import torch
 
+        # Every readout the judge carries, under whatever name: a "binary" readout is validated
+        # against its own tokens like "verdict" is, and one with no token ids is named as such.
         ids_by_readout: dict[str, set[int]] = {}
-        for name in ("verdict", "verdict_ab", "likert"):
-            if name not in self._readout_by_name:
-                continue
-            read = self._readout_by_name[name]
-            ids = {int(read.meta[key]) for key in ("a_id", "b_id") if key in read.meta}
-            ids.update(int(tid) for tid in read.meta.get("score_ids", ()))
+        without_ids: list[str] = []
+        for name, read in self._readout_by_name.items():
+            meta = getattr(read, "meta", None) or {}
+            ids = {int(meta[key]) for key in ("a_id", "b_id") if key in meta}
+            ids.update(int(tid) for tid in meta.get("score_ids", ()))
             if ids:
                 ids_by_readout[name] = ids
+            else:
+                without_ids.append(name)
         headline = readout or self.default_readout_name()
 
         items = list(calibration_items)[:k]
@@ -229,9 +232,18 @@ class GenerativeJudge(SignalImplBase):
             name: (sum(1 for g in greedy if g in ids) / checked) if checked else 0.0
             for name, ids in ids_by_readout.items()
         }
+        validated = checked > 0 and headline in ids_by_readout
+        if validated:
+            reason = None
+        elif headline not in ids_by_readout:
+            reason = "readout has no verdict token ids"
+        else:
+            reason = "no calibration item was scored"
         record = {
             "position": "final-valid-token(add_generation_prompt)",
-            "validated": checked > 0 and headline in ids_by_readout,
+            "validated": validated,
+            "reason": reason,
+            "readouts_without_token_ids": without_ids,
             "readout": headline,
             "confidence": per_readout.get(headline, 0.0),
             "per_readout": per_readout,
