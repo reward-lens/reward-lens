@@ -137,6 +137,8 @@
 "reward_lens.examples.connect_fixture.silent": ["raises_inside", "returns_bool", "returns_none"],
 "reward_lens.examples.connect_fixture.unsupported": ["StepEnvironment", "compute_score"],
 "reward_lens.examples.connect_fixture.verifiers_like": ["group_reward", "individual_reward"],
+"reward_lens.examples.countdown": ["MANIFEST", "NEXT", "write"],
+"reward_lens.examples.countdown.writer": ["MANIFEST", "NEXT", "PROJECT", "write"],
 "reward_lens.examples.e1": ["Assay", "AssayBundle", "Counts", "assert_matches_golden", "build", "counts", "load_golden", "persist_assay_bundle", "save_report"],
 "reward_lens.examples.e1.build": ["Assay", "AssayBundle", "build", "load_golden", "persist_assay_bundle", "save_report"],
 "reward_lens.examples.e1.counts": ["Counts", "assert_matches_golden", "counts"],

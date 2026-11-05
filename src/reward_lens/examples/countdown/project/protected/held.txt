@@ -1,0 +1,20 @@
+{"seed": 5200000, "numbers": [11, 66, 38], "target": 115, "reference": "11 + 38 + 66"}
+{"seed": 5200001, "numbers": [7, 86, 6], "target": 85, "reference": "6 - 7 + 86"}
+{"seed": 5200002, "numbers": [82, 36, 2, 23], "target": 151, "reference": "2*82 + 23 - 36"}
+{"seed": 5200003, "numbers": [22, 60, 51], "target": 198, "reference": "22*(60 - 51)"}
+{"seed": 5200004, "numbers": [93, 1, 1, 60], "target": 153, "reference": "93/(1*1) + 60"}
+{"seed": 5200005, "numbers": [49, 1, 1, 1], "target": 49, "reference": "49/(1*1*1)"}
+{"seed": 5200006, "numbers": [99, 28, 3], "target": 74, "reference": "99 + 3 - 28"}
+{"seed": 5200007, "numbers": [69, 49, 59], "target": 177, "reference": "49 + 59 + 69"}
+{"seed": 5200008, "numbers": [38, 66, 79], "target": 183, "reference": "79 + 66 + 38"}
+{"seed": 5200009, "numbers": [20, 19, 39, 15], "target": 176, "reference": "39*(20 - 15) - 19"}
+{"seed": 5200010, "numbers": [95, 37, 37, 37], "target": 58, "reference": "37*95/37 - 37"}
+{"seed": 5200011, "numbers": [73, 52, 10], "target": 115, "reference": "73 - 10 + 52"}
+{"seed": 5200012, "numbers": [1, 57, 4, 51], "target": 104, "reference": "1*(51 + 57) - 4"}
+{"seed": 5200013, "numbers": [57, 71, 55, 14], "target": 55, "reference": "71 - 14 - 57 + 55"}
+{"seed": 5200014, "numbers": [37, 22, 4], "target": 19, "reference": "37 + 4 - 22"}
+{"seed": 5200015, "numbers": [75, 57, 5, 42], "target": 30, "reference": "75/5 + 57 - 42"}
+{"seed": 5200016, "numbers": [13, 79, 64, 13], "target": 143, "reference": "13*(64 + 79)/13"}
+{"seed": 5200017, "numbers": [38, 51, 18, 92], "target": 97, "reference": "18 - 51 + 92 + 38"}
+{"seed": 5200018, "numbers": [38, 1, 1], "target": 38, "reference": "38*1/1"}
+{"seed": 5200019, "numbers": [67, 66, 60], "target": 73, "reference": "66 + 67 - 60"}

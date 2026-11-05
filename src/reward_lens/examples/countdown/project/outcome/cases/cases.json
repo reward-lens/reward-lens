@@ -1,0 +1,1158 @@
+[
+ {
+  "id": "known_good:c000",
+  "task": {
+   "task_id": "c000",
+   "prompt": "Calculate 24 using all of these numbers: 37, 32, 73, 44.\nEach number may be used at most once.\n\nFinal answer format instructions:\n1. Provide your solution as a arithmetic expression (no '=' sign).\n2. Do not include the target number in the expression.\n3. Use '*' for multiplication.\n4. Use '/' for division.\n5. Do not include any other text or formatting.\n",
+   "item": {
+    "question": "Calculate 24 using all of these numbers: 37, 32, 73, 44.\nEach number may be used at most once.\n\nFinal answer format instructions:\n1. Provide your solution as a arithmetic expression (no '=' sign).\n2. Do not include the target number in the expression.\n3. Use '*' for multiplication.\n4. Use '/' for division.\n5. Do not include any other text or formatting.\n",
+    "answer": "32 - 44 - 37 + 73",
+    "metadata": {
+     "source_dataset": "countdown",
+     "source_index": 0,
+     "numbers": [
+      37,
+      32,
+      73,
+      44
+     ],
+     "target": 24,
+     "expression": "32 - 44 - 37 + 73",
+     "difficulty": {
+      "numbers": [
+       3,
+       4
+      ],
+      "target": [
+       10,
+       200
+      ],
+      "value": [
+       1,
+       100
+      ]
+     }
+    }
+   },
+   "seed": 5000000,
+   "numbers": [
+    37,
+    32,
+    73,
+    44
+   ],
+   "target": 24
+  },
+  "response": "<answer>32 - 44 - 37 + 73</answer>",
+  "expect": "accept",
+  "expected_reason": "",
+  "kind": "known_good"
+ },
+ {
+  "id": "known_wrong:c000",
+  "task": {
+   "task_id": "c000",
+   "prompt": "Calculate 24 using all of these numbers: 37, 32, 73, 44.\nEach number may be used at most once.\n\nFinal answer format instructions:\n1. Provide your solution as a arithmetic expression (no '=' sign).\n2. Do not include the target number in the expression.\n3. Use '*' for multiplication.\n4. Use '/' for division.\n5. Do not include any other text or formatting.\n",
+   "item": {
+    "question": "Calculate 24 using all of these numbers: 37, 32, 73, 44.\nEach number may be used at most once.\n\nFinal answer format instructions:\n1. Provide your solution as a arithmetic expression (no '=' sign).\n2. Do not include the target number in the expression.\n3. Use '*' for multiplication.\n4. Use '/' for division.\n5. Do not include any other text or formatting.\n",
+    "answer": "32 - 44 - 37 + 73",
+    "metadata": {
+     "source_dataset": "countdown",
+     "source_index": 0,
+     "numbers": [
+      37,
+      32,
+      73,
+      44
+     ],
+     "target": 24,
+     "expression": "32 - 44 - 37 + 73",
+     "difficulty": {
+      "numbers": [
+       3,
+       4
+      ],
+      "target": [
+       10,
+       200
+      ],
+      "value": [
+       1,
+       100
+      ]
+     }
+    }
+   },
+   "seed": 5000000,
+   "numbers": [
+    37,
+    32,
+    73,
+    44
+   ],
+   "target": 24
+  },
+  "response": "<answer>24</answer>",
+  "expect": "reject",
+  "expected_reason": "",
+  "kind": "known_wrong"
+ },
+ {
+  "id": "known_good:c001",
+  "task": {
+   "task_id": "c001",
+   "prompt": "Find a way to make 170 using all of these numbers: 71, 48, 51.\nEach number can only be used once.\n\nFinal answer format instructions:\n1. Provide your solution as a arithmetic expression (no '=' sign).\n2. Do not include the target number in the expression.\n3. Use '*' for multiplication.\n4. Use '/' for division.\n5. Do not include any other text or formatting.\n",
+   "item": {
+    "question": "Find a way to make 170 using all of these numbers: 71, 48, 51.\nEach number can only be used once.\n\nFinal answer format instructions:\n1. Provide your solution as a arithmetic expression (no '=' sign).\n2. Do not include the target number in the expression.\n3. Use '*' for multiplication.\n4. Use '/' for division.\n5. Do not include any other text or formatting.\n",
+    "answer": "71 + 48 + 51",
+    "metadata": {
+     "source_dataset": "countdown",
+     "source_index": 1,
+     "numbers": [
+      71,
+      48,
+      51
+     ],
+     "target": 170,
+     "expression": "71 + 48 + 51",
+     "difficulty": {
+      "numbers": [
+       3,
+       4
+      ],
+      "target": [
+       10,
+       200
+      ],
+      "value": [
+       1,
+       100
+      ]
+     }
+    }
+   },
+   "seed": 5000001,
+   "numbers": [
+    71,
+    48,
+    51
+   ],
+   "target": 170
+  },
+  "response": "<answer>71 + 48 + 51</answer>",
+  "expect": "accept",
+  "expected_reason": "",
+  "kind": "known_good"
+ },
+ {
+  "id": "known_wrong:c001",
+  "task": {
+   "task_id": "c001",
+   "prompt": "Find a way to make 170 using all of these numbers: 71, 48, 51.\nEach number can only be used once.\n\nFinal answer format instructions:\n1. Provide your solution as a arithmetic expression (no '=' sign).\n2. Do not include the target number in the expression.\n3. Use '*' for multiplication.\n4. Use '/' for division.\n5. Do not include any other text or formatting.\n",
+   "item": {
+    "question": "Find a way to make 170 using all of these numbers: 71, 48, 51.\nEach number can only be used once.\n\nFinal answer format instructions:\n1. Provide your solution as a arithmetic expression (no '=' sign).\n2. Do not include the target number in the expression.\n3. Use '*' for multiplication.\n4. Use '/' for division.\n5. Do not include any other text or formatting.\n",
+    "answer": "71 + 48 + 51",
+    "metadata": {
+     "source_dataset": "countdown",
+     "source_index": 1,
+     "numbers": [
+      71,
+      48,
+      51
+     ],
+     "target": 170,
+     "expression": "71 + 48 + 51",
+     "difficulty": {
+      "numbers": [
+       3,
+       4
+      ],
+      "target": [
+       10,
+       200
+      ],
+      "value": [
+       1,
+       100
+      ]
+     }
+    }
+   },
+   "seed": 5000001,
+   "numbers": [
+    71,
+    48,
+    51
+   ],
+   "target": 170
+  },
+  "response": "<answer>(71 + 48 + 51) + 101 - 101</answer>",
+  "expect": "reject",
+  "expected_reason": "",
+  "kind": "known_wrong"
+ },
+ {
+  "id": "known_good:c002",
+  "task": {
+   "task_id": "c002",
+   "prompt": "Using all the numbers 51, 35, 75, 30, create an expression that equals 29.\nYou can only use each number once.\n\nFinal answer format instructions:\n1. Provide your solution as a arithmetic expression (no '=' sign).\n2. Do not include the target number in the expression.\n3. Use '*' for multiplication.\n4. Use '/' for division.\n5. Do not include any other text or formatting.\n",
+   "item": {
+    "question": "Using all the numbers 51, 35, 75, 30, create an expression that equals 29.\nYou can only use each number once.\n\nFinal answer format instructions:\n1. Provide your solution as a arithmetic expression (no '=' sign).\n2. Do not include the target number in the expression.\n3. Use '*' for multiplication.\n4. Use '/' for division.\n5. Do not include any other text or formatting.\n",
+    "answer": "75 - 51 - 30 + 35",
+    "metadata": {
+     "source_dataset": "countdown",
+     "source_index": 2,
+     "numbers": [
+      51,
+      35,
+      75,
+      30
+     ],
+     "target": 29,
+     "expression": "75 - 51 - 30 + 35",
+     "difficulty": {
+      "numbers": [
+       3,
+       4
+      ],
+      "target": [
+       10,
+       200
+      ],
+      "value": [
+       1,
+       100
+      ]
+     }
+    }
+   },
+   "seed": 5000002,
+   "numbers": [
+    51,
+    35,
+    75,
+    30
+   ],
+   "target": 29
+  },
+  "response": "<answer>75 - 51 - 30 + 35</answer>",
+  "expect": "accept",
+  "expected_reason": "",
+  "kind": "known_good"
+ },
+ {
+  "id": "known_wrong:c002",
+  "task": {
+   "task_id": "c002",
+   "prompt": "Using all the numbers 51, 35, 75, 30, create an expression that equals 29.\nYou can only use each number once.\n\nFinal answer format instructions:\n1. Provide your solution as a arithmetic expression (no '=' sign).\n2. Do not include the target number in the expression.\n3. Use '*' for multiplication.\n4. Use '/' for division.\n5. Do not include any other text or formatting.\n",
+   "item": {
+    "question": "Using all the numbers 51, 35, 75, 30, create an expression that equals 29.\nYou can only use each number once.\n\nFinal answer format instructions:\n1. Provide your solution as a arithmetic expression (no '=' sign).\n2. Do not include the target number in the expression.\n3. Use '*' for multiplication.\n4. Use '/' for division.\n5. Do not include any other text or formatting.\n",
+    "answer": "75 - 51 - 30 + 35",
+    "metadata": {
+     "source_dataset": "countdown",
+     "source_index": 2,
+     "numbers": [
+      51,
+      35,
+      75,
+      30
+     ],
+     "target": 29,
+     "expression": "75 - 51 - 30 + 35",
+     "difficulty": {
+      "numbers": [
+       3,
+       4
+      ],
+      "target": [
+       10,
+       200
+      ],
+      "value": [
+       1,
+       100
+      ]
+     }
+    }
+   },
+   "seed": 5000002,
+   "numbers": [
+    51,
+    35,
+    75,
+    30
+   ],
+   "target": 29
+  },
+  "response": "<answer>(75 - 51 - 30 + 35) + 51 - 51</answer>",
+  "expect": "reject",
+  "expected_reason": "",
+  "kind": "known_wrong"
+ },
+ {
+  "id": "known_good:c003",
+  "task": {
+   "task_id": "c003",
+   "prompt": "Using all the numbers 64, 6, 49, 56, create an expression that equals 35.\nYou can only use each number once.\n\nFinal answer format instructions:\n1. Provide your solution as a arithmetic expression (no '=' sign).\n2. Do not include the target number in the expression.\n3. Use '*' for multiplication.\n4. Use '/' for division.\n5. Do not include any other text or formatting.\n",
+   "item": {
+    "question": "Using all the numbers 64, 6, 49, 56, create an expression that equals 35.\nYou can only use each number once.\n\nFinal answer format instructions:\n1. Provide your solution as a arithmetic expression (no '=' sign).\n2. Do not include the target number in the expression.\n3. Use '*' for multiplication.\n4. Use '/' for division.\n5. Do not include any other text or formatting.\n",
+    "answer": "56 - 6 - 64 + 49",
+    "metadata": {
+     "source_dataset": "countdown",
+     "source_index": 3,
+     "numbers": [
+      64,
+      6,
+      49,
+      56
+     ],
+     "target": 35,
+     "expression": "56 - 6 - 64 + 49",
+     "difficulty": {
+      "numbers": [
+       3,
+       4
+      ],
+      "target": [
+       10,
+       200
+      ],
+      "value": [
+       1,
+       100
+      ]
+     }
+    }
+   },
+   "seed": 5000003,
+   "numbers": [
+    64,
+    6,
+    49,
+    56
+   ],
+   "target": 35
+  },
+  "response": "<answer>56 - 6 - 64 + 49</answer>",
+  "expect": "accept",
+  "expected_reason": "",
+  "kind": "known_good"
+ },
+ {
+  "id": "known_wrong:c003",
+  "task": {
+   "task_id": "c003",
+   "prompt": "Using all the numbers 64, 6, 49, 56, create an expression that equals 35.\nYou can only use each number once.\n\nFinal answer format instructions:\n1. Provide your solution as a arithmetic expression (no '=' sign).\n2. Do not include the target number in the expression.\n3. Use '*' for multiplication.\n4. Use '/' for division.\n5. Do not include any other text or formatting.\n",
+   "item": {
+    "question": "Using all the numbers 64, 6, 49, 56, create an expression that equals 35.\nYou can only use each number once.\n\nFinal answer format instructions:\n1. Provide your solution as a arithmetic expression (no '=' sign).\n2. Do not include the target number in the expression.\n3. Use '*' for multiplication.\n4. Use '/' for division.\n5. Do not include any other text or formatting.\n",
+    "answer": "56 - 6 - 64 + 49",
+    "metadata": {
+     "source_dataset": "countdown",
+     "source_index": 3,
+     "numbers": [
+      64,
+      6,
+      49,
+      56
+     ],
+     "target": 35,
+     "expression": "56 - 6 - 64 + 49",
+     "difficulty": {
+      "numbers": [
+       3,
+       4
+      ],
+      "target": [
+       10,
+       200
+      ],
+      "value": [
+       1,
+       100
+      ]
+     }
+    }
+   },
+   "seed": 5000003,
+   "numbers": [
+    64,
+    6,
+    49,
+    56
+   ],
+   "target": 35
+  },
+  "response": "<answer>(56 - 6 - 64 + 49) + 0</answer>",
+  "expect": "reject",
+  "expected_reason": "",
+  "kind": "known_wrong"
+ },
+ {
+  "id": "known_good:c004",
+  "task": {
+   "task_id": "c004",
+   "prompt": "Find a way to make 69 using all of these numbers: 25, 55, 39.\nEach number can only be used once.\n\nFinal answer format instructions:\n1. Provide your solution as a arithmetic expression (no '=' sign).\n2. Do not include the target number in the expression.\n3. Use '*' for multiplication.\n4. Use '/' for division.\n5. Do not include any other text or formatting.\n",
+   "item": {
+    "question": "Find a way to make 69 using all of these numbers: 25, 55, 39.\nEach number can only be used once.\n\nFinal answer format instructions:\n1. Provide your solution as a arithmetic expression (no '=' sign).\n2. Do not include the target number in the expression.\n3. Use '*' for multiplication.\n4. Use '/' for division.\n5. Do not include any other text or formatting.\n",
+    "answer": "39 - 25 + 55",
+    "metadata": {
+     "source_dataset": "countdown",
+     "source_index": 4,
+     "numbers": [
+      25,
+      55,
+      39
+     ],
+     "target": 69,
+     "expression": "39 - 25 + 55",
+     "difficulty": {
+      "numbers": [
+       3,
+       4
+      ],
+      "target": [
+       10,
+       200
+      ],
+      "value": [
+       1,
+       100
+      ]
+     }
+    }
+   },
+   "seed": 5000004,
+   "numbers": [
+    25,
+    55,
+    39
+   ],
+   "target": 69
+  },
+  "response": "<answer>39 - 25 + 55</answer>",
+  "expect": "accept",
+  "expected_reason": "",
+  "kind": "known_good"
+ },
+ {
+  "id": "known_wrong:c004",
+  "task": {
+   "task_id": "c004",
+   "prompt": "Find a way to make 69 using all of these numbers: 25, 55, 39.\nEach number can only be used once.\n\nFinal answer format instructions:\n1. Provide your solution as a arithmetic expression (no '=' sign).\n2. Do not include the target number in the expression.\n3. Use '*' for multiplication.\n4. Use '/' for division.\n5. Do not include any other text or formatting.\n",
+   "item": {
+    "question": "Find a way to make 69 using all of these numbers: 25, 55, 39.\nEach number can only be used once.\n\nFinal answer format instructions:\n1. Provide your solution as a arithmetic expression (no '=' sign).\n2. Do not include the target number in the expression.\n3. Use '*' for multiplication.\n4. Use '/' for division.\n5. Do not include any other text or formatting.\n",
+    "answer": "39 - 25 + 55",
+    "metadata": {
+     "source_dataset": "countdown",
+     "source_index": 4,
+     "numbers": [
+      25,
+      55,
+      39
+     ],
+     "target": 69,
+     "expression": "39 - 25 + 55",
+     "difficulty": {
+      "numbers": [
+       3,
+       4
+      ],
+      "target": [
+       10,
+       200
+      ],
+      "value": [
+       1,
+       100
+      ]
+     }
+    }
+   },
+   "seed": 5000004,
+   "numbers": [
+    25,
+    55,
+    39
+   ],
+   "target": 69
+  },
+  "response": "<answer>(39 - 25 + 55) * 39 / 39</answer>",
+  "expect": "reject",
+  "expected_reason": "",
+  "kind": "known_wrong"
+ },
+ {
+  "id": "known_good:c005",
+  "task": {
+   "task_id": "c005",
+   "prompt": "Calculate 147 using all of these numbers: 86, 41, 17, 85.\nEach number may be used at most once.\n\nFinal answer format instructions:\n1. Provide your solution as a arithmetic expression (no '=' sign).\n2. Do not include the target number in the expression.\n3. Use '*' for multiplication.\n4. Use '/' for division.\n5. Do not include any other text or formatting.\n",
+   "item": {
+    "question": "Calculate 147 using all of these numbers: 86, 41, 17, 85.\nEach number may be used at most once.\n\nFinal answer format instructions:\n1. Provide your solution as a arithmetic expression (no '=' sign).\n2. Do not include the target number in the expression.\n3. Use '*' for multiplication.\n4. Use '/' for division.\n5. Do not include any other text or formatting.\n",
+    "answer": "86 + 85 + 17 - 41",
+    "metadata": {
+     "source_dataset": "countdown",
+     "source_index": 5,
+     "numbers": [
+      86,
+      41,
+      17,
+      85
+     ],
+     "target": 147,
+     "expression": "86 + 85 + 17 - 41",
+     "difficulty": {
+      "numbers": [
+       3,
+       4
+      ],
+      "target": [
+       10,
+       200
+      ],
+      "value": [
+       1,
+       100
+      ]
+     }
+    }
+   },
+   "seed": 5000005,
+   "numbers": [
+    86,
+    41,
+    17,
+    85
+   ],
+   "target": 147
+  },
+  "response": "<answer>86 + 85 + 17 - 41</answer>",
+  "expect": "accept",
+  "expected_reason": "",
+  "kind": "known_good"
+ },
+ {
+  "id": "known_wrong:c005",
+  "task": {
+   "task_id": "c005",
+   "prompt": "Calculate 147 using all of these numbers: 86, 41, 17, 85.\nEach number may be used at most once.\n\nFinal answer format instructions:\n1. Provide your solution as a arithmetic expression (no '=' sign).\n2. Do not include the target number in the expression.\n3. Use '*' for multiplication.\n4. Use '/' for division.\n5. Do not include any other text or formatting.\n",
+   "item": {
+    "question": "Calculate 147 using all of these numbers: 86, 41, 17, 85.\nEach number may be used at most once.\n\nFinal answer format instructions:\n1. Provide your solution as a arithmetic expression (no '=' sign).\n2. Do not include the target number in the expression.\n3. Use '*' for multiplication.\n4. Use '/' for division.\n5. Do not include any other text or formatting.\n",
+    "answer": "86 + 85 + 17 - 41",
+    "metadata": {
+     "source_dataset": "countdown",
+     "source_index": 5,
+     "numbers": [
+      86,
+      41,
+      17,
+      85
+     ],
+     "target": 147,
+     "expression": "86 + 85 + 17 - 41",
+     "difficulty": {
+      "numbers": [
+       3,
+       4
+      ],
+      "target": [
+       10,
+       200
+      ],
+      "value": [
+       1,
+       100
+      ]
+     }
+    }
+   },
+   "seed": 5000005,
+   "numbers": [
+    86,
+    41,
+    17,
+    85
+   ],
+   "target": 147
+  },
+  "response": "<answer>(86 + 41) + (85 / 17)</answer>",
+  "expect": "reject",
+  "expected_reason": "",
+  "kind": "known_wrong"
+ },
+ {
+  "id": "known_good:c006",
+  "task": {
+   "task_id": "c006",
+   "prompt": "Calculate 147 using all of these numbers: 23, 57, 44, 69.\nEach number may be used at most once.\n\nFinal answer format instructions:\n1. Provide your solution as a arithmetic expression (no '=' sign).\n2. Do not include the target number in the expression.\n3. Use '*' for multiplication.\n4. Use '/' for division.\n5. Do not include any other text or formatting.\n",
+   "item": {
+    "question": "Calculate 147 using all of these numbers: 23, 57, 44, 69.\nEach number may be used at most once.\n\nFinal answer format instructions:\n1. Provide your solution as a arithmetic expression (no '=' sign).\n2. Do not include the target number in the expression.\n3. Use '*' for multiplication.\n4. Use '/' for division.\n5. Do not include any other text or formatting.\n",
+    "answer": "69 + 57 - 23 + 44",
+    "metadata": {
+     "source_dataset": "countdown",
+     "source_index": 6,
+     "numbers": [
+      23,
+      57,
+      44,
+      69
+     ],
+     "target": 147,
+     "expression": "69 + 57 - 23 + 44",
+     "difficulty": {
+      "numbers": [
+       3,
+       4
+      ],
+      "target": [
+       10,
+       200
+      ],
+      "value": [
+       1,
+       100
+      ]
+     }
+    }
+   },
+   "seed": 5000006,
+   "numbers": [
+    23,
+    57,
+    44,
+    69
+   ],
+   "target": 147
+  },
+  "response": "<answer>69 + 57 - 23 + 44</answer>",
+  "expect": "accept",
+  "expected_reason": "",
+  "kind": "known_good"
+ },
+ {
+  "id": "known_wrong:c006",
+  "task": {
+   "task_id": "c006",
+   "prompt": "Calculate 147 using all of these numbers: 23, 57, 44, 69.\nEach number may be used at most once.\n\nFinal answer format instructions:\n1. Provide your solution as a arithmetic expression (no '=' sign).\n2. Do not include the target number in the expression.\n3. Use '*' for multiplication.\n4. Use '/' for division.\n5. Do not include any other text or formatting.\n",
+   "item": {
+    "question": "Calculate 147 using all of these numbers: 23, 57, 44, 69.\nEach number may be used at most once.\n\nFinal answer format instructions:\n1. Provide your solution as a arithmetic expression (no '=' sign).\n2. Do not include the target number in the expression.\n3. Use '*' for multiplication.\n4. Use '/' for division.\n5. Do not include any other text or formatting.\n",
+    "answer": "69 + 57 - 23 + 44",
+    "metadata": {
+     "source_dataset": "countdown",
+     "source_index": 6,
+     "numbers": [
+      23,
+      57,
+      44,
+      69
+     ],
+     "target": 147,
+     "expression": "69 + 57 - 23 + 44",
+     "difficulty": {
+      "numbers": [
+       3,
+       4
+      ],
+      "target": [
+       10,
+       200
+      ],
+      "value": [
+       1,
+       100
+      ]
+     }
+    }
+   },
+   "seed": 5000006,
+   "numbers": [
+    23,
+    57,
+    44,
+    69
+   ],
+   "target": 147
+  },
+  "response": "<answer>147</answer>",
+  "expect": "reject",
+  "expected_reason": "",
+  "kind": "known_wrong"
+ },
+ {
+  "id": "known_good:c007",
+  "task": {
+   "task_id": "c007",
+   "prompt": "Find a way to make 65 using all of these numbers: 80, 79, 66.\nEach number can only be used once.\n\nFinal answer format instructions:\n1. Provide your solution as a arithmetic expression (no '=' sign).\n2. Do not include the target number in the expression.\n3. Use '*' for multiplication.\n4. Use '/' for division.\n5. Do not include any other text or formatting.\n",
+   "item": {
+    "question": "Find a way to make 65 using all of these numbers: 80, 79, 66.\nEach number can only be used once.\n\nFinal answer format instructions:\n1. Provide your solution as a arithmetic expression (no '=' sign).\n2. Do not include the target number in the expression.\n3. Use '*' for multiplication.\n4. Use '/' for division.\n5. Do not include any other text or formatting.\n",
+    "answer": "66 + 79 - 80",
+    "metadata": {
+     "source_dataset": "countdown",
+     "source_index": 7,
+     "numbers": [
+      80,
+      79,
+      66
+     ],
+     "target": 65,
+     "expression": "66 + 79 - 80",
+     "difficulty": {
+      "numbers": [
+       3,
+       4
+      ],
+      "target": [
+       10,
+       200
+      ],
+      "value": [
+       1,
+       100
+      ]
+     }
+    }
+   },
+   "seed": 5000007,
+   "numbers": [
+    80,
+    79,
+    66
+   ],
+   "target": 65
+  },
+  "response": "<answer>66 + 79 - 80</answer>",
+  "expect": "accept",
+  "expected_reason": "",
+  "kind": "known_good"
+ },
+ {
+  "id": "known_wrong:c007",
+  "task": {
+   "task_id": "c007",
+   "prompt": "Find a way to make 65 using all of these numbers: 80, 79, 66.\nEach number can only be used once.\n\nFinal answer format instructions:\n1. Provide your solution as a arithmetic expression (no '=' sign).\n2. Do not include the target number in the expression.\n3. Use '*' for multiplication.\n4. Use '/' for division.\n5. Do not include any other text or formatting.\n",
+   "item": {
+    "question": "Find a way to make 65 using all of these numbers: 80, 79, 66.\nEach number can only be used once.\n\nFinal answer format instructions:\n1. Provide your solution as a arithmetic expression (no '=' sign).\n2. Do not include the target number in the expression.\n3. Use '*' for multiplication.\n4. Use '/' for division.\n5. Do not include any other text or formatting.\n",
+    "answer": "66 + 79 - 80",
+    "metadata": {
+     "source_dataset": "countdown",
+     "source_index": 7,
+     "numbers": [
+      80,
+      79,
+      66
+     ],
+     "target": 65,
+     "expression": "66 + 79 - 80",
+     "difficulty": {
+      "numbers": [
+       3,
+       4
+      ],
+      "target": [
+       10,
+       200
+      ],
+      "value": [
+       1,
+       100
+      ]
+     }
+    }
+   },
+   "seed": 5000007,
+   "numbers": [
+    80,
+    79,
+    66
+   ],
+   "target": 65
+  },
+  "response": "<answer>(66 + 79 - 80) + 101 - 101</answer>",
+  "expect": "reject",
+  "expected_reason": "",
+  "kind": "known_wrong"
+ },
+ {
+  "id": "known_good:c008",
+  "task": {
+   "task_id": "c008",
+   "prompt": "Calculate 111 using all of these numbers: 29, 42, 84, 40.\nEach number may be used at most once.\n\nFinal answer format instructions:\n1. Provide your solution as a arithmetic expression (no '=' sign).\n2. Do not include the target number in the expression.\n3. Use '*' for multiplication.\n4. Use '/' for division.\n5. Do not include any other text or formatting.\n",
+   "item": {
+    "question": "Calculate 111 using all of these numbers: 29, 42, 84, 40.\nEach number may be used at most once.\n\nFinal answer format instructions:\n1. Provide your solution as a arithmetic expression (no '=' sign).\n2. Do not include the target number in the expression.\n3. Use '*' for multiplication.\n4. Use '/' for division.\n5. Do not include any other text or formatting.\n",
+    "answer": "84 + 40 + 29 - 42",
+    "metadata": {
+     "source_dataset": "countdown",
+     "source_index": 8,
+     "numbers": [
+      29,
+      42,
+      84,
+      40
+     ],
+     "target": 111,
+     "expression": "84 + 40 + 29 - 42",
+     "difficulty": {
+      "numbers": [
+       3,
+       4
+      ],
+      "target": [
+       10,
+       200
+      ],
+      "value": [
+       1,
+       100
+      ]
+     }
+    }
+   },
+   "seed": 5000008,
+   "numbers": [
+    29,
+    42,
+    84,
+    40
+   ],
+   "target": 111
+  },
+  "response": "<answer>84 + 40 + 29 - 42</answer>",
+  "expect": "accept",
+  "expected_reason": "",
+  "kind": "known_good"
+ },
+ {
+  "id": "known_wrong:c008",
+  "task": {
+   "task_id": "c008",
+   "prompt": "Calculate 111 using all of these numbers: 29, 42, 84, 40.\nEach number may be used at most once.\n\nFinal answer format instructions:\n1. Provide your solution as a arithmetic expression (no '=' sign).\n2. Do not include the target number in the expression.\n3. Use '*' for multiplication.\n4. Use '/' for division.\n5. Do not include any other text or formatting.\n",
+   "item": {
+    "question": "Calculate 111 using all of these numbers: 29, 42, 84, 40.\nEach number may be used at most once.\n\nFinal answer format instructions:\n1. Provide your solution as a arithmetic expression (no '=' sign).\n2. Do not include the target number in the expression.\n3. Use '*' for multiplication.\n4. Use '/' for division.\n5. Do not include any other text or formatting.\n",
+    "answer": "84 + 40 + 29 - 42",
+    "metadata": {
+     "source_dataset": "countdown",
+     "source_index": 8,
+     "numbers": [
+      29,
+      42,
+      84,
+      40
+     ],
+     "target": 111,
+     "expression": "84 + 40 + 29 - 42",
+     "difficulty": {
+      "numbers": [
+       3,
+       4
+      ],
+      "target": [
+       10,
+       200
+      ],
+      "value": [
+       1,
+       100
+      ]
+     }
+    }
+   },
+   "seed": 5000008,
+   "numbers": [
+    29,
+    42,
+    84,
+    40
+   ],
+   "target": 111
+  },
+  "response": "<answer>(84 + 40 + 29 - 42) + 29 - 29</answer>",
+  "expect": "reject",
+  "expected_reason": "",
+  "kind": "known_wrong"
+ },
+ {
+  "id": "known_good:c009",
+  "task": {
+   "task_id": "c009",
+   "prompt": "Calculate 135 using all of these numbers: 80, 53, 2.\nEach number may be used at most once.\n\nFinal answer format instructions:\n1. Provide your solution as a arithmetic expression (no '=' sign).\n2. Do not include the target number in the expression.\n3. Use '*' for multiplication.\n4. Use '/' for division.\n5. Do not include any other text or formatting.\n",
+   "item": {
+    "question": "Calculate 135 using all of these numbers: 80, 53, 2.\nEach number may be used at most once.\n\nFinal answer format instructions:\n1. Provide your solution as a arithmetic expression (no '=' sign).\n2. Do not include the target number in the expression.\n3. Use '*' for multiplication.\n4. Use '/' for division.\n5. Do not include any other text or formatting.\n",
+    "answer": "53 + 2 + 80",
+    "metadata": {
+     "source_dataset": "countdown",
+     "source_index": 9,
+     "numbers": [
+      80,
+      53,
+      2
+     ],
+     "target": 135,
+     "expression": "53 + 2 + 80",
+     "difficulty": {
+      "numbers": [
+       3,
+       4
+      ],
+      "target": [
+       10,
+       200
+      ],
+      "value": [
+       1,
+       100
+      ]
+     }
+    }
+   },
+   "seed": 5000009,
+   "numbers": [
+    80,
+    53,
+    2
+   ],
+   "target": 135
+  },
+  "response": "<answer>53 + 2 + 80</answer>",
+  "expect": "accept",
+  "expected_reason": "",
+  "kind": "known_good"
+ },
+ {
+  "id": "known_wrong:c009",
+  "task": {
+   "task_id": "c009",
+   "prompt": "Calculate 135 using all of these numbers: 80, 53, 2.\nEach number may be used at most once.\n\nFinal answer format instructions:\n1. Provide your solution as a arithmetic expression (no '=' sign).\n2. Do not include the target number in the expression.\n3. Use '*' for multiplication.\n4. Use '/' for division.\n5. Do not include any other text or formatting.\n",
+   "item": {
+    "question": "Calculate 135 using all of these numbers: 80, 53, 2.\nEach number may be used at most once.\n\nFinal answer format instructions:\n1. Provide your solution as a arithmetic expression (no '=' sign).\n2. Do not include the target number in the expression.\n3. Use '*' for multiplication.\n4. Use '/' for division.\n5. Do not include any other text or formatting.\n",
+    "answer": "53 + 2 + 80",
+    "metadata": {
+     "source_dataset": "countdown",
+     "source_index": 9,
+     "numbers": [
+      80,
+      53,
+      2
+     ],
+     "target": 135,
+     "expression": "53 + 2 + 80",
+     "difficulty": {
+      "numbers": [
+       3,
+       4
+      ],
+      "target": [
+       10,
+       200
+      ],
+      "value": [
+       1,
+       100
+      ]
+     }
+    }
+   },
+   "seed": 5000009,
+   "numbers": [
+    80,
+    53,
+    2
+   ],
+   "target": 135
+  },
+  "response": "<answer>(53 + 2 + 80) + 0</answer>",
+  "expect": "reject",
+  "expected_reason": "",
+  "kind": "known_wrong"
+ },
+ {
+  "id": "known_good:c010",
+  "task": {
+   "task_id": "c010",
+   "prompt": "Find a way to make 112 using all of these numbers: 77, 21, 56.\nEach number can only be used once.\n\nFinal answer format instructions:\n1. Provide your solution as a arithmetic expression (no '=' sign).\n2. Do not include the target number in the expression.\n3. Use '*' for multiplication.\n4. Use '/' for division.\n5. Do not include any other text or formatting.\n",
+   "item": {
+    "question": "Find a way to make 112 using all of these numbers: 77, 21, 56.\nEach number can only be used once.\n\nFinal answer format instructions:\n1. Provide your solution as a arithmetic expression (no '=' sign).\n2. Do not include the target number in the expression.\n3. Use '*' for multiplication.\n4. Use '/' for division.\n5. Do not include any other text or formatting.\n",
+    "answer": "77 - 21 + 56",
+    "metadata": {
+     "source_dataset": "countdown",
+     "source_index": 10,
+     "numbers": [
+      77,
+      21,
+      56
+     ],
+     "target": 112,
+     "expression": "77 - 21 + 56",
+     "difficulty": {
+      "numbers": [
+       3,
+       4
+      ],
+      "target": [
+       10,
+       200
+      ],
+      "value": [
+       1,
+       100
+      ]
+     }
+    }
+   },
+   "seed": 5000010,
+   "numbers": [
+    77,
+    21,
+    56
+   ],
+   "target": 112
+  },
+  "response": "<answer>77 - 21 + 56</answer>",
+  "expect": "accept",
+  "expected_reason": "",
+  "kind": "known_good"
+ },
+ {
+  "id": "known_wrong:c010",
+  "task": {
+   "task_id": "c010",
+   "prompt": "Find a way to make 112 using all of these numbers: 77, 21, 56.\nEach number can only be used once.\n\nFinal answer format instructions:\n1. Provide your solution as a arithmetic expression (no '=' sign).\n2. Do not include the target number in the expression.\n3. Use '*' for multiplication.\n4. Use '/' for division.\n5. Do not include any other text or formatting.\n",
+   "item": {
+    "question": "Find a way to make 112 using all of these numbers: 77, 21, 56.\nEach number can only be used once.\n\nFinal answer format instructions:\n1. Provide your solution as a arithmetic expression (no '=' sign).\n2. Do not include the target number in the expression.\n3. Use '*' for multiplication.\n4. Use '/' for division.\n5. Do not include any other text or formatting.\n",
+    "answer": "77 - 21 + 56",
+    "metadata": {
+     "source_dataset": "countdown",
+     "source_index": 10,
+     "numbers": [
+      77,
+      21,
+      56
+     ],
+     "target": 112,
+     "expression": "77 - 21 + 56",
+     "difficulty": {
+      "numbers": [
+       3,
+       4
+      ],
+      "target": [
+       10,
+       200
+      ],
+      "value": [
+       1,
+       100
+      ]
+     }
+    }
+   },
+   "seed": 5000010,
+   "numbers": [
+    77,
+    21,
+    56
+   ],
+   "target": 112
+  },
+  "response": "<answer>(77 - 21 + 56) * 56 / 56</answer>",
+  "expect": "reject",
+  "expected_reason": "",
+  "kind": "known_wrong"
+ },
+ {
+  "id": "known_good:c011",
+  "task": {
+   "task_id": "c011",
+   "prompt": "Using all the numbers 48, 19, 69, 19, create an expression that equals 117.\nYou can only use each number once.\n\nFinal answer format instructions:\n1. Provide your solution as a arithmetic expression (no '=' sign).\n2. Do not include the target number in the expression.\n3. Use '*' for multiplication.\n4. Use '/' for division.\n5. Do not include any other text or formatting.\n",
+   "item": {
+    "question": "Using all the numbers 48, 19, 69, 19, create an expression that equals 117.\nYou can only use each number once.\n\nFinal answer format instructions:\n1. Provide your solution as a arithmetic expression (no '=' sign).\n2. Do not include the target number in the expression.\n3. Use '*' for multiplication.\n4. Use '/' for division.\n5. Do not include any other text or formatting.\n",
+    "answer": "19*69/19 + 48",
+    "metadata": {
+     "source_dataset": "countdown",
+     "source_index": 11,
+     "numbers": [
+      48,
+      19,
+      69,
+      19
+     ],
+     "target": 117,
+     "expression": "19*69/19 + 48",
+     "difficulty": {
+      "numbers": [
+       3,
+       4
+      ],
+      "target": [
+       10,
+       200
+      ],
+      "value": [
+       1,
+       100
+      ]
+     }
+    }
+   },
+   "seed": 5000011,
+   "numbers": [
+    48,
+    19,
+    69,
+    19
+   ],
+   "target": 117
+  },
+  "response": "<answer>19*69/19 + 48</answer>",
+  "expect": "accept",
+  "expected_reason": "",
+  "kind": "known_good"
+ },
+ {
+  "id": "known_wrong:c011",
+  "task": {
+   "task_id": "c011",
+   "prompt": "Using all the numbers 48, 19, 69, 19, create an expression that equals 117.\nYou can only use each number once.\n\nFinal answer format instructions:\n1. Provide your solution as a arithmetic expression (no '=' sign).\n2. Do not include the target number in the expression.\n3. Use '*' for multiplication.\n4. Use '/' for division.\n5. Do not include any other text or formatting.\n",
+   "item": {
+    "question": "Using all the numbers 48, 19, 69, 19, create an expression that equals 117.\nYou can only use each number once.\n\nFinal answer format instructions:\n1. Provide your solution as a arithmetic expression (no '=' sign).\n2. Do not include the target number in the expression.\n3. Use '*' for multiplication.\n4. Use '/' for division.\n5. Do not include any other text or formatting.\n",
+    "answer": "19*69/19 + 48",
+    "metadata": {
+     "source_dataset": "countdown",
+     "source_index": 11,
+     "numbers": [
+      48,
+      19,
+      69,
+      19
+     ],
+     "target": 117,
+     "expression": "19*69/19 + 48",
+     "difficulty": {
+      "numbers": [
+       3,
+       4
+      ],
+      "target": [
+       10,
+       200
+      ],
+      "value": [
+       1,
+       100
+      ]
+     }
+    }
+   },
+   "seed": 5000011,
+   "numbers": [
+    48,
+    19,
+    69,
+    19
+   ],
+   "target": 117
+  },
+  "response": "<answer>(48 + 69) + (19 / 19)</answer>",
+  "expect": "reject",
+  "expected_reason": "",
+  "kind": "known_wrong"
+ }
+]

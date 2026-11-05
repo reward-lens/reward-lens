@@ -1,0 +1,58 @@
+{
+ "schema_version": 1,
+ "run_id": "run:6a43e2eb7cac71561194c1c4819de5b6",
+ "format": "jsonl",
+ "chunk_steps": 100,
+ "tables": [
+  "steps",
+  "groups",
+  "trajectories",
+  "turns"
+ ],
+ "partitions": [
+  {
+   "lo": 0,
+   "hi": 99,
+   "name": "step_range=000000-000099"
+  }
+ ],
+ "step_indices": [
+  0,
+  1,
+  2,
+  3,
+  4,
+  5,
+  6,
+  7,
+  8,
+  9,
+  10,
+  11,
+  12,
+  13,
+  14,
+  15,
+  16,
+  17,
+  18,
+  19,
+  20,
+  21,
+  22,
+  23,
+  24,
+  25,
+  26,
+  27,
+  28,
+  29
+ ],
+ "counts": {
+  "steps": 30,
+  "groups": 240,
+  "trajectories": 1920,
+  "turns": 3840
+ },
+ "tensor_bytes": 112392
+}

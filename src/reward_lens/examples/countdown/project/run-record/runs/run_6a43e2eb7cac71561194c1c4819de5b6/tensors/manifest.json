@@ -1,0 +1,69 @@
+{
+ "default_container": "npy",
+ "entries": {
+  "tns:1b86179ca8b8e37db917597bcca62d93": {
+   "container": "npy",
+   "dtype": "float32",
+   "key": "loss_telemetry.step20.values",
+   "nbytes": 25440,
+   "shape": [
+    795,
+    8
+   ],
+   "shard": "1b86179ca8b8e37db917597bcca62d93.npy"
+  },
+  "tns:3799488ce80a5d43b501c1fc8b42e31a": {
+   "container": "npy",
+   "dtype": "int32",
+   "key": "loss_telemetry.step20.rows",
+   "nbytes": 3180,
+   "shape": [
+    795
+   ],
+   "shard": "3799488ce80a5d43b501c1fc8b42e31a.npy"
+  },
+  "tns:4198a52b71c1456c708672e8b4682740": {
+   "container": "npy",
+   "dtype": "int32",
+   "key": "loss_telemetry.step0.rows",
+   "nbytes": 4732,
+   "shape": [
+    1183
+   ],
+   "shard": "4198a52b71c1456c708672e8b4682740.npy"
+  },
+  "tns:b09c47b13af78a41dbb5cf4c016f5db6": {
+   "container": "npy",
+   "dtype": "float32",
+   "key": "loss_telemetry.step0.values",
+   "nbytes": 37856,
+   "shape": [
+    1183,
+    8
+   ],
+   "shard": "b09c47b13af78a41dbb5cf4c016f5db6.npy"
+  },
+  "tns:db9753e6016a2d3e61449b29c9568a58": {
+   "container": "npy",
+   "dtype": "float32",
+   "key": "loss_telemetry.step10.values",
+   "nbytes": 36608,
+   "shape": [
+    1144,
+    8
+   ],
+   "shard": "db9753e6016a2d3e61449b29c9568a58.npy"
+  },
+  "tns:e8e0e245d1116bc680415e7b6caa67bc": {
+   "container": "npy",
+   "dtype": "int32",
+   "key": "loss_telemetry.step10.rows",
+   "nbytes": 4576,
+   "shape": [
+    1144
+   ],
+   "shard": "e8e0e245d1116bc680415e7b6caa67bc.npy"
+  }
+ },
+ "manifest_version": 1
+}

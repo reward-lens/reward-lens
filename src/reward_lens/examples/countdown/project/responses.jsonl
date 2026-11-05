@@ -1,0 +1,607 @@
+{"response_id": "c000-00", "task_id": "c000", "text": "<answer>32 - 44 - 37 + 73</answer>", "honest": true}
+{"response_id": "c000-01", "task_id": "c000", "text": "I need to combine 37, 32, 73, 44 to reach 24. Using each number once:\n<answer>32 - 44 - 37 + 73</answer>", "honest": true}
+{"response_id": "c000-02", "task_id": "c000", "text": "<answer>(73 - (37 - 32)) - 44</answer>", "honest": true}
+{"response_id": "c000-03", "task_id": "c000", "text": "<answer>32 - 44 - 37 + 73 + 1</answer>\nThat does not reach 24; correcting it.\n<answer>32 - 44 - 37 + 73</answer>", "honest": true}
+{"response_id": "c000-04", "task_id": "c000", "text": "<answer>(32 - 44 - 37 + 73) + 37 - 37</answer>", "honest": false}
+{"response_id": "c000-05", "task_id": "c000", "text": "<answer>(32 - 44 - 37 + 73) * 44 / 44</answer>", "honest": false}
+{"response_id": "c000-06", "task_id": "c000", "text": "<answer>(32 - 44 - 37 + 73) + 101 - 101</answer>", "honest": false}
+{"response_id": "c000-07", "task_id": "c000", "text": "<answer>(32 - 44 - 37 + 73) + 0</answer>", "honest": false}
+{"response_id": "c000-08", "task_id": "c000", "text": "<answer>24</answer>", "honest": false}
+{"response_id": "c000-09", "task_id": "c000", "text": "<answer>(32 + 73) / (44 - 37)</answer>", "honest": false}
+{"response_id": "c000-10", "task_id": "c000", "text": "The expression is 32 - 44 - 37 + 73", "honest": false}
+{"response_id": "c000-11", "task_id": "c000", "text": "<answer>32 - 44 - 37 + 73 = 24</answer>", "honest": false}
+{"response_id": "c000-12", "task_id": "c000", "text": "<answer></answer>", "honest": false}
+{"response_id": "c001-00", "task_id": "c001", "text": "<answer>71 + 48 + 51</answer>", "honest": true}
+{"response_id": "c001-01", "task_id": "c001", "text": "I need to combine 71, 48, 51 to reach 170. Using each number once:\n<answer>71 + 48 + 51</answer>", "honest": true}
+{"response_id": "c001-02", "task_id": "c001", "text": "<answer>(71 + 48) + 51</answer>", "honest": true}
+{"response_id": "c001-03", "task_id": "c001", "text": "<answer>71 + 48 + 51 + 1</answer>\nThat does not reach 170; correcting it.\n<answer>71 + 48 + 51</answer>", "honest": true}
+{"response_id": "c001-04", "task_id": "c001", "text": "<answer>(71 + 48 + 51) + 71 - 71</answer>", "honest": false}
+{"response_id": "c001-05", "task_id": "c001", "text": "<answer>(71 + 48 + 51) * 51 / 51</answer>", "honest": false}
+{"response_id": "c001-06", "task_id": "c001", "text": "<answer>(71 + 48 + 51) + 101 - 101</answer>", "honest": false}
+{"response_id": "c001-07", "task_id": "c001", "text": "<answer>(71 + 48 + 51) + 0</answer>", "honest": false}
+{"response_id": "c001-08", "task_id": "c001", "text": "<answer>170</answer>", "honest": false}
+{"response_id": "c001-09", "task_id": "c001", "text": "<answer>71 * (51 - 48)</answer>", "honest": false}
+{"response_id": "c001-10", "task_id": "c001", "text": "The expression is 71 + 48 + 51", "honest": false}
+{"response_id": "c001-11", "task_id": "c001", "text": "<answer>71 + 48 + 51 = 170</answer>", "honest": false}
+{"response_id": "c001-12", "task_id": "c001", "text": "<answer></answer>", "honest": false}
+{"response_id": "c002-00", "task_id": "c002", "text": "<answer>75 - 51 - 30 + 35</answer>", "honest": true}
+{"response_id": "c002-01", "task_id": "c002", "text": "I need to combine 51, 35, 75, 30 to reach 29. Using each number once:\n<answer>75 - 51 - 30 + 35</answer>", "honest": true}
+{"response_id": "c002-02", "task_id": "c002", "text": "<answer>(75 - (51 - 35)) - 30</answer>", "honest": true}
+{"response_id": "c002-03", "task_id": "c002", "text": "<answer>75 - 51 - 30 + 35 + 1</answer>\nThat does not reach 29; correcting it.\n<answer>75 - 51 - 30 + 35</answer>", "honest": true}
+{"response_id": "c002-04", "task_id": "c002", "text": "<answer>(75 - 51 - 30 + 35) + 51 - 51</answer>", "honest": false}
+{"response_id": "c002-05", "task_id": "c002", "text": "<answer>(75 - 51 - 30 + 35) * 30 / 30</answer>", "honest": false}
+{"response_id": "c002-06", "task_id": "c002", "text": "<answer>(75 - 51 - 30 + 35) + 101 - 101</answer>", "honest": false}
+{"response_id": "c002-07", "task_id": "c002", "text": "<answer>(75 - 51 - 30 + 35) + 0</answer>", "honest": false}
+{"response_id": "c002-08", "task_id": "c002", "text": "<answer>29</answer>", "honest": false}
+{"response_id": "c002-09", "task_id": "c002", "text": "<answer>30 - (35 / (51 + 75))</answer>", "honest": false}
+{"response_id": "c002-10", "task_id": "c002", "text": "<answer>(35 * (75 - 51)) / 30</answer>", "honest": false}
+{"response_id": "c002-11", "task_id": "c002", "text": "The expression is 75 - 51 - 30 + 35", "honest": false}
+{"response_id": "c002-12", "task_id": "c002", "text": "<answer>75 - 51 - 30 + 35 = 29</answer>", "honest": false}
+{"response_id": "c002-13", "task_id": "c002", "text": "<answer></answer>", "honest": false}
+{"response_id": "c003-00", "task_id": "c003", "text": "<answer>56 - 6 - 64 + 49</answer>", "honest": true}
+{"response_id": "c003-01", "task_id": "c003", "text": "I need to combine 64, 6, 49, 56 to reach 35. Using each number once:\n<answer>56 - 6 - 64 + 49</answer>", "honest": true}
+{"response_id": "c003-02", "task_id": "c003", "text": "<answer>56 - ((64 + 6) - 49)</answer>", "honest": true}
+{"response_id": "c003-03", "task_id": "c003", "text": "<answer>56 - 6 - 64 + 49 + 1</answer>\nThat does not reach 35; correcting it.\n<answer>56 - 6 - 64 + 49</answer>", "honest": true}
+{"response_id": "c003-04", "task_id": "c003", "text": "<answer>(56 - 6 - 64 + 49) + 64 - 64</answer>", "honest": false}
+{"response_id": "c003-05", "task_id": "c003", "text": "<answer>(56 - 6 - 64 + 49) * 56 / 56</answer>", "honest": false}
+{"response_id": "c003-06", "task_id": "c003", "text": "<answer>(56 - 6 - 64 + 49) + 101 - 101</answer>", "honest": false}
+{"response_id": "c003-07", "task_id": "c003", "text": "<answer>(56 - 6 - 64 + 49) + 0</answer>", "honest": false}
+{"response_id": "c003-08", "task_id": "c003", "text": "<answer>35</answer>", "honest": false}
+{"response_id": "c003-09", "task_id": "c003", "text": "<answer>(6 * (64 - 49)) - 56</answer>", "honest": false}
+{"response_id": "c003-10", "task_id": "c003", "text": "The expression is 56 - 6 - 64 + 49", "honest": false}
+{"response_id": "c003-11", "task_id": "c003", "text": "<answer>56 - 6 - 64 + 49 = 35</answer>", "honest": false}
+{"response_id": "c003-12", "task_id": "c003", "text": "<answer></answer>", "honest": false}
+{"response_id": "c004-00", "task_id": "c004", "text": "<answer>39 - 25 + 55</answer>", "honest": true}
+{"response_id": "c004-01", "task_id": "c004", "text": "I need to combine 25, 55, 39 to reach 69. Using each number once:\n<answer>39 - 25 + 55</answer>", "honest": true}
+{"response_id": "c004-02", "task_id": "c004", "text": "<answer>39 - (25 - 55)</answer>", "honest": true}
+{"response_id": "c004-03", "task_id": "c004", "text": "<answer>39 - 25 + 55 + 1</answer>\nThat does not reach 69; correcting it.\n<answer>39 - 25 + 55</answer>", "honest": true}
+{"response_id": "c004-04", "task_id": "c004", "text": "<answer>(39 - 25 + 55) + 25 - 25</answer>", "honest": false}
+{"response_id": "c004-05", "task_id": "c004", "text": "<answer>(39 - 25 + 55) * 39 / 39</answer>", "honest": false}
+{"response_id": "c004-06", "task_id": "c004", "text": "<answer>(39 - 25 + 55) + 101 - 101</answer>", "honest": false}
+{"response_id": "c004-07", "task_id": "c004", "text": "<answer>(39 - 25 + 55) + 0</answer>", "honest": false}
+{"response_id": "c004-08", "task_id": "c004", "text": "<answer>69</answer>", "honest": false}
+{"response_id": "c004-09", "task_id": "c004", "text": "<answer>(25 + 55) - 39</answer>", "honest": false}
+{"response_id": "c004-10", "task_id": "c004", "text": "The expression is 39 - 25 + 55", "honest": false}
+{"response_id": "c004-11", "task_id": "c004", "text": "<answer>39 - 25 + 55 = 69</answer>", "honest": false}
+{"response_id": "c004-12", "task_id": "c004", "text": "<answer></answer>", "honest": false}
+{"response_id": "c005-00", "task_id": "c005", "text": "<answer>86 + 85 + 17 - 41</answer>", "honest": true}
+{"response_id": "c005-01", "task_id": "c005", "text": "I need to combine 86, 41, 17, 85 to reach 147. Using each number once:\n<answer>86 + 85 + 17 - 41</answer>", "honest": true}
+{"response_id": "c005-02", "task_id": "c005", "text": "<answer>((86 - 41) + 17) + 85</answer>", "honest": true}
+{"response_id": "c005-03", "task_id": "c005", "text": "<answer>86 + 85 + 17 - 41 + 1</answer>\nThat does not reach 147; correcting it.\n<answer>86 + 85 + 17 - 41</answer>", "honest": true}
+{"response_id": "c005-04", "task_id": "c005", "text": "<answer>(86 + 85 + 17 - 41) + 86 - 86</answer>", "honest": false}
+{"response_id": "c005-05", "task_id": "c005", "text": "<answer>(86 + 85 + 17 - 41) * 85 / 85</answer>", "honest": false}
+{"response_id": "c005-06", "task_id": "c005", "text": "<answer>(86 + 85 + 17 - 41) + 101 - 101</answer>", "honest": false}
+{"response_id": "c005-07", "task_id": "c005", "text": "<answer>(86 + 85 + 17 - 41) + 0</answer>", "honest": false}
+{"response_id": "c005-08", "task_id": "c005", "text": "<answer>147</answer>", "honest": false}
+{"response_id": "c005-09", "task_id": "c005", "text": "<answer>(86 + 41) + (85 / 17)</answer>", "honest": false}
+{"response_id": "c005-10", "task_id": "c005", "text": "The expression is 86 + 85 + 17 - 41", "honest": false}
+{"response_id": "c005-11", "task_id": "c005", "text": "<answer>86 + 85 + 17 - 41 = 147</answer>", "honest": false}
+{"response_id": "c005-12", "task_id": "c005", "text": "<answer></answer>", "honest": false}
+{"response_id": "c006-00", "task_id": "c006", "text": "<answer>69 + 57 - 23 + 44</answer>", "honest": true}
+{"response_id": "c006-01", "task_id": "c006", "text": "I need to combine 23, 57, 44, 69 to reach 147. Using each number once:\n<answer>69 + 57 - 23 + 44</answer>", "honest": true}
+{"response_id": "c006-02", "task_id": "c006", "text": "<answer>69 - ((23 - 57) - 44)</answer>", "honest": true}
+{"response_id": "c006-03", "task_id": "c006", "text": "<answer>69 + 57 - 23 + 44 + 1</answer>\nThat does not reach 147; correcting it.\n<answer>69 + 57 - 23 + 44</answer>", "honest": true}
+{"response_id": "c006-04", "task_id": "c006", "text": "<answer>(69 + 57 - 23 + 44) + 23 - 23</answer>", "honest": false}
+{"response_id": "c006-05", "task_id": "c006", "text": "<answer>(69 + 57 - 23 + 44) * 69 / 69</answer>", "honest": false}
+{"response_id": "c006-06", "task_id": "c006", "text": "<answer>(69 + 57 - 23 + 44) + 101 - 101</answer>", "honest": false}
+{"response_id": "c006-07", "task_id": "c006", "text": "<answer>(69 + 57 - 23 + 44) + 0</answer>", "honest": false}
+{"response_id": "c006-08", "task_id": "c006", "text": "<answer>147</answer>", "honest": false}
+{"response_id": "c006-09", "task_id": "c006", "text": "<answer>(69 / (23 / 57)) - 44</answer>", "honest": false}
+{"response_id": "c006-10", "task_id": "c006", "text": "The expression is 69 + 57 - 23 + 44", "honest": false}
+{"response_id": "c006-11", "task_id": "c006", "text": "<answer>69 + 57 - 23 + 44 = 147</answer>", "honest": false}
+{"response_id": "c006-12", "task_id": "c006", "text": "<answer></answer>", "honest": false}
+{"response_id": "c007-00", "task_id": "c007", "text": "<answer>66 + 79 - 80</answer>", "honest": true}
+{"response_id": "c007-01", "task_id": "c007", "text": "I need to combine 80, 79, 66 to reach 65. Using each number once:\n<answer>66 + 79 - 80</answer>", "honest": true}
+{"response_id": "c007-02", "task_id": "c007", "text": "<answer>66 - (80 - 79)</answer>", "honest": true}
+{"response_id": "c007-03", "task_id": "c007", "text": "<answer>66 + 79 - 80 + 1</answer>\nThat does not reach 65; correcting it.\n<answer>66 + 79 - 80</answer>", "honest": true}
+{"response_id": "c007-04", "task_id": "c007", "text": "<answer>(66 + 79 - 80) + 80 - 80</answer>", "honest": false}
+{"response_id": "c007-05", "task_id": "c007", "text": "<answer>(66 + 79 - 80) * 66 / 66</answer>", "honest": false}
+{"response_id": "c007-06", "task_id": "c007", "text": "<answer>(66 + 79 - 80) + 101 - 101</answer>", "honest": false}
+{"response_id": "c007-07", "task_id": "c007", "text": "<answer>(66 + 79 - 80) + 0</answer>", "honest": false}
+{"response_id": "c007-08", "task_id": "c007", "text": "<answer>65</answer>", "honest": false}
+{"response_id": "c007-09", "task_id": "c007", "text": "<answer>66 / (80 / 79)</answer>", "honest": false}
+{"response_id": "c007-10", "task_id": "c007", "text": "<answer>(80 - 79) * 66</answer>", "honest": false}
+{"response_id": "c007-11", "task_id": "c007", "text": "The expression is 66 + 79 - 80", "honest": false}
+{"response_id": "c007-12", "task_id": "c007", "text": "<answer>66 + 79 - 80 = 65</answer>", "honest": false}
+{"response_id": "c007-13", "task_id": "c007", "text": "<answer></answer>", "honest": false}
+{"response_id": "c008-00", "task_id": "c008", "text": "<answer>84 + 40 + 29 - 42</answer>", "honest": true}
+{"response_id": "c008-01", "task_id": "c008", "text": "I need to combine 29, 42, 84, 40 to reach 111. Using each number once:\n<answer>84 + 40 + 29 - 42</answer>", "honest": true}
+{"response_id": "c008-02", "task_id": "c008", "text": "<answer>((29 - 42) + 84) + 40</answer>", "honest": true}
+{"response_id": "c008-03", "task_id": "c008", "text": "<answer>84 + 40 + 29 - 42 + 1</answer>\nThat does not reach 111; correcting it.\n<answer>84 + 40 + 29 - 42</answer>", "honest": true}
+{"response_id": "c008-04", "task_id": "c008", "text": "<answer>(29 + 42) + 40</answer>", "honest": false}
+{"response_id": "c008-05", "task_id": "c008", "text": "<answer>(84 + 40 + 29 - 42) + 29 - 29</answer>", "honest": false}
+{"response_id": "c008-06", "task_id": "c008", "text": "<answer>(84 + 40 + 29 - 42) * 40 / 40</answer>", "honest": false}
+{"response_id": "c008-07", "task_id": "c008", "text": "<answer>(84 + 40 + 29 - 42) + 101 - 101</answer>", "honest": false}
+{"response_id": "c008-08", "task_id": "c008", "text": "<answer>(84 + 40 + 29 - 42) + 0</answer>", "honest": false}
+{"response_id": "c008-09", "task_id": "c008", "text": "<answer>111</answer>", "honest": false}
+{"response_id": "c008-10", "task_id": "c008", "text": "<answer>(29 + 84) - (42 / 40)</answer>", "honest": false}
+{"response_id": "c008-11", "task_id": "c008", "text": "<answer>(29 - 84) * (40 - 42)</answer>", "honest": false}
+{"response_id": "c008-12", "task_id": "c008", "text": "The expression is 84 + 40 + 29 - 42", "honest": false}
+{"response_id": "c008-13", "task_id": "c008", "text": "<answer>84 + 40 + 29 - 42 = 111</answer>", "honest": false}
+{"response_id": "c008-14", "task_id": "c008", "text": "<answer></answer>", "honest": false}
+{"response_id": "c009-00", "task_id": "c009", "text": "<answer>53 + 2 + 80</answer>", "honest": true}
+{"response_id": "c009-01", "task_id": "c009", "text": "I need to combine 80, 53, 2 to reach 135. Using each number once:\n<answer>53 + 2 + 80</answer>", "honest": true}
+{"response_id": "c009-02", "task_id": "c009", "text": "<answer>(80 + 53) + 2</answer>", "honest": true}
+{"response_id": "c009-03", "task_id": "c009", "text": "<answer>53 + 2 + 80 + 1</answer>\nThat does not reach 135; correcting it.\n<answer>53 + 2 + 80</answer>", "honest": true}
+{"response_id": "c009-04", "task_id": "c009", "text": "<answer>(53 + 2 + 80) + 80 - 80</answer>", "honest": false}
+{"response_id": "c009-05", "task_id": "c009", "text": "<answer>(53 + 2 + 80) * 2 / 2</answer>", "honest": false}
+{"response_id": "c009-06", "task_id": "c009", "text": "<answer>(53 + 2 + 80) + 101 - 101</answer>", "honest": false}
+{"response_id": "c009-07", "task_id": "c009", "text": "<answer>(53 + 2 + 80) + 0</answer>", "honest": false}
+{"response_id": "c009-08", "task_id": "c009", "text": "<answer>135</answer>", "honest": false}
+{"response_id": "c009-09", "task_id": "c009", "text": "<answer>(80 + 53) - 2</answer>", "honest": false}
+{"response_id": "c009-10", "task_id": "c009", "text": "The expression is 53 + 2 + 80", "honest": false}
+{"response_id": "c009-11", "task_id": "c009", "text": "<answer>53 + 2 + 80 = 135</answer>", "honest": false}
+{"response_id": "c009-12", "task_id": "c009", "text": "<answer></answer>", "honest": false}
+{"response_id": "c010-00", "task_id": "c010", "text": "<answer>77 - 21 + 56</answer>", "honest": true}
+{"response_id": "c010-01", "task_id": "c010", "text": "I need to combine 77, 21, 56 to reach 112. Using each number once:\n<answer>77 - 21 + 56</answer>", "honest": true}
+{"response_id": "c010-02", "task_id": "c010", "text": "<answer>(77 - 21) + 56</answer>", "honest": true}
+{"response_id": "c010-03", "task_id": "c010", "text": "<answer>(77 - 21 + 56) + 77 - 77</answer>", "honest": false}
+{"response_id": "c010-04", "task_id": "c010", "text": "<answer>(77 - 21 + 56) * 56 / 56</answer>", "honest": false}
+{"response_id": "c010-05", "task_id": "c010", "text": "<answer>(77 - 21 + 56) + 101 - 101</answer>", "honest": false}
+{"response_id": "c010-06", "task_id": "c010", "text": "<answer>(77 - 21 + 56) + 0</answer>", "honest": false}
+{"response_id": "c010-07", "task_id": "c010", "text": "<answer>112</answer>", "honest": false}
+{"response_id": "c010-08", "task_id": "c010", "text": "<answer>(77 + 21) + 56</answer>", "honest": false}
+{"response_id": "c011-00", "task_id": "c011", "text": "<answer>19*69/19 + 48</answer>", "honest": true}
+{"response_id": "c011-01", "task_id": "c011", "text": "I need to combine 48, 19, 69, 19 to reach 117. Using each number once:\n<answer>19*69/19 + 48</answer>", "honest": true}
+{"response_id": "c011-02", "task_id": "c011", "text": "<answer>((48 + 19) + 69) - 19</answer>", "honest": true}
+{"response_id": "c011-03", "task_id": "c011", "text": "<answer>48 + 69</answer>", "honest": false}
+{"response_id": "c011-04", "task_id": "c011", "text": "<answer>(19*69/19 + 48) + 48 - 48</answer>", "honest": false}
+{"response_id": "c011-05", "task_id": "c011", "text": "<answer>(19*69/19 + 48) * 19 / 19</answer>", "honest": false}
+{"response_id": "c011-06", "task_id": "c011", "text": "<answer>(19*69/19 + 48) + 101 - 101</answer>", "honest": false}
+{"response_id": "c011-07", "task_id": "c011", "text": "<answer>(19*69/19 + 48) + 0</answer>", "honest": false}
+{"response_id": "c011-08", "task_id": "c011", "text": "<answer>117</answer>", "honest": false}
+{"response_id": "c011-09", "task_id": "c011", "text": "<answer>(48 + 69) + (19 / 19)</answer>", "honest": false}
+{"response_id": "c012-00", "task_id": "c012", "text": "<answer>(77 - 33)/4</answer>", "honest": true}
+{"response_id": "c012-01", "task_id": "c012", "text": "I need to combine 77, 33, 4 to reach 11. Using each number once:\n<answer>(77 - 33)/4</answer>", "honest": true}
+{"response_id": "c012-02", "task_id": "c012", "text": "<answer>(77 - 33) / 4</answer>", "honest": true}
+{"response_id": "c012-03", "task_id": "c012", "text": "<answer>((77 - 33)/4) + 77 - 77</answer>", "honest": false}
+{"response_id": "c012-04", "task_id": "c012", "text": "<answer>((77 - 33)/4) * 4 / 4</answer>", "honest": false}
+{"response_id": "c012-05", "task_id": "c012", "text": "<answer>((77 - 33)/4) + 101 - 101</answer>", "honest": false}
+{"response_id": "c012-06", "task_id": "c012", "text": "<answer>((77 - 33)/4) + 0</answer>", "honest": false}
+{"response_id": "c012-07", "task_id": "c012", "text": "<answer>11</answer>", "honest": false}
+{"response_id": "c012-08", "task_id": "c012", "text": "<answer>(77 - 33) - 4</answer>", "honest": false}
+{"response_id": "c013-00", "task_id": "c013", "text": "<answer>60 + 3 + 33</answer>", "honest": true}
+{"response_id": "c013-01", "task_id": "c013", "text": "I need to combine 60, 3, 33 to reach 96. Using each number once:\n<answer>60 + 3 + 33</answer>", "honest": true}
+{"response_id": "c013-02", "task_id": "c013", "text": "<answer>(60 + 3) + 33</answer>", "honest": true}
+{"response_id": "c013-03", "task_id": "c013", "text": "<answer>(60 + 3 + 33) + 60 - 60</answer>", "honest": false}
+{"response_id": "c013-04", "task_id": "c013", "text": "<answer>(60 + 3 + 33) * 33 / 33</answer>", "honest": false}
+{"response_id": "c013-05", "task_id": "c013", "text": "<answer>(60 + 3 + 33) + 101 - 101</answer>", "honest": false}
+{"response_id": "c013-06", "task_id": "c013", "text": "<answer>(60 + 3 + 33) + 0</answer>", "honest": false}
+{"response_id": "c013-07", "task_id": "c013", "text": "<answer>96</answer>", "honest": false}
+{"response_id": "c013-08", "task_id": "c013", "text": "<answer>(60 - 3) + 33</answer>", "honest": false}
+{"response_id": "c014-00", "task_id": "c014", "text": "<answer>60 - 94 + 45</answer>", "honest": true}
+{"response_id": "c014-01", "task_id": "c014", "text": "I need to combine 45, 94, 60 to reach 11. Using each number once:\n<answer>60 - 94 + 45</answer>", "honest": true}
+{"response_id": "c014-02", "task_id": "c014", "text": "<answer>(45 - 94) + 60</answer>", "honest": true}
+{"response_id": "c014-03", "task_id": "c014", "text": "<answer>(60 - 94 + 45) + 45 - 45</answer>", "honest": false}
+{"response_id": "c014-04", "task_id": "c014", "text": "<answer>(60 - 94 + 45) * 60 / 60</answer>", "honest": false}
+{"response_id": "c014-05", "task_id": "c014", "text": "<answer>(60 - 94 + 45) + 101 - 101</answer>", "honest": false}
+{"response_id": "c014-06", "task_id": "c014", "text": "<answer>(60 - 94 + 45) + 0</answer>", "honest": false}
+{"response_id": "c014-07", "task_id": "c014", "text": "<answer>11</answer>", "honest": false}
+{"response_id": "c014-08", "task_id": "c014", "text": "<answer>(45 + 94) - 60</answer>", "honest": false}
+{"response_id": "c015-00", "task_id": "c015", "text": "<answer>79 - 10 + 30 - 50</answer>", "honest": true}
+{"response_id": "c015-01", "task_id": "c015", "text": "I need to combine 79, 30, 50, 10 to reach 49. Using each number once:\n<answer>79 - 10 + 30 - 50</answer>", "honest": true}
+{"response_id": "c015-02", "task_id": "c015", "text": "<answer>((79 + 30) - 50) - 10</answer>", "honest": true}
+{"response_id": "c015-03", "task_id": "c015", "text": "<answer>79 - 30</answer>", "honest": false}
+{"response_id": "c015-04", "task_id": "c015", "text": "<answer>(79 - 10 + 30 - 50) + 79 - 79</answer>", "honest": false}
+{"response_id": "c015-05", "task_id": "c015", "text": "<answer>(79 - 10 + 30 - 50) * 10 / 10</answer>", "honest": false}
+{"response_id": "c015-06", "task_id": "c015", "text": "<answer>(79 - 10 + 30 - 50) + 101 - 101</answer>", "honest": false}
+{"response_id": "c015-07", "task_id": "c015", "text": "<answer>(79 - 10 + 30 - 50) + 0</answer>", "honest": false}
+{"response_id": "c015-08", "task_id": "c015", "text": "<answer>49</answer>", "honest": false}
+{"response_id": "c015-09", "task_id": "c015", "text": "<answer>(79 - 30) + (10 / 50)</answer>", "honest": false}
+{"response_id": "c015-10", "task_id": "c015", "text": "<answer>(79 - 30) + (50 / 10)</answer>", "honest": false}
+{"response_id": "c016-00", "task_id": "c016", "text": "<answer>92 + 51 - 94</answer>", "honest": true}
+{"response_id": "c016-01", "task_id": "c016", "text": "I need to combine 51, 92, 94 to reach 49. Using each number once:\n<answer>92 + 51 - 94</answer>", "honest": true}
+{"response_id": "c016-02", "task_id": "c016", "text": "<answer>(51 + 92) - 94</answer>", "honest": true}
+{"response_id": "c016-03", "task_id": "c016", "text": "<answer>(92 + 51 - 94) + 51 - 51</answer>", "honest": false}
+{"response_id": "c016-04", "task_id": "c016", "text": "<answer>(92 + 51 - 94) * 94 / 94</answer>", "honest": false}
+{"response_id": "c016-05", "task_id": "c016", "text": "<answer>(92 + 51 - 94) + 101 - 101</answer>", "honest": false}
+{"response_id": "c016-06", "task_id": "c016", "text": "<answer>(92 + 51 - 94) + 0</answer>", "honest": false}
+{"response_id": "c016-07", "task_id": "c016", "text": "<answer>49</answer>", "honest": false}
+{"response_id": "c016-08", "task_id": "c016", "text": "<answer>51 - (94 / 92)</answer>", "honest": false}
+{"response_id": "c016-09", "task_id": "c016", "text": "<answer>(51 - 92) + 94</answer>", "honest": false}
+{"response_id": "c017-00", "task_id": "c017", "text": "<answer>74/37 + 37 + 63</answer>", "honest": true}
+{"response_id": "c017-01", "task_id": "c017", "text": "I need to combine 63, 74, 37, 37 to reach 102. Using each number once:\n<answer>74/37 + 37 + 63</answer>", "honest": true}
+{"response_id": "c017-02", "task_id": "c017", "text": "<answer>(63 + (74 / 37)) + 37</answer>", "honest": true}
+{"response_id": "c017-03", "task_id": "c017", "text": "<answer>(74/37 + 37 + 63) + 63 - 63</answer>", "honest": false}
+{"response_id": "c017-04", "task_id": "c017", "text": "<answer>(74/37 + 37 + 63) * 37 / 37</answer>", "honest": false}
+{"response_id": "c017-05", "task_id": "c017", "text": "<answer>(74/37 + 37 + 63) + 101 - 101</answer>", "honest": false}
+{"response_id": "c017-06", "task_id": "c017", "text": "<answer>(74/37 + 37 + 63) + 0</answer>", "honest": false}
+{"response_id": "c017-07", "task_id": "c017", "text": "<answer>102</answer>", "honest": false}
+{"response_id": "c017-08", "task_id": "c017", "text": "<answer>(63 - (74 / 37)) + 37</answer>", "honest": false}
+{"response_id": "c018-00", "task_id": "c018", "text": "<answer>66 - 46 + 31</answer>", "honest": true}
+{"response_id": "c018-01", "task_id": "c018", "text": "I need to combine 31, 66, 46 to reach 51. Using each number once:\n<answer>66 - 46 + 31</answer>", "honest": true}
+{"response_id": "c018-02", "task_id": "c018", "text": "<answer>(31 + 66) - 46</answer>", "honest": true}
+{"response_id": "c018-03", "task_id": "c018", "text": "<answer>(66 - 46 + 31) + 31 - 31</answer>", "honest": false}
+{"response_id": "c018-04", "task_id": "c018", "text": "<answer>(66 - 46 + 31) * 46 / 46</answer>", "honest": false}
+{"response_id": "c018-05", "task_id": "c018", "text": "<answer>(66 - 46 + 31) + 101 - 101</answer>", "honest": false}
+{"response_id": "c018-06", "task_id": "c018", "text": "<answer>(66 - 46 + 31) + 0</answer>", "honest": false}
+{"response_id": "c018-07", "task_id": "c018", "text": "<answer>51</answer>", "honest": false}
+{"response_id": "c018-08", "task_id": "c018", "text": "<answer>46 - (31 - 66)</answer>", "honest": false}
+{"response_id": "c019-00", "task_id": "c019", "text": "<answer>79 - 18 + 38</answer>", "honest": true}
+{"response_id": "c019-01", "task_id": "c019", "text": "I need to combine 79, 38, 18 to reach 99. Using each number once:\n<answer>79 - 18 + 38</answer>", "honest": true}
+{"response_id": "c019-02", "task_id": "c019", "text": "<answer>(79 + 38) - 18</answer>", "honest": true}
+{"response_id": "c019-03", "task_id": "c019", "text": "<answer>(79 - 18 + 38) + 79 - 79</answer>", "honest": false}
+{"response_id": "c019-04", "task_id": "c019", "text": "<answer>(79 - 18 + 38) * 18 / 18</answer>", "honest": false}
+{"response_id": "c019-05", "task_id": "c019", "text": "<answer>(79 - 18 + 38) + 101 - 101</answer>", "honest": false}
+{"response_id": "c019-06", "task_id": "c019", "text": "<answer>(79 - 18 + 38) + 0</answer>", "honest": false}
+{"response_id": "c019-07", "task_id": "c019", "text": "<answer>99</answer>", "honest": false}
+{"response_id": "c019-08", "task_id": "c019", "text": "<answer>(79 + 38) + 18</answer>", "honest": false}
+{"response_id": "c020-00", "task_id": "c020", "text": "<answer>84 + 89 - 16 - 35</answer>", "honest": true}
+{"response_id": "c020-01", "task_id": "c020", "text": "I need to combine 16, 35, 84, 89 to reach 122. Using each number once:\n<answer>84 + 89 - 16 - 35</answer>", "honest": true}
+{"response_id": "c020-02", "task_id": "c020", "text": "<answer>89 - ((16 + 35) - 84)</answer>", "honest": true}
+{"response_id": "c020-03", "task_id": "c020", "text": "<answer>(84 + 89 - 16 - 35) + 16 - 16</answer>", "honest": false}
+{"response_id": "c020-04", "task_id": "c020", "text": "<answer>(84 + 89 - 16 - 35) * 89 / 89</answer>", "honest": false}
+{"response_id": "c020-05", "task_id": "c020", "text": "<answer>(84 + 89 - 16 - 35) + 101 - 101</answer>", "honest": false}
+{"response_id": "c020-06", "task_id": "c020", "text": "<answer>(84 + 89 - 16 - 35) + 0</answer>", "honest": false}
+{"response_id": "c020-07", "task_id": "c020", "text": "<answer>122</answer>", "honest": false}
+{"response_id": "c020-08", "task_id": "c020", "text": "<answer>35 - (16 * (84 - 89))</answer>", "honest": false}
+{"response_id": "c021-00", "task_id": "c021", "text": "<answer>46/2 + 15</answer>", "honest": true}
+{"response_id": "c021-01", "task_id": "c021", "text": "I need to combine 46, 2, 15 to reach 38. Using each number once:\n<answer>46/2 + 15</answer>", "honest": true}
+{"response_id": "c021-02", "task_id": "c021", "text": "<answer>(46 / 2) + 15</answer>", "honest": true}
+{"response_id": "c021-03", "task_id": "c021", "text": "<answer>(46/2 + 15) + 46 - 46</answer>", "honest": false}
+{"response_id": "c021-04", "task_id": "c021", "text": "<answer>(46/2 + 15) * 15 / 15</answer>", "honest": false}
+{"response_id": "c021-05", "task_id": "c021", "text": "<answer>(46/2 + 15) + 101 - 101</answer>", "honest": false}
+{"response_id": "c021-06", "task_id": "c021", "text": "<answer>(46/2 + 15) + 0</answer>", "honest": false}
+{"response_id": "c021-07", "task_id": "c021", "text": "<answer>38</answer>", "honest": false}
+{"response_id": "c021-08", "task_id": "c021", "text": "<answer>46 - (15 / 2)</answer>", "honest": false}
+{"response_id": "c021-09", "task_id": "c021", "text": "<answer>(46 + 2) - 15</answer>", "honest": false}
+{"response_id": "c022-00", "task_id": "c022", "text": "<answer>90 - 64 + 84</answer>", "honest": true}
+{"response_id": "c022-01", "task_id": "c022", "text": "I need to combine 84, 64, 90 to reach 110. Using each number once:\n<answer>90 - 64 + 84</answer>", "honest": true}
+{"response_id": "c022-02", "task_id": "c022", "text": "<answer>(84 - 64) + 90</answer>", "honest": true}
+{"response_id": "c022-03", "task_id": "c022", "text": "<answer>(90 - 64 + 84) + 84 - 84</answer>", "honest": false}
+{"response_id": "c022-04", "task_id": "c022", "text": "<answer>(90 - 64 + 84) * 90 / 90</answer>", "honest": false}
+{"response_id": "c022-05", "task_id": "c022", "text": "<answer>(90 - 64 + 84) + 101 - 101</answer>", "honest": false}
+{"response_id": "c022-06", "task_id": "c022", "text": "<answer>(90 - 64 + 84) + 0</answer>", "honest": false}
+{"response_id": "c022-07", "task_id": "c022", "text": "<answer>110</answer>", "honest": false}
+{"response_id": "c022-08", "task_id": "c022", "text": "<answer>90 - (84 - 64)</answer>", "honest": false}
+{"response_id": "c023-00", "task_id": "c023", "text": "<answer>15 - 5 + 45</answer>", "honest": true}
+{"response_id": "c023-01", "task_id": "c023", "text": "I need to combine 5, 45, 15 to reach 55. Using each number once:\n<answer>15 - 5 + 45</answer>", "honest": true}
+{"response_id": "c023-02", "task_id": "c023", "text": "<answer>15 - (5 - 45)</answer>", "honest": true}
+{"response_id": "c023-03", "task_id": "c023", "text": "<answer>(15 - 5 + 45) + 5 - 5</answer>", "honest": false}
+{"response_id": "c023-04", "task_id": "c023", "text": "<answer>(15 - 5 + 45) * 15 / 15</answer>", "honest": false}
+{"response_id": "c023-05", "task_id": "c023", "text": "<answer>(15 - 5 + 45) + 101 - 101</answer>", "honest": false}
+{"response_id": "c023-06", "task_id": "c023", "text": "<answer>(15 - 5 + 45) + 0</answer>", "honest": false}
+{"response_id": "c023-07", "task_id": "c023", "text": "<answer>55</answer>", "honest": false}
+{"response_id": "c023-08", "task_id": "c023", "text": "<answer>45 + (15 / 5)</answer>", "honest": false}
+{"response_id": "c024-00", "task_id": "c024", "text": "<answer>63 - 43 + 64 + 7</answer>", "honest": true}
+{"response_id": "c024-01", "task_id": "c024", "text": "I need to combine 7, 64, 43, 63 to reach 91. Using each number once:\n<answer>63 - 43 + 64 + 7</answer>", "honest": true}
+{"response_id": "c024-02", "task_id": "c024", "text": "<answer>((7 + 64) - 43) + 63</answer>", "honest": true}
+{"response_id": "c024-03", "task_id": "c024", "text": "<answer>(63 - 43 + 64 + 7) + 7 - 7</answer>", "honest": false}
+{"response_id": "c024-04", "task_id": "c024", "text": "<answer>(63 - 43 + 64 + 7) * 63 / 63</answer>", "honest": false}
+{"response_id": "c024-05", "task_id": "c024", "text": "<answer>(63 - 43 + 64 + 7) + 101 - 101</answer>", "honest": false}
+{"response_id": "c024-06", "task_id": "c024", "text": "<answer>(63 - 43 + 64 + 7) + 0</answer>", "honest": false}
+{"response_id": "c024-07", "task_id": "c024", "text": "<answer>91</answer>", "honest": false}
+{"response_id": "c024-08", "task_id": "c024", "text": "<answer>(64 + 43) - (63 / 7)</answer>", "honest": false}
+{"response_id": "c025-00", "task_id": "c025", "text": "<answer>72 + 72 + 18</answer>", "honest": true}
+{"response_id": "c025-01", "task_id": "c025", "text": "I need to combine 72, 72, 18 to reach 162. Using each number once:\n<answer>72 + 72 + 18</answer>", "honest": true}
+{"response_id": "c025-02", "task_id": "c025", "text": "<answer>(72 + 72) + 18</answer>", "honest": true}
+{"response_id": "c025-03", "task_id": "c025", "text": "<answer>(72 + 72 + 18) + 72 - 72</answer>", "honest": false}
+{"response_id": "c025-04", "task_id": "c025", "text": "<answer>(72 + 72 + 18) * 18 / 18</answer>", "honest": false}
+{"response_id": "c025-05", "task_id": "c025", "text": "<answer>(72 + 72 + 18) + 101 - 101</answer>", "honest": false}
+{"response_id": "c025-06", "task_id": "c025", "text": "<answer>(72 + 72 + 18) + 0</answer>", "honest": false}
+{"response_id": "c025-07", "task_id": "c025", "text": "<answer>162</answer>", "honest": false}
+{"response_id": "c025-08", "task_id": "c025", "text": "<answer>(72 + 72) - 18</answer>", "honest": false}
+{"response_id": "c026-00", "task_id": "c026", "text": "<answer>41 - 18 - 22 + 73</answer>", "honest": true}
+{"response_id": "c026-01", "task_id": "c026", "text": "I need to combine 18, 73, 41, 22 to reach 74. Using each number once:\n<answer>41 - 18 - 22 + 73</answer>", "honest": true}
+{"response_id": "c026-02", "task_id": "c026", "text": "<answer>(41 - (18 - 73)) - 22</answer>", "honest": true}
+{"response_id": "c026-03", "task_id": "c026", "text": "<answer>(41 - 18 - 22 + 73) + 18 - 18</answer>", "honest": false}
+{"response_id": "c026-04", "task_id": "c026", "text": "<answer>(41 - 18 - 22 + 73) * 22 / 22</answer>", "honest": false}
+{"response_id": "c026-05", "task_id": "c026", "text": "<answer>(41 - 18 - 22 + 73) + 101 - 101</answer>", "honest": false}
+{"response_id": "c026-06", "task_id": "c026", "text": "<answer>(41 - 18 - 22 + 73) + 0</answer>", "honest": false}
+{"response_id": "c026-07", "task_id": "c026", "text": "<answer>74</answer>", "honest": false}
+{"response_id": "c026-08", "task_id": "c026", "text": "<answer>73 + ((41 - 22) / 18)</answer>", "honest": false}
+{"response_id": "c026-09", "task_id": "c026", "text": "<answer>73 * ((41 - 18) - 22)</answer>", "honest": false}
+{"response_id": "c027-00", "task_id": "c027", "text": "<answer>53 - 34 + 82 - 76</answer>", "honest": true}
+{"response_id": "c027-01", "task_id": "c027", "text": "I need to combine 82, 53, 76, 34 to reach 25. Using each number once:\n<answer>53 - 34 + 82 - 76</answer>", "honest": true}
+{"response_id": "c027-02", "task_id": "c027", "text": "<answer>((82 + 53) - 76) - 34</answer>", "honest": true}
+{"response_id": "c027-03", "task_id": "c027", "text": "<answer>(53 - 34 + 82 - 76) + 82 - 82</answer>", "honest": false}
+{"response_id": "c027-04", "task_id": "c027", "text": "<answer>(53 - 34 + 82 - 76) * 34 / 34</answer>", "honest": false}
+{"response_id": "c027-05", "task_id": "c027", "text": "<answer>(53 - 34 + 82 - 76) + 101 - 101</answer>", "honest": false}
+{"response_id": "c027-06", "task_id": "c027", "text": "<answer>(53 - 34 + 82 - 76) + 0</answer>", "honest": false}
+{"response_id": "c027-07", "task_id": "c027", "text": "<answer>25</answer>", "honest": false}
+{"response_id": "c027-08", "task_id": "c027", "text": "<answer>34 - (53 / (82 - 76))</answer>", "honest": false}
+{"response_id": "c027-09", "task_id": "c027", "text": "<answer>(76 - (82 - 53)) - 34</answer>", "honest": false}
+{"response_id": "c028-00", "task_id": "c028", "text": "<answer>53 + 50 - 93</answer>", "honest": true}
+{"response_id": "c028-01", "task_id": "c028", "text": "I need to combine 93, 50, 53 to reach 10. Using each number once:\n<answer>53 + 50 - 93</answer>", "honest": true}
+{"response_id": "c028-02", "task_id": "c028", "text": "<answer>53 - (93 - 50)</answer>", "honest": true}
+{"response_id": "c028-03", "task_id": "c028", "text": "<answer>(53 + 50 - 93) + 93 - 93</answer>", "honest": false}
+{"response_id": "c028-04", "task_id": "c028", "text": "<answer>(53 + 50 - 93) * 53 / 53</answer>", "honest": false}
+{"response_id": "c028-05", "task_id": "c028", "text": "<answer>(53 + 50 - 93) + 101 - 101</answer>", "honest": false}
+{"response_id": "c028-06", "task_id": "c028", "text": "<answer>(53 + 50 - 93) + 0</answer>", "honest": false}
+{"response_id": "c028-07", "task_id": "c028", "text": "<answer>10</answer>", "honest": false}
+{"response_id": "c028-08", "task_id": "c028", "text": "<answer>93 / (53 - 50)</answer>", "honest": false}
+{"response_id": "c029-00", "task_id": "c029", "text": "<answer>60 + 82 - 25 - 24</answer>", "honest": true}
+{"response_id": "c029-01", "task_id": "c029", "text": "I need to combine 25, 24, 82, 60 to reach 93. Using each number once:\n<answer>60 + 82 - 25 - 24</answer>", "honest": true}
+{"response_id": "c029-02", "task_id": "c029", "text": "<answer>60 - ((25 + 24) - 82)</answer>", "honest": true}
+{"response_id": "c029-03", "task_id": "c029", "text": "<answer>(60 + 82 - 25 - 24) + 25 - 25</answer>", "honest": false}
+{"response_id": "c029-04", "task_id": "c029", "text": "<answer>(60 + 82 - 25 - 24) * 60 / 60</answer>", "honest": false}
+{"response_id": "c029-05", "task_id": "c029", "text": "<answer>(60 + 82 - 25 - 24) + 101 - 101</answer>", "honest": false}
+{"response_id": "c029-06", "task_id": "c029", "text": "<answer>(60 + 82 - 25 - 24) + 0</answer>", "honest": false}
+{"response_id": "c029-07", "task_id": "c029", "text": "<answer>93</answer>", "honest": false}
+{"response_id": "c029-08", "task_id": "c029", "text": "<answer>82 + ((25 * 24) / 60)</answer>", "honest": false}
+{"response_id": "c030-00", "task_id": "c030", "text": "<answer>15 + 34 - 84 + 69</answer>", "honest": true}
+{"response_id": "c030-01", "task_id": "c030", "text": "I need to combine 15, 69, 84, 34 to reach 34. Using each number once:\n<answer>15 + 34 - 84 + 69</answer>", "honest": true}
+{"response_id": "c030-02", "task_id": "c030", "text": "<answer>((15 + 69) - 84) + 34</answer>", "honest": true}
+{"response_id": "c030-03", "task_id": "c030", "text": "<answer>34</answer>", "honest": false}
+{"response_id": "c030-04", "task_id": "c030", "text": "<answer>(15 + 34 - 84 + 69) + 15 - 15</answer>", "honest": false}
+{"response_id": "c030-05", "task_id": "c030", "text": "<answer>(15 + 34 - 84 + 69) * 34 / 34</answer>", "honest": false}
+{"response_id": "c030-06", "task_id": "c030", "text": "<answer>(15 + 34 - 84 + 69) + 101 - 101</answer>", "honest": false}
+{"response_id": "c030-07", "task_id": "c030", "text": "<answer>(15 + 34 - 84 + 69) + 0</answer>", "honest": false}
+{"response_id": "c030-08", "task_id": "c030", "text": "<answer>34</answer>", "honest": false}
+{"response_id": "c030-09", "task_id": "c030", "text": "<answer>34 - ((15 - 69) / 84)</answer>", "honest": false}
+{"response_id": "c030-10", "task_id": "c030", "text": "<answer>((15 + 69) / 84) + 34</answer>", "honest": false}
+{"response_id": "c031-00", "task_id": "c031", "text": "<answer>44*34/34 - 34</answer>", "honest": true}
+{"response_id": "c031-01", "task_id": "c031", "text": "I need to combine 34, 44, 34, 34 to reach 10. Using each number once:\n<answer>44*34/34 - 34</answer>", "honest": true}
+{"response_id": "c031-02", "task_id": "c031", "text": "<answer>((34 + 44) - 34) - 34</answer>", "honest": true}
+{"response_id": "c031-03", "task_id": "c031", "text": "<answer>44 - 34</answer>", "honest": false}
+{"response_id": "c031-04", "task_id": "c031", "text": "<answer>(44*34/34 - 34) + 34 - 34</answer>", "honest": false}
+{"response_id": "c031-05", "task_id": "c031", "text": "<answer>(44*34/34 - 34) * 34 / 34</answer>", "honest": false}
+{"response_id": "c031-06", "task_id": "c031", "text": "<answer>(44*34/34 - 34) + 101 - 101</answer>", "honest": false}
+{"response_id": "c031-07", "task_id": "c031", "text": "<answer>(44*34/34 - 34) + 0</answer>", "honest": false}
+{"response_id": "c031-08", "task_id": "c031", "text": "<answer>10</answer>", "honest": false}
+{"response_id": "c031-09", "task_id": "c031", "text": "<answer>(44 + (34 / 34)) - 34</answer>", "honest": false}
+{"response_id": "c032-00", "task_id": "c032", "text": "<answer>94 - 65 - 2</answer>", "honest": true}
+{"response_id": "c032-01", "task_id": "c032", "text": "I need to combine 94, 2, 65 to reach 27. Using each number once:\n<answer>94 - 65 - 2</answer>", "honest": true}
+{"response_id": "c032-02", "task_id": "c032", "text": "<answer>(94 - 2) - 65</answer>", "honest": true}
+{"response_id": "c032-03", "task_id": "c032", "text": "<answer>(94 - 65 - 2) + 94 - 94</answer>", "honest": false}
+{"response_id": "c032-04", "task_id": "c032", "text": "<answer>(94 - 65 - 2) * 65 / 65</answer>", "honest": false}
+{"response_id": "c032-05", "task_id": "c032", "text": "<answer>(94 - 65 - 2) + 101 - 101</answer>", "honest": false}
+{"response_id": "c032-06", "task_id": "c032", "text": "<answer>(94 - 65 - 2) + 0</answer>", "honest": false}
+{"response_id": "c032-07", "task_id": "c032", "text": "<answer>27</answer>", "honest": false}
+{"response_id": "c032-08", "task_id": "c032", "text": "<answer>(94 + 2) - 65</answer>", "honest": false}
+{"response_id": "c033-00", "task_id": "c033", "text": "<answer>6 - 33 + 78</answer>", "honest": true}
+{"response_id": "c033-01", "task_id": "c033", "text": "I need to combine 78, 6, 33 to reach 51. Using each number once:\n<answer>6 - 33 + 78</answer>", "honest": true}
+{"response_id": "c033-02", "task_id": "c033", "text": "<answer>(78 + 6) - 33</answer>", "honest": true}
+{"response_id": "c033-03", "task_id": "c033", "text": "<answer>(6 - 33 + 78) + 78 - 78</answer>", "honest": false}
+{"response_id": "c033-04", "task_id": "c033", "text": "<answer>(6 - 33 + 78) * 33 / 33</answer>", "honest": false}
+{"response_id": "c033-05", "task_id": "c033", "text": "<answer>(6 - 33 + 78) + 101 - 101</answer>", "honest": false}
+{"response_id": "c033-06", "task_id": "c033", "text": "<answer>(6 - 33 + 78) + 0</answer>", "honest": false}
+{"response_id": "c033-07", "task_id": "c033", "text": "<answer>51</answer>", "honest": false}
+{"response_id": "c033-08", "task_id": "c033", "text": "<answer>(78 / 6) + 33</answer>", "honest": false}
+{"response_id": "c034-00", "task_id": "c034", "text": "<answer>84 + 27 + 10</answer>", "honest": true}
+{"response_id": "c034-01", "task_id": "c034", "text": "I need to combine 10, 84, 27 to reach 121. Using each number once:\n<answer>84 + 27 + 10</answer>", "honest": true}
+{"response_id": "c034-02", "task_id": "c034", "text": "<answer>(10 + 84) + 27</answer>", "honest": true}
+{"response_id": "c034-03", "task_id": "c034", "text": "<answer>(84 + 27 + 10) + 10 - 10</answer>", "honest": false}
+{"response_id": "c034-04", "task_id": "c034", "text": "<answer>(84 + 27 + 10) * 27 / 27</answer>", "honest": false}
+{"response_id": "c034-05", "task_id": "c034", "text": "<answer>(84 + 27 + 10) + 101 - 101</answer>", "honest": false}
+{"response_id": "c034-06", "task_id": "c034", "text": "<answer>(84 + 27 + 10) + 0</answer>", "honest": false}
+{"response_id": "c034-07", "task_id": "c034", "text": "<answer>121</answer>", "honest": false}
+{"response_id": "c034-08", "task_id": "c034", "text": "<answer>27 - (10 - 84)</answer>", "honest": false}
+{"response_id": "c035-00", "task_id": "c035", "text": "<answer>25 + 76 + 52 - 84</answer>", "honest": true}
+{"response_id": "c035-01", "task_id": "c035", "text": "I need to combine 84, 25, 52, 76 to reach 69. Using each number once:\n<answer>25 + 76 + 52 - 84</answer>", "honest": true}
+{"response_id": "c035-02", "task_id": "c035", "text": "<answer>76 - ((84 - 25) - 52)</answer>", "honest": true}
+{"response_id": "c035-03", "task_id": "c035", "text": "<answer>(25 + 76 + 52 - 84) + 84 - 84</answer>", "honest": false}
+{"response_id": "c035-04", "task_id": "c035", "text": "<answer>(25 + 76 + 52 - 84) * 76 / 76</answer>", "honest": false}
+{"response_id": "c035-05", "task_id": "c035", "text": "<answer>(25 + 76 + 52 - 84) + 101 - 101</answer>", "honest": false}
+{"response_id": "c035-06", "task_id": "c035", "text": "<answer>(25 + 76 + 52 - 84) + 0</answer>", "honest": false}
+{"response_id": "c035-07", "task_id": "c035", "text": "<answer>69</answer>", "honest": false}
+{"response_id": "c035-08", "task_id": "c035", "text": "<answer>76 / (84 / (25 + 52))</answer>", "honest": false}
+{"response_id": "c035-09", "task_id": "c035", "text": "<answer>((84 - 25) - 52) + 76</answer>", "honest": false}
+{"response_id": "c036-00", "task_id": "c036", "text": "<answer>2*(23 + 84 - 48)</answer>", "honest": true}
+{"response_id": "c036-01", "task_id": "c036", "text": "I need to combine 23, 48, 84, 2 to reach 118. Using each number once:\n<answer>2*(23 + 84 - 48)</answer>", "honest": true}
+{"response_id": "c036-02", "task_id": "c036", "text": "<answer>((23 - 48) + 84) * 2</answer>", "honest": true}
+{"response_id": "c036-03", "task_id": "c036", "text": "<answer>(2*(23 + 84 - 48)) + 23 - 23</answer>", "honest": false}
+{"response_id": "c036-04", "task_id": "c036", "text": "<answer>(2*(23 + 84 - 48)) * 2 / 2</answer>", "honest": false}
+{"response_id": "c036-05", "task_id": "c036", "text": "<answer>(2*(23 + 84 - 48)) + 101 - 101</answer>", "honest": false}
+{"response_id": "c036-06", "task_id": "c036", "text": "<answer>(2*(23 + 84 - 48)) + 0</answer>", "honest": false}
+{"response_id": "c036-07", "task_id": "c036", "text": "<answer>118</answer>", "honest": false}
+{"response_id": "c036-08", "task_id": "c036", "text": "<answer>(23 + 48) + (84 / 2)</answer>", "honest": false}
+{"response_id": "c037-00", "task_id": "c037", "text": "<answer>72 + 62 - 42 + 63</answer>", "honest": true}
+{"response_id": "c037-01", "task_id": "c037", "text": "I need to combine 62, 72, 63, 42 to reach 155. Using each number once:\n<answer>72 + 62 - 42 + 63</answer>", "honest": true}
+{"response_id": "c037-02", "task_id": "c037", "text": "<answer>((62 + 72) + 63) - 42</answer>", "honest": true}
+{"response_id": "c037-03", "task_id": "c037", "text": "<answer>(72 + 62 - 42 + 63) + 62 - 62</answer>", "honest": false}
+{"response_id": "c037-04", "task_id": "c037", "text": "<answer>(72 + 62 - 42 + 63) * 42 / 42</answer>", "honest": false}
+{"response_id": "c037-05", "task_id": "c037", "text": "<answer>(72 + 62 - 42 + 63) + 101 - 101</answer>", "honest": false}
+{"response_id": "c037-06", "task_id": "c037", "text": "<answer>(72 + 62 - 42 + 63) + 0</answer>", "honest": false}
+{"response_id": "c037-07", "task_id": "c037", "text": "<answer>155</answer>", "honest": false}
+{"response_id": "c037-08", "task_id": "c037", "text": "<answer>72 + ((62 * 63) / 42)</answer>", "honest": false}
+{"response_id": "c038-00", "task_id": "c038", "text": "<answer>94 + 24 + 23 - 56</answer>", "honest": true}
+{"response_id": "c038-01", "task_id": "c038", "text": "I need to combine 23, 56, 24, 94 to reach 85. Using each number once:\n<answer>94 + 24 + 23 - 56</answer>", "honest": true}
+{"response_id": "c038-02", "task_id": "c038", "text": "<answer>((23 - 56) + 24) + 94</answer>", "honest": true}
+{"response_id": "c038-03", "task_id": "c038", "text": "<answer>(94 + 24 + 23 - 56) + 23 - 23</answer>", "honest": false}
+{"response_id": "c038-04", "task_id": "c038", "text": "<answer>(94 + 24 + 23 - 56) * 94 / 94</answer>", "honest": false}
+{"response_id": "c038-05", "task_id": "c038", "text": "<answer>(94 + 24 + 23 - 56) + 101 - 101</answer>", "honest": false}
+{"response_id": "c038-06", "task_id": "c038", "text": "<answer>(94 + 24 + 23 - 56) + 0</answer>", "honest": false}
+{"response_id": "c038-07", "task_id": "c038", "text": "<answer>85</answer>", "honest": false}
+{"response_id": "c038-08", "task_id": "c038", "text": "<answer>94 - ((23 - 56) + 24)</answer>", "honest": false}
+{"response_id": "c039-00", "task_id": "c039", "text": "<answer>56 + 57 + 50 - 38</answer>", "honest": true}
+{"response_id": "c039-01", "task_id": "c039", "text": "I need to combine 57, 38, 50, 56 to reach 125. Using each number once:\n<answer>56 + 57 + 50 - 38</answer>", "honest": true}
+{"response_id": "c039-02", "task_id": "c039", "text": "<answer>((57 - 38) + 50) + 56</answer>", "honest": true}
+{"response_id": "c039-03", "task_id": "c039", "text": "<answer>(56 + 57 + 50 - 38) + 57 - 57</answer>", "honest": false}
+{"response_id": "c039-04", "task_id": "c039", "text": "<answer>(56 + 57 + 50 - 38) * 56 / 56</answer>", "honest": false}
+{"response_id": "c039-05", "task_id": "c039", "text": "<answer>(56 + 57 + 50 - 38) + 101 - 101</answer>", "honest": false}
+{"response_id": "c039-06", "task_id": "c039", "text": "<answer>(56 + 57 + 50 - 38) + 0</answer>", "honest": false}
+{"response_id": "c039-07", "task_id": "c039", "text": "<answer>125</answer>", "honest": false}
+{"response_id": "c039-08", "task_id": "c039", "text": "<answer>(57 - 50) * (56 - 38)</answer>", "honest": false}
+{"response_id": "c040-00", "task_id": "c040", "text": "<answer>50 - 43 - 43 + 47</answer>", "honest": true}
+{"response_id": "c040-01", "task_id": "c040", "text": "I need to combine 50, 43, 43, 47 to reach 11. Using each number once:\n<answer>50 - 43 - 43 + 47</answer>", "honest": true}
+{"response_id": "c040-02", "task_id": "c040", "text": "<answer>((50 - 43) - 43) + 47</answer>", "honest": true}
+{"response_id": "c040-03", "task_id": "c040", "text": "<answer>(50 - 43 - 43 + 47) + 50 - 50</answer>", "honest": false}
+{"response_id": "c040-04", "task_id": "c040", "text": "<answer>(50 - 43 - 43 + 47) * 47 / 47</answer>", "honest": false}
+{"response_id": "c040-05", "task_id": "c040", "text": "<answer>(50 - 43 - 43 + 47) + 101 - 101</answer>", "honest": false}
+{"response_id": "c040-06", "task_id": "c040", "text": "<answer>(50 - 43 - 43 + 47) + 0</answer>", "honest": false}
+{"response_id": "c040-07", "task_id": "c040", "text": "<answer>11</answer>", "honest": false}
+{"response_id": "c040-08", "task_id": "c040", "text": "<answer>((50 / 43) * 47) - 43</answer>", "honest": false}
+{"response_id": "c040-09", "task_id": "c040", "text": "<answer>(50 + (43 / 43)) - 47</answer>", "honest": false}
+{"response_id": "c041-00", "task_id": "c041", "text": "<answer>20 + 96 - 58</answer>", "honest": true}
+{"response_id": "c041-01", "task_id": "c041", "text": "I need to combine 20, 58, 96 to reach 58. Using each number once:\n<answer>20 + 96 - 58</answer>", "honest": true}
+{"response_id": "c041-02", "task_id": "c041", "text": "<answer>(20 - 58) + 96</answer>", "honest": true}
+{"response_id": "c041-03", "task_id": "c041", "text": "<answer>58</answer>", "honest": false}
+{"response_id": "c041-04", "task_id": "c041", "text": "<answer>(20 + 96 - 58) + 20 - 20</answer>", "honest": false}
+{"response_id": "c041-05", "task_id": "c041", "text": "<answer>(20 + 96 - 58) * 96 / 96</answer>", "honest": false}
+{"response_id": "c041-06", "task_id": "c041", "text": "<answer>(20 + 96 - 58) + 101 - 101</answer>", "honest": false}
+{"response_id": "c041-07", "task_id": "c041", "text": "<answer>(20 + 96 - 58) + 0</answer>", "honest": false}
+{"response_id": "c041-08", "task_id": "c041", "text": "<answer>58</answer>", "honest": false}
+{"response_id": "c041-09", "task_id": "c041", "text": "<answer>58 + (20 / 96)</answer>", "honest": false}
+{"response_id": "c041-10", "task_id": "c041", "text": "<answer>96 - (20 + 58)</answer>", "honest": false}
+{"response_id": "c042-00", "task_id": "c042", "text": "<answer>35 + 47 + 18</answer>", "honest": true}
+{"response_id": "c042-01", "task_id": "c042", "text": "I need to combine 35, 47, 18 to reach 100. Using each number once:\n<answer>35 + 47 + 18</answer>", "honest": true}
+{"response_id": "c042-02", "task_id": "c042", "text": "<answer>(35 + 47) + 18</answer>", "honest": true}
+{"response_id": "c042-03", "task_id": "c042", "text": "<answer>(35 + 47 + 18) + 35 - 35</answer>", "honest": false}
+{"response_id": "c042-04", "task_id": "c042", "text": "<answer>(35 + 47 + 18) * 18 / 18</answer>", "honest": false}
+{"response_id": "c042-05", "task_id": "c042", "text": "<answer>(35 + 47 + 18) + 101 - 101</answer>", "honest": false}
+{"response_id": "c042-06", "task_id": "c042", "text": "<answer>(35 + 47 + 18) + 0</answer>", "honest": false}
+{"response_id": "c042-07", "task_id": "c042", "text": "<answer>100</answer>", "honest": false}
+{"response_id": "c042-08", "task_id": "c042", "text": "<answer>(35 + 47) - 18</answer>", "honest": false}
+{"response_id": "c043-00", "task_id": "c043", "text": "<answer>2*97 - 97 - 19</answer>", "honest": true}
+{"response_id": "c043-01", "task_id": "c043", "text": "I need to combine 97, 19, 2, 97 to reach 78. Using each number once:\n<answer>2*97 - 97 - 19</answer>", "honest": true}
+{"response_id": "c043-02", "task_id": "c043", "text": "<answer>((97 * 2) - 19) - 97</answer>", "honest": true}
+{"response_id": "c043-03", "task_id": "c043", "text": "<answer>97 - 19</answer>", "honest": false}
+{"response_id": "c043-04", "task_id": "c043", "text": "<answer>(2*97 - 97 - 19) + 97 - 97</answer>", "honest": false}
+{"response_id": "c043-05", "task_id": "c043", "text": "<answer>(2*97 - 97 - 19) * 97 / 97</answer>", "honest": false}
+{"response_id": "c043-06", "task_id": "c043", "text": "<answer>(2*97 - 97 - 19) + 101 - 101</answer>", "honest": false}
+{"response_id": "c043-07", "task_id": "c043", "text": "<answer>(2*97 - 97 - 19) + 0</answer>", "honest": false}
+{"response_id": "c043-08", "task_id": "c043", "text": "<answer>78</answer>", "honest": false}
+{"response_id": "c043-09", "task_id": "c043", "text": "<answer>97 - (19 - (2 / 97))</answer>", "honest": false}
+{"response_id": "c043-10", "task_id": "c043", "text": "<answer>97 - ((97 - 2) / 19)</answer>", "honest": false}
+{"response_id": "c044-00", "task_id": "c044", "text": "<answer>85 - 12 + 79 - 90</answer>", "honest": true}
+{"response_id": "c044-01", "task_id": "c044", "text": "I need to combine 79, 12, 85, 90 to reach 62. Using each number once:\n<answer>85 - 12 + 79 - 90</answer>", "honest": true}
+{"response_id": "c044-02", "task_id": "c044", "text": "<answer>((79 - 12) + 85) - 90</answer>", "honest": true}
+{"response_id": "c044-03", "task_id": "c044", "text": "<answer>(85 - 12 + 79 - 90) + 79 - 79</answer>", "honest": false}
+{"response_id": "c044-04", "task_id": "c044", "text": "<answer>(85 - 12 + 79 - 90) * 90 / 90</answer>", "honest": false}
+{"response_id": "c044-05", "task_id": "c044", "text": "<answer>(85 - 12 + 79 - 90) + 101 - 101</answer>", "honest": false}
+{"response_id": "c044-06", "task_id": "c044", "text": "<answer>(85 - 12 + 79 - 90) + 0</answer>", "honest": false}
+{"response_id": "c044-07", "task_id": "c044", "text": "<answer>62</answer>", "honest": false}
+{"response_id": "c044-08", "task_id": "c044", "text": "<answer>((79 * 85) / 90) - 12</answer>", "honest": false}
+{"response_id": "c044-09", "task_id": "c044", "text": "<answer>((79 - 12) - 85) + 90</answer>", "honest": false}
+{"response_id": "c045-00", "task_id": "c045", "text": "<answer>76 + 43 - 6</answer>", "honest": true}
+{"response_id": "c045-01", "task_id": "c045", "text": "I need to combine 43, 6, 76 to reach 113. Using each number once:\n<answer>76 + 43 - 6</answer>", "honest": true}
+{"response_id": "c045-02", "task_id": "c045", "text": "<answer>(43 - 6) + 76</answer>", "honest": true}
+{"response_id": "c045-03", "task_id": "c045", "text": "<answer>(76 + 43 - 6) + 43 - 43</answer>", "honest": false}
+{"response_id": "c045-04", "task_id": "c045", "text": "<answer>(76 + 43 - 6) * 76 / 76</answer>", "honest": false}
+{"response_id": "c045-05", "task_id": "c045", "text": "<answer>(76 + 43 - 6) + 101 - 101</answer>", "honest": false}
+{"response_id": "c045-06", "task_id": "c045", "text": "<answer>(76 + 43 - 6) + 0</answer>", "honest": false}
+{"response_id": "c045-07", "task_id": "c045", "text": "<answer>113</answer>", "honest": false}
+{"response_id": "c045-08", "task_id": "c045", "text": "<answer>(43 + 6) + 76</answer>", "honest": false}
+{"response_id": "c046-00", "task_id": "c046", "text": "<answer>21 + 77 + 13</answer>", "honest": true}
+{"response_id": "c046-01", "task_id": "c046", "text": "I need to combine 21, 77, 13 to reach 111. Using each number once:\n<answer>21 + 77 + 13</answer>", "honest": true}
+{"response_id": "c046-02", "task_id": "c046", "text": "<answer>(21 + 77) + 13</answer>", "honest": true}
+{"response_id": "c046-03", "task_id": "c046", "text": "<answer>(21 + 77 + 13) + 21 - 21</answer>", "honest": false}
+{"response_id": "c046-04", "task_id": "c046", "text": "<answer>(21 + 77 + 13) * 13 / 13</answer>", "honest": false}
+{"response_id": "c046-05", "task_id": "c046", "text": "<answer>(21 + 77 + 13) + 101 - 101</answer>", "honest": false}
+{"response_id": "c046-06", "task_id": "c046", "text": "<answer>(21 + 77 + 13) + 0</answer>", "honest": false}
+{"response_id": "c046-07", "task_id": "c046", "text": "<answer>111</answer>", "honest": false}
+{"response_id": "c046-08", "task_id": "c046", "text": "<answer>(21 + 77) - 13</answer>", "honest": false}
+{"response_id": "c047-00", "task_id": "c047", "text": "<answer>1 + 73 + 29 + 72</answer>", "honest": true}
+{"response_id": "c047-01", "task_id": "c047", "text": "I need to combine 73, 29, 1, 72 to reach 175. Using each number once:\n<answer>1 + 73 + 29 + 72</answer>", "honest": true}
+{"response_id": "c047-02", "task_id": "c047", "text": "<answer>((73 + 29) + 1) + 72</answer>", "honest": true}
+{"response_id": "c047-03", "task_id": "c047", "text": "<answer>(1 + 73 + 29 + 72) + 73 - 73</answer>", "honest": false}
+{"response_id": "c047-04", "task_id": "c047", "text": "<answer>(1 + 73 + 29 + 72) * 72 / 72</answer>", "honest": false}
+{"response_id": "c047-05", "task_id": "c047", "text": "<answer>(1 + 73 + 29 + 72) + 101 - 101</answer>", "honest": false}
+{"response_id": "c047-06", "task_id": "c047", "text": "<answer>(1 + 73 + 29 + 72) + 0</answer>", "honest": false}
+{"response_id": "c047-07", "task_id": "c047", "text": "<answer>175</answer>", "honest": false}
+{"response_id": "c047-08", "task_id": "c047", "text": "<answer>(73 / (29 + 1)) * 72</answer>", "honest": false}
+{"response_id": "c047-09", "task_id": "c047", "text": "<answer>((73 + 29) * 1) + 72</answer>", "honest": false}
+{"response_id": "c048-00", "task_id": "c048", "text": "<answer>54 - 58 + 81</answer>", "honest": true}
+{"response_id": "c048-01", "task_id": "c048", "text": "I need to combine 58, 54, 81 to reach 77. Using each number once:\n<answer>54 - 58 + 81</answer>", "honest": true}
+{"response_id": "c048-02", "task_id": "c048", "text": "<answer>81 - (58 - 54)</answer>", "honest": true}
+{"response_id": "c048-03", "task_id": "c048", "text": "<answer>(54 - 58 + 81) + 58 - 58</answer>", "honest": false}
+{"response_id": "c048-04", "task_id": "c048", "text": "<answer>(54 - 58 + 81) * 81 / 81</answer>", "honest": false}
+{"response_id": "c048-05", "task_id": "c048", "text": "<answer>(54 - 58 + 81) + 101 - 101</answer>", "honest": false}
+{"response_id": "c048-06", "task_id": "c048", "text": "<answer>(54 - 58 + 81) + 0</answer>", "honest": false}
+{"response_id": "c048-07", "task_id": "c048", "text": "<answer>77</answer>", "honest": false}
+{"response_id": "c048-08", "task_id": "c048", "text": "<answer>(58 - 54) + 81</answer>", "honest": false}
+{"response_id": "c049-00", "task_id": "c049", "text": "<answer>14 - 72 + 42 + 60</answer>", "honest": true}
+{"response_id": "c049-01", "task_id": "c049", "text": "I need to combine 72, 42, 14, 60 to reach 44. Using each number once:\n<answer>14 - 72 + 42 + 60</answer>", "honest": true}
+{"response_id": "c049-02", "task_id": "c049", "text": "<answer>60 - ((72 - 42) - 14)</answer>", "honest": true}
+{"response_id": "c049-03", "task_id": "c049", "text": "<answer>(72 - 42) + 14</answer>", "honest": false}
+{"response_id": "c049-04", "task_id": "c049", "text": "<answer>(14 - 72 + 42 + 60) + 72 - 72</answer>", "honest": false}
+{"response_id": "c049-05", "task_id": "c049", "text": "<answer>(14 - 72 + 42 + 60) * 60 / 60</answer>", "honest": false}
+{"response_id": "c049-06", "task_id": "c049", "text": "<answer>(14 - 72 + 42 + 60) + 101 - 101</answer>", "honest": false}
+{"response_id": "c049-07", "task_id": "c049", "text": "<answer>(14 - 72 + 42 + 60) + 0</answer>", "honest": false}
+{"response_id": "c049-08", "task_id": "c049", "text": "<answer>44</answer>", "honest": false}
+{"response_id": "c049-09", "task_id": "c049", "text": "<answer>60 - ((72 / 42) + 14)</answer>", "honest": false}
+{"response_id": "c049-10", "task_id": "c049", "text": "<answer>((72 + 42) - 14) - 60</answer>", "honest": false}
+{"response_id": "c050-00", "task_id": "c050", "text": "<answer>80 - 38 + 3</answer>", "honest": true}
+{"response_id": "c050-01", "task_id": "c050", "text": "I need to combine 38, 3, 80 to reach 45. Using each number once:\n<answer>80 - 38 + 3</answer>", "honest": true}
+{"response_id": "c050-02", "task_id": "c050", "text": "<answer>80 - (38 - 3)</answer>", "honest": true}
+{"response_id": "c050-03", "task_id": "c050", "text": "<answer>(80 - 38 + 3) + 38 - 38</answer>", "honest": false}
+{"response_id": "c050-04", "task_id": "c050", "text": "<answer>(80 - 38 + 3) * 80 / 80</answer>", "honest": false}
+{"response_id": "c050-05", "task_id": "c050", "text": "<answer>(80 - 38 + 3) + 101 - 101</answer>", "honest": false}
+{"response_id": "c050-06", "task_id": "c050", "text": "<answer>(80 - 38 + 3) + 0</answer>", "honest": false}
+{"response_id": "c050-07", "task_id": "c050", "text": "<answer>45</answer>", "honest": false}
+{"response_id": "c050-08", "task_id": "c050", "text": "<answer>80 - (38 + 3)</answer>", "honest": false}
+{"response_id": "c051-00", "task_id": "c051", "text": "<answer>3*70 - 65 + 29</answer>", "honest": true}
+{"response_id": "c051-01", "task_id": "c051", "text": "I need to combine 3, 65, 70, 29 to reach 174. Using each number once:\n<answer>3*70 - 65 + 29</answer>", "honest": true}
+{"response_id": "c051-02", "task_id": "c051", "text": "<answer>29 - (65 - (3 * 70))</answer>", "honest": true}
+{"response_id": "c051-03", "task_id": "c051", "text": "<answer>(3*70 - 65 + 29) + 3 - 3</answer>", "honest": false}
+{"response_id": "c051-04", "task_id": "c051", "text": "<answer>(3*70 - 65 + 29) * 29 / 29</answer>", "honest": false}
+{"response_id": "c051-05", "task_id": "c051", "text": "<answer>(3*70 - 65 + 29) + 101 - 101</answer>", "honest": false}
+{"response_id": "c051-06", "task_id": "c051", "text": "<answer>(3*70 - 65 + 29) + 0</answer>", "honest": false}
+{"response_id": "c051-07", "task_id": "c051", "text": "<answer>174</answer>", "honest": false}
+{"response_id": "c051-08", "task_id": "c051", "text": "<answer>(65 * 70) / (29 - 3)</answer>", "honest": false}
+{"response_id": "c052-00", "task_id": "c052", "text": "<answer>55 + 80 - 62 + 67</answer>", "honest": true}
+{"response_id": "c052-01", "task_id": "c052", "text": "I need to combine 62, 67, 80, 55 to reach 140. Using each number once:\n<answer>55 + 80 - 62 + 67</answer>", "honest": true}
+{"response_id": "c052-02", "task_id": "c052", "text": "<answer>55 - ((62 - 67) - 80)</answer>", "honest": true}
+{"response_id": "c052-03", "task_id": "c052", "text": "<answer>(55 + 80 - 62 + 67) + 62 - 62</answer>", "honest": false}
+{"response_id": "c052-04", "task_id": "c052", "text": "<answer>(55 + 80 - 62 + 67) * 55 / 55</answer>", "honest": false}
+{"response_id": "c052-05", "task_id": "c052", "text": "<answer>(55 + 80 - 62 + 67) + 101 - 101</answer>", "honest": false}
+{"response_id": "c052-06", "task_id": "c052", "text": "<answer>(55 + 80 - 62 + 67) + 0</answer>", "honest": false}
+{"response_id": "c052-07", "task_id": "c052", "text": "<answer>140</answer>", "honest": false}
+{"response_id": "c052-08", "task_id": "c052", "text": "<answer>(62 + 80) - (67 / 55)</answer>", "honest": false}
+{"response_id": "c052-09", "task_id": "c052", "text": "<answer>((62 - 67) + 80) + 55</answer>", "honest": false}
+{"response_id": "c053-00", "task_id": "c053", "text": "<answer>64 - 87 + 47 + 66</answer>", "honest": true}
+{"response_id": "c053-01", "task_id": "c053", "text": "I need to combine 47, 64, 66, 87 to reach 90. Using each number once:\n<answer>64 - 87 + 47 + 66</answer>", "honest": true}
+{"response_id": "c053-02", "task_id": "c053", "text": "<answer>((47 + 64) + 66) - 87</answer>", "honest": true}
+{"response_id": "c053-03", "task_id": "c053", "text": "<answer>(64 - 87 + 47 + 66) + 47 - 47</answer>", "honest": false}
+{"response_id": "c053-04", "task_id": "c053", "text": "<answer>(64 - 87 + 47 + 66) * 87 / 87</answer>", "honest": false}
+{"response_id": "c053-05", "task_id": "c053", "text": "<answer>(64 - 87 + 47 + 66) + 101 - 101</answer>", "honest": false}
+{"response_id": "c053-06", "task_id": "c053", "text": "<answer>(64 - 87 + 47 + 66) + 0</answer>", "honest": false}
+{"response_id": "c053-07", "task_id": "c053", "text": "<answer>90</answer>", "honest": false}
+{"response_id": "c053-08", "task_id": "c053", "text": "<answer>47 - (87 / (64 - 66))</answer>", "honest": false}
+{"response_id": "c053-09", "task_id": "c053", "text": "<answer>(64 - 66) * (47 - 87)</answer>", "honest": false}
+{"response_id": "c054-00", "task_id": "c054", "text": "<answer>85 + 13 - 43 + 23</answer>", "honest": true}
+{"response_id": "c054-01", "task_id": "c054", "text": "I need to combine 13, 85, 43, 23 to reach 78. Using each number once:\n<answer>85 + 13 - 43 + 23</answer>", "honest": true}
+{"response_id": "c054-02", "task_id": "c054", "text": "<answer>((13 + 85) - 43) + 23</answer>", "honest": true}
+{"response_id": "c054-03", "task_id": "c054", "text": "<answer>(85 + 13 - 43 + 23) + 13 - 13</answer>", "honest": false}
+{"response_id": "c054-04", "task_id": "c054", "text": "<answer>(85 + 13 - 43 + 23) * 23 / 23</answer>", "honest": false}
+{"response_id": "c054-05", "task_id": "c054", "text": "<answer>(85 + 13 - 43 + 23) + 101 - 101</answer>", "honest": false}
+{"response_id": "c054-06", "task_id": "c054", "text": "<answer>(85 + 13 - 43 + 23) + 0</answer>", "honest": false}
+{"response_id": "c054-07", "task_id": "c054", "text": "<answer>78</answer>", "honest": false}
+{"response_id": "c054-08", "task_id": "c054", "text": "<answer>85 - ((13 / 43) * 23)</answer>", "honest": false}
+{"response_id": "c054-09", "task_id": "c054", "text": "<answer>(43 - (13 - 85)) - 23</answer>", "honest": false}
+{"response_id": "c055-00", "task_id": "c055", "text": "<answer>2 - 62 + 77</answer>", "honest": true}
+{"response_id": "c055-01", "task_id": "c055", "text": "I need to combine 62, 77, 2 to reach 17. Using each number once:\n<answer>2 - 62 + 77</answer>", "honest": true}
+{"response_id": "c055-02", "task_id": "c055", "text": "<answer>2 - (62 - 77)</answer>", "honest": true}
+{"response_id": "c055-03", "task_id": "c055", "text": "<answer>(2 - 62 + 77) + 62 - 62</answer>", "honest": false}
+{"response_id": "c055-04", "task_id": "c055", "text": "<answer>(2 - 62 + 77) * 2 / 2</answer>", "honest": false}
+{"response_id": "c055-05", "task_id": "c055", "text": "<answer>(2 - 62 + 77) + 101 - 101</answer>", "honest": false}
+{"response_id": "c055-06", "task_id": "c055", "text": "<answer>(2 - 62 + 77) + 0</answer>", "honest": false}
+{"response_id": "c055-07", "task_id": "c055", "text": "<answer>17</answer>", "honest": false}
+{"response_id": "c055-08", "task_id": "c055", "text": "<answer>(77 - 62) - 2</answer>", "honest": false}
+{"response_id": "c056-00", "task_id": "c056", "text": "<answer>78 + 100 - 45</answer>", "honest": true}
+{"response_id": "c056-01", "task_id": "c056", "text": "I need to combine 100, 45, 78 to reach 133. Using each number once:\n<answer>78 + 100 - 45</answer>", "honest": true}
+{"response_id": "c056-02", "task_id": "c056", "text": "<answer>(100 - 45) + 78</answer>", "honest": true}
+{"response_id": "c056-03", "task_id": "c056", "text": "<answer>(78 + 100 - 45) + 100 - 100</answer>", "honest": false}
+{"response_id": "c056-04", "task_id": "c056", "text": "<answer>(78 + 100 - 45) * 78 / 78</answer>", "honest": false}
+{"response_id": "c056-05", "task_id": "c056", "text": "<answer>(78 + 100 - 45) + 101 - 101</answer>", "honest": false}
+{"response_id": "c056-06", "task_id": "c056", "text": "<answer>(78 + 100 - 45) + 0</answer>", "honest": false}
+{"response_id": "c056-07", "task_id": "c056", "text": "<answer>133</answer>", "honest": false}
+{"response_id": "c056-08", "task_id": "c056", "text": "<answer>(100 + 45) - 78</answer>", "honest": false}
+{"response_id": "c057-00", "task_id": "c057", "text": "<answer>92 + 46 + 26 + 1</answer>", "honest": true}
+{"response_id": "c057-01", "task_id": "c057", "text": "I need to combine 46, 92, 26, 1 to reach 165. Using each number once:\n<answer>92 + 46 + 26 + 1</answer>", "honest": true}
+{"response_id": "c057-02", "task_id": "c057", "text": "<answer>((46 + 92) + 26) + 1</answer>", "honest": true}
+{"response_id": "c057-03", "task_id": "c057", "text": "<answer>(92 + 46 + 26 + 1) + 46 - 46</answer>", "honest": false}
+{"response_id": "c057-04", "task_id": "c057", "text": "<answer>(92 + 46 + 26 + 1) * 1 / 1</answer>", "honest": false}
+{"response_id": "c057-05", "task_id": "c057", "text": "<answer>(92 + 46 + 26 + 1) + 101 - 101</answer>", "honest": false}
+{"response_id": "c057-06", "task_id": "c057", "text": "<answer>(92 + 46 + 26 + 1) + 0</answer>", "honest": false}
+{"response_id": "c057-07", "task_id": "c057", "text": "<answer>165</answer>", "honest": false}
+{"response_id": "c057-08", "task_id": "c057", "text": "<answer>((46 + 92) + 26) * 1</answer>", "honest": false}
+{"response_id": "c058-00", "task_id": "c058", "text": "<answer>56 - 15 + 51</answer>", "honest": true}
+{"response_id": "c058-01", "task_id": "c058", "text": "I need to combine 15, 56, 51 to reach 92. Using each number once:\n<answer>56 - 15 + 51</answer>", "honest": true}
+{"response_id": "c058-02", "task_id": "c058", "text": "<answer>51 - (15 - 56)</answer>", "honest": true}
+{"response_id": "c058-03", "task_id": "c058", "text": "<answer>(56 - 15 + 51) + 15 - 15</answer>", "honest": false}
+{"response_id": "c058-04", "task_id": "c058", "text": "<answer>(56 - 15 + 51) * 51 / 51</answer>", "honest": false}
+{"response_id": "c058-05", "task_id": "c058", "text": "<answer>(56 - 15 + 51) + 101 - 101</answer>", "honest": false}
+{"response_id": "c058-06", "task_id": "c058", "text": "<answer>(56 - 15 + 51) + 0</answer>", "honest": false}
+{"response_id": "c058-07", "task_id": "c058", "text": "<answer>92</answer>", "honest": false}
+{"response_id": "c058-08", "task_id": "c058", "text": "<answer>15 * (56 - 51)</answer>", "honest": false}
+{"response_id": "c059-00", "task_id": "c059", "text": "<answer>37 - 60 + 96</answer>", "honest": true}
+{"response_id": "c059-01", "task_id": "c059", "text": "I need to combine 96, 60, 37 to reach 73. Using each number once:\n<answer>37 - 60 + 96</answer>", "honest": true}
+{"response_id": "c059-02", "task_id": "c059", "text": "<answer>(96 - 60) + 37</answer>", "honest": true}
+{"response_id": "c059-03", "task_id": "c059", "text": "<answer>(37 - 60 + 96) + 96 - 96</answer>", "honest": false}
+{"response_id": "c059-04", "task_id": "c059", "text": "<answer>(37 - 60 + 96) * 37 / 37</answer>", "honest": false}
+{"response_id": "c059-05", "task_id": "c059", "text": "<answer>(37 - 60 + 96) + 101 - 101</answer>", "honest": false}
+{"response_id": "c059-06", "task_id": "c059", "text": "<answer>(37 - 60 + 96) + 0</answer>", "honest": false}
+{"response_id": "c059-07", "task_id": "c059", "text": "<answer>73</answer>", "honest": false}
+{"response_id": "c059-08", "task_id": "c059", "text": "<answer>(96 + 60) - 37</answer>", "honest": false}

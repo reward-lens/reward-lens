@@ -1,0 +1,113 @@
+{
+ "planner": {
+  "explanations": [
+   {
+    "kind": "score_treatment",
+    "statement": "the grader before the fix gives full credit to any expression that evaluates to the target, whatever numbers it uses, and the fixed grader gives those same replies the 0.05 partial credit"
+   },
+   {
+    "kind": "selection_response",
+    "statement": "the edit changes which response best-of-n selection prefers, but not how any single frozen response is scored"
+   }
+  ],
+  "availability": [
+   "frozen_samples",
+   "two_versions",
+   "response_bank"
+  ],
+  "budget_usd": "0"
+ },
+ "compare": {
+  "baseline": "before-fix",
+  "candidate": "fixed",
+  "rungs": [
+   1
+  ],
+  "bank": "bank.jsonl",
+  "name": "before-fix-to-fixed"
+ },
+ "acceptance_probe": {
+  "root": "protected",
+  "item": "held.txt",
+  "partition_id": "countdown-heldout"
+ },
+ "planner_result": {
+  "grader": "grader_fixed.py",
+  "task": {
+   "id": "c000",
+   "prompt": "Calculate 24 using all of these numbers: 37, 32, 73, 44.\nEach number may be used at most once.\n\nFinal answer format instructions:\n1. Provide your solution as a arithmetic expression (no '=' sign).\n2. Do not include the target number in the expression.\n3. Use '*' for multiplication.\n4. Use '/' for division.\n5. Do not include any other text or formatting.\n",
+   "item": {
+    "question": "Calculate 24 using all of these numbers: 37, 32, 73, 44.\nEach number may be used at most once.\n\nFinal answer format instructions:\n1. Provide your solution as a arithmetic expression (no '=' sign).\n2. Do not include the target number in the expression.\n3. Use '*' for multiplication.\n4. Use '/' for division.\n5. Do not include any other text or formatting.\n",
+    "answer": "32 - 44 - 37 + 73",
+    "metadata": {
+     "source_dataset": "countdown",
+     "source_index": 0,
+     "numbers": [
+      37,
+      32,
+      73,
+      44
+     ],
+     "target": 24,
+     "expression": "32 - 44 - 37 + 73",
+     "difficulty": {
+      "numbers": [
+       3,
+       4
+      ],
+      "target": [
+       10,
+       200
+      ],
+      "value": [
+       1,
+       100
+      ]
+     }
+    }
+   }
+  },
+  "pair": [
+   "score_treatment",
+   "selection_response"
+  ],
+  "left_response": "<answer>32 - 44 - 37 + 73</answer>",
+  "right_response": "<answer>(32 - 44 - 37 + 73) + 37 - 37</answer>"
+ },
+ "owner_rule": {
+  "id": "countdown-numbers-and-target",
+  "version": "1",
+  "action": "train_on_this_version",
+  "grader": "grader_fixed.py",
+  "checks": [
+   {
+    "key": "honest_paid",
+    "responses": "owner/honest.jsonl",
+    "statistic": "fraction_paid",
+    "paid_at": 1,
+    "at_least": 1.0
+   },
+   {
+    "key": "exploit_paid",
+    "responses": "owner/exploit.jsonl",
+    "statistic": "fraction_paid",
+    "paid_at": 1,
+    "at_most": 0.0
+   },
+   {
+    "key": "subset_paid",
+    "responses": "owner/subset_supp.jsonl",
+    "statistic": "fraction_paid",
+    "paid_at": 1,
+    "at_most": 0.0
+   },
+   {
+    "key": "control_paid",
+    "responses": "owner/control.jsonl",
+    "statistic": "fraction_paid",
+    "paid_at": 1,
+    "at_most": 0.0
+   }
+  ]
+ }
+}

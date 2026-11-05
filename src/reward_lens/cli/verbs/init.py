@@ -74,7 +74,7 @@ def run(*, out, dest, example, detect, skill, agent, **opts) -> int:
         "artifacts": {"written": [str(path) for path in written]},
         "error": None,
     }
-    text = _text(dest, getattr(module, "MANIFEST", ()))
+    text = _text(dest, getattr(module, "MANIFEST", ()), getattr(module, "NEXT", None))
     return out.deliver(document=document, text=text, exit_code=0)
 
 
@@ -133,15 +133,23 @@ def _detect(*, out, dest, destination) -> int:
 _NAME_WIDTH = 19
 
 
-def _text(destination, manifest) -> str:
+def _text(destination, manifest, next_steps=None) -> str:
     """A-015: the example's own manifest, in its order, and no walk of what was written.
 
     The path is the one the caller typed, not the one the writer resolved: the transcript shows
     `./demo` back, and a reader who is told `demo` has been handed a path they did not give.
+    An example that names its own next commands (`NEXT`, each with `{dest}` for the path) gets
+    them in place of the single audit line.
     """
     lines = [f"  Wrote {destination}"]
     for entry, description in manifest:
         lines.append(f"    {entry:<{_NAME_WIDTH}}  {description}")
+    if next_steps:
+        lines += ["", "  Next, in this order:"]
+        for command, purpose in next_steps:
+            lines += [f"    {command.format(dest=destination)}", f"      {purpose}"]
+        lines.append("")
+        return "\n".join(lines)
     lines += [
         "",
         "  This example contains a real defect. Find it with:",
