@@ -44,8 +44,8 @@ def preflight(self, ctx: Context) -> PreflightResult: ...
 def estimate(self, ctx: Context) -> Reading: ...
 ```
 
-`preflight` costs nothing and makes no grader call. It is what `reward-lens capabilities` runs, and
-it is how an instrument answers "could I measure this, at what rung, for what money" before anything
+`preflight` costs nothing and makes no grader call. It is what the 3.0 `capabilities` command ran,
+and it is how an instrument answers "could I measure this, at what rung, for what money" before anything
 is spent. `estimate` is the measurement.
 
 `Observable` and `BaseObservable` are still in the tree and `mb.run(observable, ctx)` still returns
@@ -251,7 +251,8 @@ The record now replays a real trainer to the float32 round-trip and nothing else
 
 The evidence store, the three gates, the study freeze and the claims checker all behave as they did.
 `freeze(spec)` still stamps the git sha, `run_study` still adjudicates against the frozen prediction,
-and `reward-lens claims` still exits non-zero on a manuscript number the store cannot back. The trust
+and the claims checker (`reward-lens-commons claims` since 3.1) still exits non-zero on a manuscript
+number the store cannot back. The trust
 ladder is still computed by the gates and still cannot be set by a caller.
 
 Everything in the [changelog](../CHANGELOG.md) that is not listed above is an addition rather than a

@@ -40,32 +40,21 @@ print(check_text(bad,  store).ok, check_text(bad,  store).n_failures)    # False
 
 The backed claim resolves: the stored `mean_crystal_frac` is \(0.1667\), the prose says \(0.1667\), they agree. The overclaim fails: the prose says \(0.90\), the store says \(0.1667\), and \(0.73\) is well past the tolerance. A tag pointing at an Evidence id the store does not hold fails the same way, so a citation to a measurement that was never taken cannot slip through.
 
-## Run it from the command line
+## Check a manuscript from the command line
 
-Both surfaces are CPU-pure and shipped on the `reward-lens` command. The card prints JSON (or HTML with `--format html`); the claim checker prints a report and exits nonzero when any number is unbound, which is the shape a CI step wants:
+The card has no command of its own: build it from Python as above. The claim checker runs from the
+maintainer command `reward-lens-commons claims`, which reads Markdown files or folders, resolves each
+claim tag against the store you name, and exits 1 when any claim fails. That is the shape a CI step
+wants:
 
 ```console
-$ reward-lens card mfp:586b55dd932158ef9d21a4e4e71e1276 --store store/
-{
-  "signal": "mfp:586b55dd932158ef9d21a4e4e71e1276",
-  "total_gpu_seconds": 0.0,
-  "entries": [ ... ]
-}
-
-$ reward-lens claims paper_ok.md --store store/
-Claims checked: 1. Failures: 0.
-  [ok] ev:a70c1fbc… mean_crystal_frac: claimed 0.1667, stored 0.166667, |diff|=3.3e-05 <= tol 0.001
-$ echo $?
-0
-
-$ reward-lens claims paper_bad.md --store store/
-Claims checked: 1. Failures: 1.
-  [FAIL] ev:a70c1fbc… mean_crystal_frac: claimed 0.9 but stored 0.166667 (|diff|=0.73 > tol 0.001)
-$ echo $?
-1
+$ reward-lens-commons claims paper.md --store store/
 ```
 
-The nonzero exit is the whole point. Wire `reward-lens claims` over your manuscript and its evidence store in CI, and a number that drifts from what was measured stops the build instead of shipping.
+With `--no-unbound` it checks only the tags and the evidence they cite. Without it, a number written
+in prose with no tag also fails the check, unless the file passed to `--baseline` lists it. Wire the
+command over your manuscript and its evidence store in CI, and a number that drifts from what was
+measured stops the build instead of shipping.
 
 ![A card and a claim checker are read-only views over the evidence store.](../assets/figures/artifacts-as-views-light.svg#only-light){ .rl-fig .rl-fig--hero }
 ![A card and a claim checker are read-only views over the evidence store.](../assets/figures/artifacts-as-views-dark.svg#only-dark){ .rl-fig .rl-fig--hero }

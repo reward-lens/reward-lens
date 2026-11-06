@@ -16,7 +16,7 @@
 
 ## The claims checker
 
-`check_text` and `check_files` scan a manuscript for claim tags of the form `[[claim value=… ev=… field=… tol=…]]` and verify each one against the store, failing when the evidence is absent, the field is missing, or the stored value is further from the claimed one than the tolerance allows. On the command line this is what makes `reward-lens claims` exit non-zero on an unbacked number. See [cards and claims](../how-to/cards-and-claims.md).
+`check_text` and `check_files` scan a manuscript for claim tags of the form `[[claim value=… ev=… field=… tol=…]]` and verify each one against the store, failing when the evidence is absent, the field is missing, or the stored value is further from the claimed one than the tolerance allows. On the command line this is what makes `reward-lens-commons claims` exit 1 on an unbacked number. See [cards and claims](../how-to/cards-and-claims.md).
 
 ::: reward_lens.artifacts.claims.check_text
     options:
@@ -36,4 +36,8 @@
 
 ## The command line and MCP
 
-`reward_lens.operate` exposes the `reward-lens` command. The CPU-pure verbs read and check the store: `card`, `scoreboard`, `claims`, `atlas export`, and `study freeze`. The verbs that need a model are gated: `score`, `serve`, `audit`, `study run`, and `organism train` print the exact dispatch they would make and exit with code 3 rather than fabricate a result. The former in-process MCP API was removed with the 3.1 migration. Run `reward-lens mcp` for the supported isolated MCP 2 server, or use `reward_lens.integrations.mcp` from Python. The full CLI walkthrough is on [the command line](../cli.md).
+The claims checker runs from the command line as `reward-lens-commons claims`, a maintainer command
+kept apart from the user command line. Cards, the atlas and the safety case are Python only. The
+former in-process MCP API was removed with the 3.1 migration: run `reward-lens mcp` for the
+supported isolated MCP 2 server, or use `reward_lens.integrations.mcp` from Python. Every
+`reward-lens` command and option is listed on [the command line](../cli.md) page.
