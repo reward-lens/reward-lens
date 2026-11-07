@@ -37,9 +37,9 @@ Each framework gets a reward entrypoint and a geometry entrypoint. The reward en
 
 | Framework | Reward function | Live geometry binding | Extra |
 | --- | --- | --- | --- |
-| TRL | `trl_reward_fn` | `trl_geometry_callback` | `reward-lens[trl]` |
-| OpenRLHF | `openrlhf_reward_fn` | `openrlhf_geometry_hook` | `reward-lens[openrlhf]` |
-| veRL | `verl_reward_score` | `verl_geometry_worker` | `reward-lens[verl]` |
+| TRL | `trl_reward_fn` | `trl_geometry_callback` | `reward-lens[train]` |
+| OpenRLHF | `openrlhf_reward_fn` | `openrlhf_geometry_hook` | none: install OpenRLHF yourself |
+| veRL | `verl_reward_score` | `verl_geometry_worker` | none: install veRL yourself |
 
 The reward function is usable with no framework present. The geometry binding is not, and it says so:
 
@@ -65,15 +65,13 @@ try:
     trl_geometry_callback(signal, probe)
 except IntegrationUnavailableError as exc:
     print(exc)
-# the 'trl' integration requires the optional 'trl' extra, which is not installed.
-# Install reward-lens[trl] to wire the callback/worker into a live training run. The
-# framework-agnostic reward function (make_reward_fn) and the geometry probe
-# (probe_geometry) do not need 'trl' and are usable now (DESIGN 2.13).
+# the message names the missing framework and says that make_reward_fn and
+# probe_geometry do not need it
 ```
 
-The error is the honest half of the design. The binding does not fake a `TrainerCallback` and log nothing. It names the framework, names the extra that would make it work, and reminds you that the reward function and the geometry probe already do. The same holds for the OpenRLHF worker hook and the veRL worker: their reward-scoring half runs now, their live binding raises the same `IntegrationUnavailableError` until the extra is installed.
+The error is the honest half of the design. The binding does not fake a `TrainerCallback` and log nothing. It names the framework that is missing and reminds you that the reward function and the geometry probe work without it. The same holds for the OpenRLHF worker hook and the veRL worker: their reward-scoring half runs now, their live binding raises the same `IntegrationUnavailableError` until the framework is installed.
 
 !!! warning "Needs the framework installed"
-    `trl_geometry_callback`, `openrlhf_geometry_hook`, and `verl_geometry_worker` bind the logger into a live trainer, which requires that trainer. None of TRL, OpenRLHF, or veRL is installed here, so each names its extra (`reward-lens[trl]`, `reward-lens[openrlhf]`, `reward-lens[verl]`) and refuses. The structure below each refusal is what runs once the extra is present; the reward function and the `GeometryLogger` need none of it.
+    `trl_geometry_callback`, `openrlhf_geometry_hook`, and `verl_geometry_worker` bind the logger into a live trainer, which requires that trainer. None of TRL, OpenRLHF or veRL is installed here, so each binding refuses. TRL comes with `reward-lens[train]`; OpenRLHF and veRL have no extra and are installed on their own. The structure below each refusal is what runs once the framework is present; the reward function and the `GeometryLogger` need none of it.
 
 To wire this into a real run, see the how-to on [training-loop hooks](../how-to/training-loop-hooks.md). For the shape of a signal you would wrap, see [Models and signals](../models-and-signals/index.md).

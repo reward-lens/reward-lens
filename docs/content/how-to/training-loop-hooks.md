@@ -61,8 +61,8 @@ except IntegrationUnavailableError as e:
 ```
 
 !!! warning "Needs the training framework"
-    `trl_geometry_callback`, `openrlhf_geometry_hook`, and `verl_geometry_worker` bind into a live training run and raise `IntegrationUnavailableError` naming the extra (`reward-lens[trl]`, `[openrlhf]`, `[verl]`) when that framework is not installed. The error is the honest behavior: the callback structure is written and unit-tested through `GeometryLogger`, but it cannot fire without the trainer it hooks into. The reward function and the geometry probe do not need the framework and are usable now.
+    `trl_geometry_callback`, `openrlhf_geometry_hook`, and `verl_geometry_worker` bind into a live training run and raise `IntegrationUnavailableError` when that framework is not installed. TRL comes with `reward-lens[train]`; OpenRLHF and veRL have no extra and are installed on their own. The error is the honest behavior: the callback structure is written and unit-tested through `GeometryLogger`, but it cannot fire without the trainer it hooks into. The reward function and the geometry probe do not need the framework and are usable now.
 
-So the workflow today is analysis on recorded rollouts and any loaded signal: score with `make_reward_fn`, track geometry with `GeometryLogger`, and record runs with the [rollout recorder](../training-loops/rollout-recorder.md) for after-the-fact drift analysis. Install the extra and the identical logging fires live from inside the trainer.
+So the workflow today is analysis on recorded rollouts and any loaded signal: score with `make_reward_fn`, track geometry with `GeometryLogger`, and record runs with the [rollout recorder](../training-loops/rollout-recorder.md) for after-the-fact drift analysis. Install the framework and the identical logging fires live from inside the trainer.
 
 See also: [framework integrations](../training-loops/integrations.md), [the rollout recorder](../training-loops/rollout-recorder.md), [`make_reward_fn`](../reference/dynamics-loops.md#reward_lens.loops.integrations.base.make_reward_fn), [`GeometryLogger`](../reference/dynamics-loops.md#reward_lens.loops.integrations.base.GeometryLogger).

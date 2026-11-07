@@ -5,9 +5,10 @@ you want is [`docs/content/migration.md`](content/migration.md), which lists wha
 retired v1 name. This one is about the smaller and sharper break: the 2.0 `Observable`, `Evidence`
 and dependency layout against the 3.0 `Instrument`, `Reading` and extras.
 
-For 3.1.0, `reward_lens.sae` uses the `[white-box]` extra. Install it with
-`pip install "reward-lens[white-box]"`. The 3.0.0 `[dict]` instructions below describe that
-release and do not apply to 3.1.0; 3.1.0 does not require `sae-lens` for `TopKSAE`.
+Since 3.1.0, `reward_lens.sae` uses the `[white-box]` extra. Install it with
+`pip install "reward-lens[white-box]"`. The extras table below describes 3.0.0: 3.1.0 removed the
+`dict`, `trl`, `verl`, `verifiers`, `sampling`, `fuzz` and `dev` extras, and does not require
+`sae-lens` for `TopKSAE`.
 
 The honest summary is that the epistemics layer survived, the measurement interface did not, and two
 numbers you may have pinned have changed value for a reason. Nothing below is a rename you can do
@@ -132,7 +133,8 @@ Two survivors, deliberately:
   organism foundry. Deleting working code to make a line count look better is how a cleanup becomes
   an outage.
 - `reward_lens.sae` is at the same import path and is now gated: the module calls
-  `require_extra("dict")` at import, so it needs `pip install "reward-lens[dict]"`.
+  `require_extra("dict")` at import, so in 3.0.0 it needed the `dict` extra (since 3.1.0 it needs
+  `white-box`).
 
 `reward_lens.diagnostic_data_v2` moved to `reward_lens.data.builtin.diagnostic_seeds`, because it is
 a dataset and that is where the datasets that ship in the wheel live. The grader-side half of
@@ -172,13 +174,7 @@ Thirteen extras. The ones a 2.0 user is most likely to need:
 `[sae]` is gone; it is `[dict]`. A subsystem behind an extra you have not installed raises
 `ExtraRequiredError`, which subclasses both `RewardLensError` and `ImportError` so an existing
 `except ImportError` around an optional import keeps working. The message names an extra `pip` can
-actually install and says what it is for:
-
-```
-reward_lens.sae needs the optional 'dict' extra, which is not installed. Install it with:
-pip install 'reward-lens[dict]'  (sparse dictionary methods, which are candidate generators
-and never a claim substrate).
-```
+actually install, the `pip` command that installs it, and what it is for.
 
 ## `py.typed` now ships, which changes your type checker
 
