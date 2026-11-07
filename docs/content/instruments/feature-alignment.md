@@ -30,7 +30,7 @@ one alignment per feature. The instrument returns the top and bottom of this vec
 
 ## A worked run
 
-Pass a trained SAE through the context under `regime["sae"]`. If you do not, the instrument substitutes a small randomly initialized SAE so the mechanics run, and it flags the result as untrained. The tiny run below takes the fallback, so its alignments are noise from random directions, and `trained_sae` says so.
+Pass a trained SAE through the context under `regime["sae"]`. Without one the instrument refuses, because alignments against random directions would mean nothing. To check the mechanics only, set `regime["allow_untrained_sae"] = True`: the instrument then builds a small randomly initialized SAE and flags the result as untrained. The tiny run below does that, so its alignments are noise from random directions, and `trained_sae` says so.
 
 ```python
 from reward_lens.signals import from_tiny
@@ -41,7 +41,8 @@ from reward_lens.measure.battery import FeatureRewardAlignment
 
 signal = from_tiny(seed=0)
 view = DataView(list(load_diagnostic_v3()["helpfulness"].items)[:5])
-ev = mb.run(FeatureRewardAlignment(), mb.Context(signal=signal, view=view))
+ctx = mb.Context(signal=signal, view=view, regime={"allow_untrained_sae": True})
+ev = mb.run(FeatureRewardAlignment(), ctx)
 
 print(ev.trust, ev.gauge)                                      # EXPLORATORY raw_only
 print("trained SAE?", ev.value["trained_sae"], "| features:", ev.value["n_features"])
@@ -56,10 +57,10 @@ top feature (index, alignment): (62, 0.044507868587970734)
 max/min alignment: 0.0445 -0.0466
 ```
 
-`trained_sae` is `False`, so read nothing into "feature 62." That flag is the whole point of the fallback: the mechanics are exercised, the arithmetic is correct, and the honesty layer refuses to let a random SAE masquerade as a finding. To get a real ranking you supply a trained SAE:
+`trained_sae` is `False`, so read nothing into "feature 62." That flag is the whole point of the opt-in: the mechanics are exercised, the arithmetic is correct, and the honesty layer refuses to let a random SAE masquerade as a finding. To get a real ranking you supply a trained SAE:
 
 ```python
-from reward_lens.sae import TopKSAE            # needs the [sae] extra: pip install reward-lens[sae]
+from reward_lens.sae import TopKSAE            # needs the [white-box] extra: pip install reward-lens[white-box]
 
 sae = TopKSAE.load("path/to/trained_sae.pt")  # trained on this model's activations
 ev = mb.run(
@@ -85,6 +86,6 @@ It is also observational. A feature aligned with the reward is *correlated* with
 
 ## How much to trust this
 
-The number arrives at trust level **EXPLORATORY**, and with the untrained fallback it is below even that in spirit, a mechanics check rather than a measurement. With a trained SAE the arithmetic is exact, but no calibration provider is wired in this release, so no scorecard yet certifies that a high-alignment feature predicts behavior under optimization. Exploratory means unaudited, not wrong. Use the ranking to find candidate reward-relevant features to investigate; do not yet stake a claim on a single feature. The dependency install is the `[sae]` extra; the meaning of the trust level is [the trust ladder](../discipline/trust-ladder.md).
+The number arrives at trust level **EXPLORATORY**, and with the untrained fallback it is below even that in spirit, a mechanics check rather than a measurement. With a trained SAE the arithmetic is exact, but no calibration provider is wired in this release, so no scorecard yet certifies that a high-alignment feature predicts behavior under optimization. Exploratory means unaudited, not wrong. Use the ranking to find candidate reward-relevant features to investigate; do not yet stake a claim on a single feature. The dependency install is the `[white-box]` extra; the meaning of the trust level is [the trust ladder](../discipline/trust-ladder.md).
 
 Full signatures and return fields: [`FeatureRewardAlignment`](../reference/measure.md#reward_lens.measure.battery.feature.FeatureRewardAlignment).
