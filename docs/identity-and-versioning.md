@@ -1,11 +1,12 @@
 # reward-lens identity and versioning
 
-`reward-lens` is the canonical project and product name. Version 3.1.0 is the
-published minor release after `v3.0.0`, whose annotated tag is dated
-2026-08-08. The `v3.1.0` tag points to `2775965d641ca48cf2745bf9c41e6b5659562306`. Its files are on
-[PyPI](https://pypi.org/project/reward-lens/3.1.0/)
-and the [GitHub release](https://github.com/reward-lens/reward-lens/releases/tag/v3.1.0). Install the exact version with
-`python -m pip install reward-lens==3.1.0`.
+`reward-lens` is the canonical project and product name. Version 3.2.0 is the
+minor release after 3.1.0, whose `v3.1.0` tag points to
+`2775965d641ca48cf2745bf9c41e6b5659562306`. `v3.0.0`, the release before that, has an annotated tag
+dated 2026-08-08. The 3.2.0 files are on
+[PyPI](https://pypi.org/project/reward-lens/3.2.0/)
+and the [GitHub release](https://github.com/reward-lens/reward-lens/releases/tag/v3.2.0). Install the exact version with
+`python -m pip install reward-lens==3.2.0`.
 
 The former product checkout had declared unfinished work as `4.0.0` and retained
 the technical branch `product/4.0` for its packet worktrees. Neither
@@ -16,7 +17,7 @@ were not rewritten.
 
 ## Version sources
 
-`pyproject.toml` is the Python distribution authority. `src/reward_lens/__init__.py` is the runtime fallback. `uv.lock`, the frontend workspace manifests, and `frontend/package-lock.json` mirror the same `3.1.0` release identity. `tests/packaging/test_release_identity.py` makes divergence among those sources a test failure; `tests/packaging/test_wheel_metadata.py` reads the version back from the built wheel.
+`pyproject.toml` is the Python distribution authority. `src/reward_lens/__init__.py` is the runtime fallback. `uv.lock`, the frontend workspace manifests, and `frontend/package-lock.json` mirror the same `3.2.0` release identity. `tests/packaging/test_release_identity.py` makes divergence among those sources a test failure; `tests/packaging/test_wheel_metadata.py` reads the version back from the built wheel.
 
 ## Deliberate residual forms
 
@@ -31,5 +32,5 @@ were not rewritten.
 | `@v4`, `DeepSeek-V4`, `transformers v4.45`, dependency constraints, schema revisions, and study/wave labels | Third-party products, dependency versions, schemas, and unrelated identifiers. They do not denote the reward-lens release line. |
 
 Active code, package metadata, CLI-facing error text, README route, frontend
-metadata, current fixtures, and goldens use `reward-lens` and `3.1.0`. Classify
+metadata, current fixtures, and goldens use `reward-lens` and `3.2.0`. Classify
 historical legacy matches with this table before changing them.

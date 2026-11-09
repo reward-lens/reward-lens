@@ -16,7 +16,7 @@ docs/content/caveats.md	0.95	Other statistics get Hesterberg's expanded percenti
 docs/content/caveats.md	0.97	For a mean, the default is a studentized (bootstrap-t) interval, which measured 0.94 to 0.97 at 15 and 30 units on norma
 docs/content/caveats.md	1.15	In our checks, a design calibrated from 20,000 in-control values had a true run length between about 0.9 and 1.15 times
 docs/content/commands/compare.md	0.1	pair, the result was a difference of -0.1 over n = 20.
-docs/content/commands/improve.md	0.5	exploit and no ground truth both scored -0.5 on it, and the real fix got the same decision as two
+docs/content/commands/improve.md	0.5	for every exploit and none for ground truth both scored -0.5 on it, and the real fix got the same
 docs/content/concepts/crystallization.md	0.143	That \(0.143\) is not a finding; it is a two-layer model with no room to do anything interesting
 docs/content/concepts/crystallization.md	0.6	ArmoRM decides earlier, in the \(0.6\) to \(0.8\) range, and its error bars are several times wider.
 docs/content/concepts/crystallization.md	0.8	ArmoRM decides earlier, in the \(0.6\) to \(0.8\) range, and its error bars are several times wider.

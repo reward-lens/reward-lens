@@ -7,8 +7,8 @@ compares the old and new reward on a bank of scored responses, checks that a pro
 candidate side cannot read your protected acceptance files, and returns one of three decisions:
 `qualified`, `all_rejected` or `unresolved_tradeoff`.
 
-In v3.1 the comparison runs, the explanations are separated and the boundary is checked, but a
-rung-1 run cannot come back `qualified` on the strength of the measured number. Read
+The comparison runs, the explanations are separated and the boundary is checked, but a rung-1
+run cannot come back `qualified` on the strength of the measured number. Read
 [What the decision means](#what-the-decision-means) before relying on the decision.
 
 ## The shortest sequence that works
@@ -357,11 +357,12 @@ help:  correct the policy file
 ```
 
 The number has a second limit. Despite its label, `intended_task_success` is a mean paired score
-difference, not a success rate. On a real environment, a real fix and an edit that pays every
-exploit and no ground truth both scored -0.5 on it, and the real fix got the same decision as two
-broken edits under every policy tried. The planner result was the one output that told them apart.
+difference, not a success rate. On a real environment, a real fix and an edit that gives credit
+for every exploit and none for ground truth both scored -0.5 on it, and the real fix got the same
+decision as two broken edits under every policy tried. The planner result was the one output that
+told them apart.
 
-To decide on what the edit should pay and refuse, write an [owner rule](#the-owner-rule). Without
+To decide what the edit should give credit for and what it should refuse, write an [owner rule](#the-owner-rule). Without
 one, treat improve as a preregistered, recorded comparison: it fixes your explanations before the
 measurement, measures the score change, shows which explanation the planner ruled out, and checks
 the acceptance boundary. Judge the fix from the scorecard and the planner result yourself.
