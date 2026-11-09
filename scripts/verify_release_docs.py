@@ -1,13 +1,18 @@
 #!/usr/bin/env python3
-"""Check generated local documentation links and maintained install wording."""
+"""Check generated local documentation links, and that the install page pins this version."""
 
 from __future__ import annotations
 
+import html
 import pathlib
+import re
+import tomllib
 from html.parser import HTMLParser
 from urllib.parse import unquote, urlsplit
 
 SITE = pathlib.Path("docs/_site").resolve()
+PYPROJECT = pathlib.Path("pyproject.toml")
+PIN = re.compile(r"reward-lens==([0-9][0-9A-Za-z.+-]*[0-9A-Za-z])")
 
 
 class Links(HTMLParser):
@@ -55,8 +60,10 @@ def main() -> None:
     assert not failures, failures[:30]
     install = SITE / "getting-started/install/index.html"
     assert install.is_file(), install
-    text = install.read_text()
-    assert "reward-lens" in text and "reward-lens==3.0.0" not in text
+    version = tomllib.loads(PYPROJECT.read_text(encoding="utf-8"))["project"]["version"]
+    text = html.unescape(re.sub(r"<[^>]+>", "", install.read_text()))
+    pins = set(PIN.findall(text))
+    assert pins == {version}, f"the install page pins {sorted(pins)}, the package is {version}"
     print(f"PASS: {len(pages)} generated pages, {checked} local link targets")
 
 
