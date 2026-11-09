@@ -68,7 +68,7 @@ If that passes, you have a working checkout of `reward-lens` 2.0.1.
 
 ## The test doctrine
 
-The suite is 556 tests, and they pass. The reason that number is trustworthy rather than decorative is a rule the build followed strictly: everything runnable without a big GPU is actually run and proven, and the heavy paths refuse rather than fabricate. The pure epistemics layer, the statistics engine, the data plane, and the index math all execute on CPU in CI.
+What makes the suite worth trusting rather than decorative is a rule the build followed strictly: everything runnable without a big GPU is actually run and proven, and the heavy paths refuse rather than fabricate. The pure epistemics layer, the statistics engine, the data plane, and the index math all execute on CPU in CI.
 
 The proudest test is the one that closes the calibration loop without any of that heavy machinery. `micro_organism_calibration` builds a reward model with a rule planted by construction, on a tiny trunk that trains on CPU in a few seconds, verifies that the planted rule governs behaviour on a held-out split, then runs the built-in detector to recover it. The single bit it returns, `recovered`, is the go/no-go a CI test asserts. This is the floor the calibration gate stands on, proven end to end on every run.
 

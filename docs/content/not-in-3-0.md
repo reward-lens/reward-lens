@@ -15,7 +15,7 @@ This is the one that will cost you time, so it is first.
 | `tap/adapters/trl.py` | ships. Exercised against a real `GRPOTrainer` run |
 | `tap/adapters/verifiers.py` | ships. Converts published `vf-eval` output |
 
-The other ten are named in the architecture and were never scheduled: `verl`, `openrlhf`, `skyrl`, `slime`, `areal`, `nemo`, `primerl`, `roll`, `tinker` and `generic`.
+The other ten are named in the architecture and were never scheduled: `verl`, `openrlhf`, `skyrl`, `slime`, `areal`, `nemo`, `primerl`, `roll`, `tinker` and `generic`. `reward-lens trace` does read veRL rollout dumps, through its own reader rather than a tap adapter: see [trace readers](reference/trace-readers.md).
 
 **You are not stuck if your framework is not on that list.** The tap is a wrapper around a grader callable and the record schema is public, so an adapter is a mapping exercise rather than an integration. [Write an adapter](how-to/write-an-adapter.md) is the walkthrough, and `tap/adapters/trl.py` is the worked reference: it is the file to copy.
 
