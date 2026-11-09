@@ -28,7 +28,7 @@ r0 = effective_group_size(groups, None, n_resamples=500, seed=0)
 print(r0.n_eff, "of", r0.k_nominal)
 print(r0.shape_factor)
 # 8.0 of 8.0
-# 0.701
+# 0.6901590225086873
 ```
 
 That is not a disappointing instrument, it is the point. K is the number the field already quotes, the library will not pretend to have improved on it without data it does not have, and the reading says so in as many words: *"This is the ceiling, not a measurement of your grader."* Its declared bias direction is `upward` and its `invisible_terms` field names every error term it could not see.
@@ -51,17 +51,22 @@ design = ReplicationDesign(scores=replicated, raters=("a", "b", "c", "d"))
 _, se = jackknife_reliability(design)
 r3 = effective_group_size(groups, design, n_resamples=500, seed=0, reliability_se=se)
 print(r3.n_eff, r3.reliability, [r3.ci_low, r3.ci_high])
-# 4.134 0.517 [3.937, 4.331]
+# 4.129896504878668 0.5162370631098335 [4.061171048563622, 4.198621961193714]
 print(r3.says())
 # Your effective group size is 4.1, not 8. You are paying for 3.9 rollouts of grader
-# noise. (rung 3; single-score reliability 0.517; 95% interval [3.94, 4.33]) The group's
-# Kish shape factor is 0.70, which is how evenly it spends its gradient and is a property
+# noise. (rung 3; single-score reliability 0.516; 95% interval [4.06, 4.20]) The group's
+# Kish shape factor is 0.69, which is how evenly it spends its gradient and is a property
 # of the reward distribution rather than of the grader.
 ```
 
 Half the group is grader noise. That is a synthetic grader built to have exactly that much noise, so the arithmetic is checkable; the same instrument run against eleven open reward models on a real shared bank is in `tests/acceptance/test_w3_2a_metrology.py`.
 
 `reliability_se` is what gives the reading an interval. Without it the reliability is treated as known, and `has_interval` returns false rather than the reading quoting a width it did not earn. Pass `jackknife_reliability(design)[1]`, which leaves each rater out in turn: a coefficient estimated from four graders is a claim about the population those four were drawn from, and four is not many.
+
+The interval is labelled 95%, and it covers less often than that. We drew this page's generator
+again with 1,000 fresh seeds, on build 9557a82 on 22 October 2026 (the code behind this page has not
+changed since). The rung-3 interval contained the true effective group size in 867 of the 1,000.
+Read it as a rough range, not as a 95% guarantee.
 
 ## The rungs
 
