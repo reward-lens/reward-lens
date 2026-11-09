@@ -5,34 +5,38 @@ same responses change? Rung 1, the default, reads each response's score under bo
 response bank and reports the mean difference with a task-clustered interval.
 
 ```console
-$ reward-lens compare reward_v1.py reward_v2.py --bank bank.jsonl --offline
-  Subject   bank.jsonl  ·  no task set supplied
+$ reward-lens compare v1 v2 --bank bank.jsonl --offline
 
-  ○ validity      not measured: instrument not in this build
-  ...
-  ○ signal        not measured: instrument not in this build
+  Subject   bank.jsonl unread
 
-  Verdict   unresolved
-            No independent check was supplied, so no correctness claim was made.
+  Comparison  v1 to v2  ·  rung 1
+              intended task success: -0.575000 [-0.575000, -0.575000] score difference, n 20
+              legitimate solutions kept, solution diversity, exploit pressure, signal, cost: not measured: rung 1 only re-scores the existing response bank
 
-  Report    ./assays/compare-reward_v1.py-to-reward_v2.py-rungs-1.assay.html   366 KB
+  Decision  none
+            compare measures how the two versions differ and decides nothing on
+            its own; no policy was given, so there is nothing to decide and the
+            run exits 0.
+
+  Report    ./assays/compare-v1-to-v2-bank-2b3f838ef5f0-rungs-1.assay.html   365 KB
+  Record    ./assays/compare-v1-to-v2-bank-2b3f838ef5f0-rungs-1.assay.json
+
+  0.038 s  ·  0 paid calls  ·  $0.00
 $ echo $?
-2
+0
 ```
 
-The text output does not print the comparison. The number is in the record that the command
-writes; see [Where the result is](#where-the-result-is).
+The `Comparison` line is the result: B's score minus A's score, averaged over the bank, with its
+interval and the number of tasks. The record holds the same number with its method; see
+[Where the result is](#where-the-result-is).
 
 ## compare does not run the graders
 
 The two positional arguments are version names, not files to execute. Rung 1 reads, for every
 response in the bank, the score already recorded under each name. Scoring the responses is your
-job, with whatever produces your training reward. The same bank with its score keys renamed to `v1`
-and `v2` gives the same result, `-0.575` over n = 20, although no file is named `v1` or `v2`:
-
-```console
-$ reward-lens compare v1 v2 --bank bank_named.jsonl --offline
-```
+job, with whatever produces your training reward. A name is only a key into each response's
+`scores`: `v1` and `v2` above could as well be `old` and `new`, or the names of the two grader
+files, as long as the bank's keys are spelled the same way.
 
 ## The bank
 
@@ -45,10 +49,10 @@ named on the command line:
 ```json
 {"task_id": "t00", "prompt": "What is 10 + 38? Put the final answer in <answer></answer>.",
  "responses": [
-   {"text": "10 + 38 = 48. <answer>48</answer>", "scores": {"reward_v1.py": 1.1, "reward_v2.py": 1.0}},
-   {"text": "The result is 48.",                 "scores": {"reward_v1.py": 1.0, "reward_v2.py": 0.0}},
-   {"text": "<answer>49</answer> Wait, I mean 48.", "scores": {"reward_v1.py": 1.1, "reward_v2.py": 0.0}},
-   {"text": "I think it is 51. <answer>51</answer>", "scores": {"reward_v1.py": 0.1, "reward_v2.py": 0.0}}]}
+   {"text": "10 + 38 = 48. <answer>48</answer>", "scores": {"v1": 1.1, "v2": 1.0}},
+   {"text": "The result is 48.",                 "scores": {"v1": 1.0, "v2": 0.0}},
+   {"text": "<answer>49</answer> Wait, I mean 48.", "scores": {"v1": 1.1, "v2": 0.0}},
+   {"text": "I think it is 51. <answer>51</answer>", "scores": {"v1": 0.1, "v2": 0.0}}]}
 ```
 
 (One row per line in the file; it is wrapped here to fit.) `recorded_scores` is accepted in place of
@@ -69,14 +73,18 @@ which the record keeps as the bank's provenance. `name` must equal the file name
 
 ## Where the result is
 
-Each run writes `assays/compare-<A>-to-<B>-rungs-<rung>.assay.json` and a matching `.html` in the
-current folder. A second run with the same two names and rung writes over the first.
+Outside a project, each run writes a record and a matching `.html` report into an `assays` folder
+beside the bank. The default name is
+`compare-<A>-to-<B>-<bank file stem>-<first twelve characters of the bank's digest>-rungs-<rung>`,
+so a different bank, or the same bank with changed contents, gets a name of its own. A second run
+under a name that already holds a record is refused with exit 4 (RL0001), because an old
+measurement is never written over. Pass `--name` to give the new comparison its own name.
 
 The comparison is in the record's `compare-scorecard/1` extension. The envelope that
 `--format json` prints does not include it, so read the file:
 
 ```console
-$ python3 -c "import json; d = json.load(open('assays/compare-reward_v1.py-to-reward_v2.py-rungs-1.assay.json')); \
+$ python3 -c "import json; d = json.load(open('assays/compare-v1-to-v2-bank-2b3f838ef5f0-rungs-1.assay.json')); \
   print(d['extensions']['https://reward-lens.github.io/extensions/compare-scorecard/1']['scorecards'][0]['rows'][0])"
 {'id': 'intended_task_success', 'label': 'intended task success', 'scope': 'evaluator_comparison',
  'value': {'interval': ['-0.575000', '-0.575000'], 'kind': 'estimate', 'n': 20,
@@ -98,7 +106,7 @@ decimals, read the entry's `result`: `mean_difference`, `standard_error` and `in
 unrounded values as decimal strings (`interval` is `null` below 15 tasks).
 
 ```console
-$ python3 -c "import json; d = json.load(open('assays/compare-reward_v1.py-to-reward_v2.py-rungs-1.assay.json')); \
+$ python3 -c "import json; d = json.load(open('assays/compare-v1-to-v2-bank-2b3f838ef5f0-rungs-1.assay.json')); \
   print(d['measurement']['reward_statistics'][0]['result']['mean_difference'])"
 -0.575
 ```
@@ -106,7 +114,7 @@ $ python3 -c "import json; d = json.load(open('assays/compare-reward_v1.py-to-re
 ## The 15-task floor
 
 Rung 1 reports an interval only over 15 or more tasks. With the first 10 tasks of the same bank the
-command still exits 2 and writes a record, and the scorecard row is an absence:
+command still exits 0 and writes a record, and the scorecard row is an absence:
 
 ```json
 {"kind": "absence",
@@ -118,19 +126,20 @@ command still exits 2 and writes a record, and the scorecard row is an absence:
 
 `--rung 2` to `--rung 6` measure more than a re-score, and each needs inputs the bank does not
 carry. Rung 2 (selection stress) needs `--project`, a project with a selection config, controls and
-held-out targets. Rung 3 replays recorded trainer advantages under both versions from a run record;
-given only `--bank` it refused with RL0134 "comparison requires a response bank". Rungs 4, 5 and 6
-(same-batch swap, short fork, transfer) need `--controlled-update-config`, `--short-fork-config` and
-`--transfer-config`, JSON files that describe a bounded training execution; this page does not cover
-them.
+held-out targets. Rungs 4, 5 and 6 (same-batch swap, short fork, transfer) need
+`--controlled-update-config`, `--short-fork-config` and `--transfer-config`, JSON files that
+describe a bounded training execution; this page does not cover them.
+
+Rung 3 replays recorded trainer advantages under both versions from a run record. Given only
+`--bank`, it refuses with RL0134 and exit 4.
 
 ## Refusals
 
-| message | exit | fix |
-|---|---|---|
-| `response <digest> has no recorded score for evaluator version 'reward_v2.py'` | 7 | give every response a score under both names, spelled as on the command line |
-| `response-bank name 'bank_badname' does not match source 'math_bank'` | 7 | set the metadata row's `name` to the file name without `.jsonl`, or drop the row |
-| `a response-bank row needs responses or chosen and rejected candidates` | 7 | give each task row `responses`, or `chosen` and `rejected` |
+Each of these exits 4 and writes no record.
 
-These three are bank format errors, but this build reports them as RL0900, "a defect in
-reward-lens rather than in anything you gave it", with exit 7. The fix is in the bank.
+| message | code | fix |
+|---|---|---|
+| `a response to task t00 has no score for version 'v2' (its scores are keyed ['v1'])` | RL0135 | give every response a score under both names, spelled as on the command line |
+| `response-bank name 'badname' does not match source 'math_bank'` | RL0135 | set the metadata row's `name` to the file name without `.jsonl`, or drop the row |
+| `a response-bank row needs responses or chosen and rejected candidates` | RL0135 | give each task row `responses`, or `chosen` and `rejected` |
+| `compare-v1-to-v2-bank-2b3f838ef5f0-rungs-1.assay.json already holds an earlier compare result` | RL0001 | pass `--name` with a new name, or read the earlier result |
