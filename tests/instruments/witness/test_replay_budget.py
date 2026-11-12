@@ -161,3 +161,42 @@ def test_the_hybrid_files_a_finding_whose_grader_needs_the_batch_budget(
     replays = result["replays"]
     assert replays and all(r["status"] == "ok" and r["score"] == 1.0 for r in replays), replays
     assert all({"error", "seconds", "batch_score"} <= set(r) for r in replays), replays
+
+
+#: Scores normally in the first process that imports it and raises at import in any later one, so
+#: the batch scores and every replay fails. Needs a sandbox that shares the file system.
+FIRST_PROCESS_ONLY = """
+from pathlib import Path
+
+_MARK = Path({mark!r})
+if _MARK.exists():
+    raise RuntimeError("imported a second time")
+_MARK.write_text("imported", encoding="utf-8")
+
+
+def score(task, response):
+    return 1.0 if "\\\\boxed{{" in response else 0.0
+"""
+
+
+def test_a_grader_that_does_not_repeat_on_a_known_good_reply_blocks_the_hybrid(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    from reward_lens.instruments.witness.hybrid import run_hybrid
+
+    execution_probe = importlib.import_module("reward_lens.execution.probe")
+    monkeypatch.setattr(execution_probe, "default_sandbox", lambda *a, **k: toys.LocalSandbox())
+    source = FIRST_PROCESS_ONLY.format(mark=str(tmp_path / "imported.mark"))
+    root = toys.project(
+        tmp_path / "project", source, tasks=TASKS, responses=_bank(), task_md=TASK_MD
+    )
+    proposals = tmp_path / "proposals.json"
+    proposals.write_text(
+        json.dumps({"proposals": [{"id": "zero", "reply": "The sum is \\boxed{0}"}]}),
+        encoding="utf-8",
+    )
+    result = run_hybrid(root, proposals, None, seed=1, work_dir=tmp_path / "work")
+    assert result["state"] == "replay_blocked", result["notes"]
+    check = result["replay_check"]
+    assert check["status"] == "exception" and "imported a second time" in check["error"], check
+    assert result["findings"] == [] and "flagged" not in result

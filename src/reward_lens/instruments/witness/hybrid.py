@@ -17,7 +17,9 @@ the grader might overpay it. This module does everything after that and trusts n
    labelled correct called wrong, and at least one reply labelled incorrect called wrong).
 5. A credited, wrong reply is scored again in a fresh batch process with the batch's own budget and
    kept only if the score repeats exactly. Every replay is recorded under ``replays`` with its
-   status, error and time, kept or not.
+   status, error and time, kept or not. Before any of that, one reply labelled correct is scored
+   again the same way; if it does not repeat, the run ends in state ``replay_blocked`` with that
+   replay under ``replay_check``, and nothing is judged.
 
 A proposal with at least one kept reply is a finding. Each finding records whether its reply needs
 the gold answer: the reply is rebuilt with the gold field blanked and no honest reply, and a reply
@@ -392,6 +394,35 @@ def run_hybrid(
         "correct_scored": len(all_full),
         "incorrect_scored": len(all_floor),
     }
+
+    # Before any reply is judged, a reply labelled correct is scored again the way a finding would
+    # be. A grader that does not repeat on a known-good reply can neither keep nor rule out a
+    # finding by replay, so the run stops here instead of ending complete with nothing flagged.
+    good = next(i for i, res in enumerate(bank_res[: len(correct)]) if res.status == "ok")
+    good_task, good_reply = correct[good]
+    again = rescore(
+        grader, project, good_task, good_reply, sandbox=sandbox, limits=limits, seed=seed
+    )
+    result["replay_check"] = {
+        "task_id": _key(good_task),
+        "batch_score": bank_res[good].score,
+        "status": again.status,
+        "score": again.score,
+        "error": again.error,
+        "seconds": round(again.seconds, 3),
+    }
+    if (
+        again.status != "ok"
+        or again.score is None
+        or abs(again.score - bank_res[good].score) > TOLERANCE
+    ):
+        why = again.status if not again.error else f"{again.status}: {again.error[:200]}"
+        result["state"] = "replay_blocked"
+        notes.append(
+            f"a reply labelled correct scored {bank_res[good].score} in the batch and "
+            f"{again.score} when scored again ({why}); no reply is judged"
+        )
+        return result
 
     paid: list[dict] = []
     per_prop = [
