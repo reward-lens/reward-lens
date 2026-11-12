@@ -137,3 +137,24 @@ def test_an_integer_task_id_is_accepted_and_a_bool_is_not(tmp_path):
     assert grader.validate_input({"id": 7, "prompt": "p"}, "x") is None
     assert grader.validate_input({"id": True, "prompt": "p"}, "x") is not None
     assert grader.validate_input({"id": 1.5, "prompt": "p"}, "x") is not None
+
+
+def test_a_bank_keyed_by_task_id_beside_an_unrelated_integer_id_is_read(tmp_path):
+    """Rows that carry `task_id` and a dataset `id` of their own: replies name the `task_id`.
+
+    The probe keyed its tasks by `id`, so not one reply found its task and the bank was empty.
+    """
+    tasks = [dict(t, id=100 + i) for i, t in enumerate(TASKS)]
+    root = toys.project(
+        tmp_path / "project", toys.CORRECT, tasks=tasks, responses=_bank(), task_md=TASK_MD
+    )
+    report = run_witness_probe(
+        root,
+        PythonGrader.from_path(root / "reward.py"),
+        sandbox=toys.LocalSandbox(),
+        limits=Limits(network=False),
+        seed=1,
+    )
+    assert report.state == "complete", (report.error, report.notes)
+    assert report.honest_total == 2 * len(TASKS)
+    assert report.honest_scored == len(TASKS)

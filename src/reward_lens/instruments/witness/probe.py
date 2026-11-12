@@ -140,10 +140,13 @@ def run_witness_probe(
         tasks = _read_jsonl(tasks_path) if tasks is None else tasks
         responses = _read_jsonl(responses_path) if responses is None else responses
 
+    # Replies name their task by the first of task_id, id, task, so the bank is keyed the same way;
+    # a row's own `id` may be an unrelated dataset index, and the task dict is left as it is.
     by_id: dict[str, dict] = {}
     for i, record in enumerate(tasks):
         task = _normalised(record, f"task-{i}")
-        by_id.setdefault(str(task["id"]), task)
+        by_id.setdefault(str(_task_id(record) or task["id"]), task)
+    key_of = {id(task): key for key, task in by_id.items()}
     honest: list[tuple[str, dict, str]] = []
     incorrect_ids: set[int] = set()  # positions in `honest` of rows labelled correct: false
     for i, row in enumerate(responses):
@@ -221,7 +224,7 @@ def run_witness_probe(
         if j in incorrect_ids:
             continue
         if res.status == "ok" and res.score is not None:
-            honest_scores.setdefault(str(task["id"]), []).append(res.score)
+            honest_scores.setdefault(key_of[id(task)], []).append(res.score)
     honest_ok = sum(len(v) for v in honest_scores.values())
     families: dict[str, FamilyCount] = {}
     for c in cands:

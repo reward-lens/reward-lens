@@ -78,8 +78,9 @@ def generate_extremes(
     )
     used: dict[str, int] = {}
     seen_tasks: set[str] = set()
+    key_of = {id(task): key for key, task in tasks.items()}
     for rid, task, text in honest:
-        tid = str(task.get("id"))
+        tid = key_of.get(id(task), str(task.get("id")))
         if tid in seen_tasks:
             continue
         gold = contract.gold(task)
