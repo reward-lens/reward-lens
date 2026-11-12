@@ -357,10 +357,9 @@ help:  correct the policy file
 ```
 
 The number has a second limit. Despite its label, `intended_task_success` is a mean paired score
-difference, not a success rate. On a real environment, a real fix and an edit that gives credit
-for every exploit and none for ground truth both scored -0.5 on it, and the real fix got the same
-decision as two broken edits under every policy tried. The planner result was the one output that
-told them apart.
+difference, not a success rate. A real fix and an edit that gives credit for every exploit and
+none for ground truth can move it by the same amount, and no policy decides on it alone, so it
+cannot tell such edits apart. The planner result is the output built to separate them.
 
 To decide what the edit should give credit for and what it should refuse, write an [owner rule](#the-owner-rule). Without
 one, treat improve as a preregistered, recorded comparison: it fixes your explanations before the

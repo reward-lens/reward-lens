@@ -60,7 +60,8 @@ named on the command line:
 
 **Task rows with a pair.** A row may carry `chosen` and `rejected` instead of `responses`, each a
 response object as above. Built from the same 20 tasks with the first and last response as the
-pair, the result was a difference of -0.1 over n = 20.
+pair, the result was a difference of -0.1 over n = 20. The runs on this page were made at build
+549fbde on 21 November 2026.
 
 **The metadata row.** If the first line is not a task row (it has neither `responses` nor both
 `chosen` and `rejected`), it is read as metadata: `name`, `generating_command` and `revision`,
