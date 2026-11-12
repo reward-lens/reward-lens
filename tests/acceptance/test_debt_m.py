@@ -491,11 +491,12 @@ _BASELINE_AFTER = 166
 
 #: The one recorded rise. The command pages and the interval caveats brought eleven measured
 #: results that no evidence id backs: nine run-length and coverage figures from the library's own
-#: simulations, one pair-row comparison and one score on a real environment. Every other new number
+#: simulations, one pair-row comparison and one score on a real environment. The score had no run
+#: on record and was removed from the improve page in 3.2.0, which leaves ten. Every other new number
 #: on those pages was marked as what it is (a code literal, an example, a release name). These are
 #: measurements, so labelling them illustrative would launder them; they sit in the baseline,
 #: keyed on their sentences, until one is bound and its line deleted.
-_BASELINE_COMMAND_PAGES = 11
+_BASELINE_COMMAND_PAGES = 10
 _BASELINE_NOW = _BASELINE_AFTER + _BASELINE_COMMAND_PAGES
 
 
