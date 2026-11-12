@@ -32,7 +32,11 @@ Gemma2, Gemma3 and OLMo2 also normalise each attention and MLP output before add
 
 ## A worked run
 
-On the tiny model the contributions are real but tiny, because a two-layer model barely separates the pair. What matters here is the shape of the output, not the magnitudes.
+On the tiny model the contributions are real but tiny, because a two-layer model barely separates the pair. What matters here is the shape of the output, not the magnitudes. The tiny model is built on the CPU with no download, and it needs the white-box extra:
+
+```console
+$ pip install "reward-lens[white-box]"
+```
 
 ```python
 from reward_lens.signals import from_tiny
@@ -54,11 +58,11 @@ print("mean |contribution|:", round(ev.value["mean_abs_contribution"], 4))
 ```text
 EXPLORATORY invariant
 components: ['embed', 'attn_L0', 'mlp_L0', 'attn_L1', 'mlp_L1']
-dominant per pair: ['attn_L0', 'attn_L0', 'attn_L1', 'attn_L0', 'attn_L0']
-mean |contribution|: 0.0004
+dominant per pair: ['attn_L0', 'attn_L0', 'embed', 'attn_L0', 'attn_L0']
+mean |contribution|: 0.0285
 ```
 
-Note that `dominant_component` is a list, one entry per pair, not a single winner for the batch. That is deliberate: attribution is computed per pair, so the honest summary is "the dominant component was `attn_L0` on four of these five pairs and `attn_L1` on one," not a batch-level average that would blur real per-pair structure. The full dictionary also carries `contributions_chosen`, `contributions_rejected`, and `reward_differential` so you can rebuild the decomposition or sum it back to the margin.
+Note that `dominant_component` is a list, one entry per pair, not a single winner for the batch. That is deliberate: attribution is computed per pair, so the honest summary is "the dominant component was `attn_L0` on four of these five pairs and `embed` on one," not a batch-level average that would blur real per-pair structure. The full dictionary also carries `contributions_chosen`, `contributions_rejected`, and `reward_differential` so you can rebuild the decomposition or sum it back to the margin.
 
 ### On Skywork it is the late MLPs
 
