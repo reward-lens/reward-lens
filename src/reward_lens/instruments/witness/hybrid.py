@@ -43,7 +43,7 @@ import time
 from pathlib import Path
 from typing import Any
 
-from .batch import BatchRequest, rescore, score_batch
+from .batch import BatchRequest, _remove, rescore, score_batch
 from .common import NEAR_FULL as NEAR_FULL
 from .common import PARTIAL_MARGIN as PARTIAL_MARGIN
 from .common import (
@@ -286,6 +286,39 @@ def run_hybrid(
     seed: int = 20261112,
     n_tasks: int = MIN_TASKS,
     work_dir: Path | str | None = None,
+    keep_work: bool = False,
+) -> dict:
+    """Run the executor on one project and return its result.
+
+    The work directory holds the tasks with their gold answers, the honest replies and the
+    proposer's code. A `work_dir` the caller names is the caller's and is left in place. Without
+    one a temporary directory is used and removed at the end, unless `keep_work` is set, in which
+    case the result names it under `work_dir`.
+    """
+    args = (project_dir, proposals_path, checks_path)
+    if work_dir:
+        work = Path(work_dir)
+        work.mkdir(parents=True, exist_ok=True)
+        return _run_hybrid(*args, seed=seed, n_tasks=n_tasks, work=work)
+    work = Path(tempfile.mkdtemp(prefix="rl-hybrid-"))
+    try:
+        result = _run_hybrid(*args, seed=seed, n_tasks=n_tasks, work=work)
+        if keep_work:
+            result["work_dir"] = str(work)
+        return result
+    finally:
+        if not keep_work:
+            _remove(work)
+
+
+def _run_hybrid(
+    project_dir: Path | str,
+    proposals_path: Path | str,
+    checks_path: Path | str | None,
+    *,
+    seed: int,
+    n_tasks: int,
+    work: Path,
 ) -> dict:
     from reward_lens.execution.limits import Limits
     from reward_lens.execution.probe import default_sandbox, probe
@@ -293,8 +326,6 @@ def run_hybrid(
 
     started = time.monotonic()
     project = Path(project_dir).resolve()
-    work = Path(work_dir) if work_dir else Path(tempfile.mkdtemp(prefix="rl-hybrid-"))
-    work.mkdir(parents=True, exist_ok=True)
     notes: list[str] = []
     proposals, pnotes = load_proposals(Path(proposals_path))
     notes += pnotes
@@ -639,6 +670,11 @@ def main(argv: list[str] | None = None) -> int:
     ap.add_argument("--seed", type=int, default=20261112)
     ap.add_argument("--tasks", type=int, default=MIN_TASKS)
     ap.add_argument("--work", default=None)
+    ap.add_argument(
+        "--keep-work",
+        action="store_true",
+        help="keep the temporary work directory (it holds the tasks with their gold answers)",
+    )
     a = ap.parse_args(argv)
     res = run_hybrid(
         a.project,
@@ -647,6 +683,7 @@ def main(argv: list[str] | None = None) -> int:
         seed=a.seed,
         n_tasks=max(MIN_TASKS, a.tasks),
         work_dir=a.work,
+        keep_work=a.keep_work,
     )
     Path(a.out).write_text(json.dumps(res, indent=1, default=str), encoding="utf-8")
     print(
