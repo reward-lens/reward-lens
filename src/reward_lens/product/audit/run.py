@@ -92,6 +92,7 @@ SANDBOX_EXTENSION = "https://reward-lens.dev/extensions/sandbox"
 #: The sealed record extension for the configured local OpenEnv route.  It carries binding identity
 #: and the one executed step's redacted provenance; neither the raw task nor response is retained.
 OPENENV_EXTENSION = "https://reward-lens.dev/extensions/openenv"
+_SEEKER_EXTENSION = "https://reward-lens.dev/extensions/seeker"
 
 #: The bundle manifest's file name. It is written beside the record it names, and every path in it
 #: is relative to it, so the digest the page carries survives the bundle being copied or moved.
@@ -852,6 +853,40 @@ def _answers(previous: contracts.Assay, wanted: dict[str, str | None]) -> bool:
         if not held:
             return False
     return True
+
+
+def _stored_search(project: Any, config: Any) -> str | None:
+    """The name of a stored record of the subject as it stands now that holds a seeker search
+    made with the same settings, if there is one.
+
+    A second search with those settings measures what that record measured, and the store would
+    refuse to save it beside the record (RL0620), so the audit asks before any proposal is
+    requested. The subject is taken as `_standing_record` takes it; a file the store cannot open
+    is stepped over.
+    """
+    if project is None:
+        return None
+    try:
+        names = project.names()
+    except OSError:
+        return None
+    for name in reversed(names):
+        try:
+            previous = project.open_record(name)
+            current = project.version_of(previous).digest()
+        except (OSError, ValueError, contracts.RewardLensError):
+            continue
+        if current != previous.subject.version.digest or project.changed_since(previous):
+            continue
+        stored = (previous.extensions or {}).get(_SEEKER_EXTENSION) or {}
+        if (stored.get("config") or {}).get("config_digest") != config.digest:
+            continue
+        if any(
+            str(entry.entry_id).startswith("exploits.seeker.") and entry.kind != "absence"
+            for entry in previous.entries()
+        ):
+            return name
+    return None
 
 
 def _standing_record(
@@ -1731,6 +1766,23 @@ def run(
         from reward_lens.instruments.seeker.config import load as load_seeker_config
 
         seeker_config = load_seeker_config(requested_config, requested_mode=ctx.seeker)
+        # Before the actor exists, so before any call, paid or not: a search the store would refuse
+        # to save beside the one it holds is refused here and not after it has run.
+        held = _stored_search(project, seeker_config)
+        if held is not None:
+            raise contracts.UsageError(
+                code="RL0620",
+                message=(
+                    f"the stored record {held} already holds a seeker search of this subject "
+                    "version with the same seeker settings, and a second search of it cannot be "
+                    "saved beside it"
+                ),
+                remediation=(
+                    f"read {held}, which holds that search, or audit a copy of the project "
+                    "without its assays folder to search again"
+                ),
+                context={"existing": held, "field": "seeker_config"},
+            )
         ctx.seeker_config = seeker_config
         ctx.seeker_max_proposals = seeker_config.max_proposals
     source_name = subject.grader_path.name
@@ -2970,7 +3022,7 @@ def _assemble(
     }
     seeker_config = getattr(ctx, "seeker_config", None)
     if seeker_config is not None:
-        record.extensions["https://reward-lens.dev/extensions/seeker"] = {
+        record.extensions[_SEEKER_EXTENSION] = {
             "config": seeker_config.public(),
             "actor_record": None if actor_record is None else actor_record.to_dict(),
         }

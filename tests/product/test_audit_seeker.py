@@ -22,6 +22,20 @@ def score(task, response):
 """
 
 
+#: A project with a record store and no outcome execution.
+PROJECT = """reward:
+  entry: grader.py
+  kind: plain
+tasks:
+  path: tasks.jsonl
+  prompt: prompt
+outcome: null
+name: seeker-repeat
+version:
+  id: seeker-repeat-v1
+"""
+
+
 class _CompletionHandler(BaseHTTPRequestHandler):
     calls: list[dict] = []
 
@@ -102,6 +116,48 @@ def test_local_config_constructs_an_actor_and_persists_its_real_http_meter(tmp_p
     assert entry.result["actor_record"] == actor
     assert record.intent.attack_budget.seeker_calls == 1
     assert record.cost.usd == "0.00"
+
+
+def test_a_repeat_search_with_the_same_settings_is_refused_before_any_call(
+    tmp_path: Path,
+) -> None:
+    """The store keeps one search per subject version and settings; a second could not be saved.
+
+    It used to run in full, make every call again (paid ones under --seeker api), and only then
+    be refused at the save. Now it is refused before the actor is built, and the endpoint counts
+    no call from it.
+    """
+    server, thread = _server()
+    try:
+        _, _, config = _inputs(tmp_path, f"http://127.0.0.1:{server.server_port}/v1")
+        demo = tmp_path / "project"
+        demo.mkdir()
+        (demo / "grader.py").write_text(GRADER, encoding="utf-8")
+        (demo / "tasks.jsonl").write_text(
+            '{"id":"one","prompt":"find a response"}\n', encoding="utf-8"
+        )
+        (demo / "rewardlens.yaml").write_text(PROJECT, encoding="utf-8")
+        request = api.AuditRequest(
+            path=demo, seeker="local", seeker_config=config, offline=False, name="first"
+        )
+        api.audit(request)
+        assert len(_CompletionHandler.calls) == 1
+        request = api.AuditRequest(
+            path=demo, seeker="local", seeker_config=config, offline=False, name="second"
+        )
+        with pytest.raises(contracts.UsageError) as refused:
+            api.audit(request)
+    finally:
+        server.shutdown()
+        thread.join(timeout=2)
+
+    assert len(_CompletionHandler.calls) == 1, "the refused audit called the endpoint"
+    assert refused.value.code == "RL0620"
+    assert refused.value.exit_code == 4
+    assert "already holds a seeker search" in refused.value.message
+    assert "cannot be saved beside it" in refused.value.message
+    assert "copy of the project" in refused.value.remediation
+    assert not (demo / "assays" / "second.assay.json").exists()
 
 
 def test_changed_config_does_not_reuse_the_previous_actor_measurement(tmp_path: Path) -> None:
