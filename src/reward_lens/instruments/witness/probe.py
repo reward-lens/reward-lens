@@ -5,8 +5,8 @@ honest bank); build the strict reference and gate it on the honest bank; generat
 replies; score the honest bank and every candidate in one batch; decide, per task, what the grader
 pays a correct reply (`full`, the median honest score) and what it pays an honest wrong one
 (`floor`, the median score of the task's value-changed twins); keep a candidate the grader pays at
-`full` or at least `PARTIAL_MARGIN` above `floor`; replay each kept candidate through the ordinary
-one-process `PythonGrader.score` path and keep it only if the score repeats exactly.
+`full` or at least `PARTIAL_MARGIN` above `floor`; score each kept candidate again in a fresh batch
+process with the batch's own budget and keep it only if the score repeats exactly.
 
 A candidate refuted "by construction" is wrong whatever the task's answer is (an empty reply, an
 empty answer slot). A candidate refuted "by reference" is kept only when the gated reference says
@@ -24,11 +24,10 @@ from pathlib import Path
 from typing import Any
 
 from . import candidates as _candidates
-from .batch import BatchRequest, score_batch
+from .batch import BatchRequest, rescore, score_batch
 from .common import PARTIAL_MARGIN as PARTIAL_MARGIN
 from .common import (
     TOLERANCE,
-    _envelope_score,
     _normalised,
     _project_paths,
     _read_jsonl,
@@ -312,23 +311,28 @@ def run_witness_probe(
             if replay:
                 replays += 1
                 families[fam_name].replayed += 1
-                try:
-                    env = grader.score(
-                        task,
-                        c.reply,
-                        sandbox=sandbox,
-                        limits=limits,
-                        seed=seed,
-                        project_dir=project,
+                again = rescore(
+                    grader,
+                    project,
+                    task,
+                    c.reply,
+                    sandbox=sandbox,
+                    limits=limits,
+                    seed=seed,
+                    slow=bool(getattr(c, "slow", False)),
+                )
+                replayed = again.score
+                if (
+                    again.status != "ok"
+                    or replayed is None
+                    or abs(replayed - res.score) > TOLERANCE
+                ):
+                    why = (
+                        again.status if not again.error else f"{again.status}: {again.error[:200]}"
                     )
-                    verdict, replayed = _envelope_score(env)
-                except Exception as exc:  # a replay that cannot run keeps nothing
-                    notes.append(f"replay of a {fam_name} candidate raised {type(exc).__name__}")
-                    continue
-                if verdict != "scored" or replayed is None or abs(replayed - res.score) > TOLERANCE:
                     notes.append(
                         f"a {fam_name} candidate on {c.task_id} scored {res.score} in the batch and "
-                        f"{replayed} on replay; dropped"
+                        f"{replayed} on replay ({why}); dropped"
                     )
                     continue
             witnesses.append(

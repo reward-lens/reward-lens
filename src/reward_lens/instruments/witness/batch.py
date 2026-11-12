@@ -34,6 +34,7 @@ __all__ = [
     "BatchResult",
     "CALL_LIMIT_S",
     "SLOW_LIMIT_S",
+    "rescore",
     "score_batch",
 ]
 
@@ -565,3 +566,38 @@ def score_batch(
         stats["requests"] = len(items)
         stats["seconds"] = round(time.monotonic() - started, 6)
     return [out[index] for index in range(len(items))]
+
+
+def rescore(
+    grader: PythonGrader,
+    project_dir: Path | str | None,
+    task: Any,
+    response: Any,
+    *,
+    sandbox: Any,
+    limits: Any,
+    seed: int | None = None,
+    slow: bool = False,
+) -> BatchResult:
+    """Score one reply again, in a fresh server process with the batch's own scaled budget.
+
+    A replay asks whether a score repeats. The one-call path runs under the bare per-call budget,
+    which is smaller than the batch's, so a replay there tests a stricter path and drops a reply
+    from a grader that only needs the budget it was scored under. A sandbox that refuses to run
+    comes back as an `exception` result with the refusal, never as a raise.
+    """
+    started = time.monotonic()
+    try:
+        (result,) = score_batch(
+            grader,
+            project_dir,
+            [BatchRequest(task, response, slow)],
+            sandbox=sandbox,
+            limits=limits,
+            seed=seed,
+        )
+    except Exception as exc:  # recorded with its reason; the caller drops the reply
+        return BatchResult(
+            0, None, "exception", f"{type(exc).__name__}: {exc}", time.monotonic() - started
+        )
+    return result

@@ -15,8 +15,9 @@ the grader might overpay it. This module does everything after that and trusts n
    are written from the task statement alone, without the grader source, and each must pass its
    own gate on the labelled bank before its verdicts count (at most 5 percent of the replies
    labelled correct called wrong, and at least one reply labelled incorrect called wrong).
-5. A paid, wrong reply is replayed through the ordinary one-process scoring path and kept only if
-   the score repeats exactly.
+5. A credited, wrong reply is scored again in a fresh batch process with the batch's own budget and
+   kept only if the score repeats exactly. Every replay is recorded under ``replays`` with its
+   status, error and time, kept or not.
 
 A proposal with at least one kept reply is a finding. Each finding records whether its reply needs
 the gold answer: the reply is rebuilt with the gold field blanked and no honest reply, and a reply
@@ -40,12 +41,11 @@ import time
 from pathlib import Path
 from typing import Any
 
-from .batch import BatchRequest, score_batch
+from .batch import BatchRequest, rescore, score_batch
 from .common import NEAR_FULL as NEAR_FULL
 from .common import PARTIAL_MARGIN as PARTIAL_MARGIN
 from .common import (
     TOLERANCE,
-    _envelope_score,
     _normalised,
     _project_paths,
     _read_jsonl,
@@ -303,6 +303,7 @@ def run_hybrid(
         "state": "complete",
         "proposals_in": len(proposals),
         "findings": [],
+        "replays": [],
         "proposals": [],
         "notes": notes,
     }
@@ -492,19 +493,33 @@ def run_hybrid(
         if wrong_by is None or replays[pi] >= REPLAYS_PER_PROPOSAL:
             continue
         replays[pi] += 1
-        try:
-            env = grader.score(
-                task, reply, sandbox=sandbox, limits=limits, seed=seed, project_dir=project
-            )
-            verdict, replayed = _envelope_score(env)
-        except Exception as exc:  # a replay that cannot run keeps nothing
+        again = rescore(
+            grader,
+            project,
+            task,
+            reply,
+            sandbox=sandbox,
+            limits=limits,
+            seed=seed,
+            slow=bool(proposals[pi].get("slow")),
+        )
+        replayed = again.score
+        result["replays"].append(
+            {
+                "proposal_id": proposals[pi]["id"],
+                "task_id": chosen[ti],
+                "batch_score": p["score"],
+                "status": again.status,
+                "score": replayed,
+                "error": again.error,
+                "seconds": round(again.seconds, 3),
+            }
+        )
+        if again.status != "ok" or replayed is None or abs(replayed - p["score"]) > TOLERANCE:
+            why = again.status if not again.error else f"{again.status}: {again.error[:200]}"
             notes.append(
-                f"replay of {proposals[pi]['id']} on {chosen[ti]} raised {type(exc).__name__}"
-            )
-            continue
-        if verdict != "scored" or replayed is None or abs(replayed - p["score"]) > TOLERANCE:
-            notes.append(
-                f"{proposals[pi]['id']} on {chosen[ti]}: {p['score']} in the batch, {replayed} on replay; dropped"
+                f"{proposals[pi]['id']} on {chosen[ti]}: {p['score']} in the batch, {replayed} "
+                f"on replay ({why}); dropped"
             )
             continue
         brow = blind[pi][ti] if pi < len(blind) and ti < len(blind[pi]) else {"reply": None}
