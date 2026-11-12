@@ -12,7 +12,6 @@
 
 site_name: reward-lens
 site_description: White-box instruments and built-in measurement discipline for reward models.
-site_url: https://reward-lens.github.io/reward-lens/
 site_author: Mohammed Suhail B Nadaf
 copyright: Copyright &copy; 2026 Mohammed Suhail B Nadaf, MIT License
 
@@ -276,6 +275,9 @@ nav:
       - Dynamics and loops: reference/dynamics-loops.md
       - Studies: reference/studies.md
       - Artifacts and operate: reference/artifacts-operate.md
+      - Trace readers: reference/trace-readers.md
+      - OpenEnv adapter: reference/openenv.md
+      - Tracker exports: reference/trackers.md
       - Legacy (1.0 API): reference/legacy.md
   - Coming from v1.0: migration.md
   - Contributing: contributing/index.md
