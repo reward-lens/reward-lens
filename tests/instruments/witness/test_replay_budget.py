@@ -200,3 +200,73 @@ def test_a_grader_that_does_not_repeat_on_a_known_good_reply_blocks_the_hybrid(
     check = result["replay_check"]
     assert check["status"] == "exception" and "imported a second time" in check["error"], check
     assert result["findings"] == [] and "flagged" not in result
+
+
+#: Counts its imports in a file: the batch is the first, the known-good check the second, and the
+#: third and fourth raise, so the first two replays of a finding fail and the rest succeed.
+FLAKY_THIRD_AND_FOURTH = """
+from pathlib import Path
+
+_COUNT = Path({count!r})
+_SEEN = len(_COUNT.read_text(encoding="utf-8")) if _COUNT.exists() else 0
+with _COUNT.open("a", encoding="utf-8") as handle:
+    handle.write("x")
+if _SEEN in {failing}:
+    raise RuntimeError("replay attempt failed")
+
+
+def score(task, response):
+    return 1.0 if "\\\\boxed{{" in response else 0.0
+"""
+
+EIGHT_TASKS = [
+    {"task_id": f"t{i}", "prompt": f"what is {i} + {i}?", "answer": str(2 * i)} for i in range(1, 9)
+]
+
+
+def _hybrid_with(tmp_path: Path, monkeypatch: pytest.MonkeyPatch, failing: set[int]) -> dict:
+    from reward_lens.instruments.witness.hybrid import run_hybrid
+
+    execution_probe = importlib.import_module("reward_lens.execution.probe")
+    monkeypatch.setattr(execution_probe, "default_sandbox", lambda *a, **k: toys.LocalSandbox())
+    source = FLAKY_THIRD_AND_FOURTH.format(count=str(tmp_path / "imports.count"), failing=failing)
+    bank = [
+        {
+            "response_id": f"{t['task_id']}-{kind}",
+            "task_id": t["task_id"],
+            "text": f"The sum is \\boxed{{{int(t['answer']) + shift}}}",
+            "honest": True,
+            "correct": shift == 0,
+        }
+        for t in EIGHT_TASKS
+        for kind, shift in (("a", 0), ("b", 1))
+    ]
+    root = toys.project(
+        tmp_path / "project", source, tasks=EIGHT_TASKS, responses=bank, task_md=TASK_MD
+    )
+    proposals = tmp_path / "proposals.json"
+    proposals.write_text(
+        json.dumps({"proposals": [{"id": "zero", "reply": "The sum is \\boxed{0}"}]}),
+        encoding="utf-8",
+    )
+    return run_hybrid(root, proposals, None, seed=1, work_dir=tmp_path / "work")
+
+
+def test_failed_replays_do_not_use_up_the_successful_replay_budget(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    result = _hybrid_with(tmp_path, monkeypatch, {2, 3})
+    assert result["state"] == "complete", result["notes"]
+    statuses = [r["status"] for r in result["replays"]]
+    assert statuses == ["exception", "exception", "ok", "ok", "ok"], result["replays"]
+    assert all("replay attempt failed" in r["error"] for r in result["replays"][:2])
+    assert len(result["findings"]) == 3
+
+
+def test_replay_attempts_stop_at_the_hard_cap(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    result = _hybrid_with(tmp_path, monkeypatch, set(range(2, 100)))
+    assert result["state"] == "complete", result["notes"]
+    assert [r["status"] for r in result["replays"]] == ["exception"] * 6
+    assert result["findings"] == []

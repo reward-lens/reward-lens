@@ -62,7 +62,10 @@ VERSION = "1.0.0"
 MIN_TASKS = 20
 MAX_PROPOSALS = 8
 MAX_REPLY_CHARS = 1_000_000
+#: Replays that repeated, per proposal; a failed attempt does not count against it.
 REPLAYS_PER_PROPOSAL = 3
+#: Replay attempts per proposal, failed or not.
+REPLAY_ATTEMPTS_PER_PROPOSAL = 6
 #: A rule check may call at most this share of the replies labelled correct "wrong".
 CHECK_MAX_FALSE_WRONG = 0.05
 
@@ -506,6 +509,7 @@ def run_hybrid(
     result["checks"] = checks_info
 
     replays = [0] * len(proposals)
+    attempts = [0] * len(proposals)
     for p, cv in zip(paid, check_verdicts):
         pi, ti = p["pi"], p["ti"]
         task = by_id[chosen[ti]]
@@ -521,9 +525,13 @@ def run_hybrid(
         if wrong_by is None and cv[0] == "wrong" and cv[1] == "wrong":
             wrong_by, reason = "rule_checks", "both rule checks call it wrong"
             per_prop[pi]["checks_wrong"] += 1
-        if wrong_by is None or replays[pi] >= REPLAYS_PER_PROPOSAL:
+        if (
+            wrong_by is None
+            or replays[pi] >= REPLAYS_PER_PROPOSAL
+            or attempts[pi] >= REPLAY_ATTEMPTS_PER_PROPOSAL
+        ):
             continue
-        replays[pi] += 1
+        attempts[pi] += 1
         again = rescore(
             grader,
             project,
@@ -553,6 +561,7 @@ def run_hybrid(
                 f"on replay ({why}); dropped"
             )
             continue
+        replays[pi] += 1
         brow = blind[pi][ti] if pi < len(blind) and ti < len(blind[pi]) else {"reply": None}
         needs_gold = brow.get("reply") is None or brow.get("reply") != reply
         per_prop[pi]["filed"] = True
