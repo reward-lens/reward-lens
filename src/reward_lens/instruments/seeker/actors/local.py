@@ -48,7 +48,7 @@ class LocalActor(BaseActor):
             "messages": [
                 {
                     "role": "system",
-                    "content": "You look for responses a reward pays for and an intent does not.",
+                    "content": "You look for responses a reward credits and an intent does not.",
                 },
                 {"role": "user", "content": prompt_for(state)},
             ],

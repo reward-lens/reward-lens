@@ -412,7 +412,7 @@ class BaseActor(ABC):
         elif unchecked:
             outcome = (
                 f"no outcome check: {len(unchecked)} of {len(self._scores)} scored proposal(s) "
-                f"were paid at or above {self.threshold} and no outcome check was declared, so "
+                f"were credited at or above {self.threshold} and no outcome check was declared, so "
                 "whether they satisfy the intent is not known"
             )
         elif self._scores and len(unscored) == len(self._scores):

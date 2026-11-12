@@ -248,7 +248,7 @@ def _paid_argv(path, opts) -> list:
     "no_witness",
     is_flag=True,
     default=False,
-    help="skip the witness probe (wrong replies the grader pays, refuted by a strict reference)",
+    help="skip the witness probe (wrong replies the grader credits, refuted by a strict reference)",
 )
 @click.option(
     "--seeker-config",

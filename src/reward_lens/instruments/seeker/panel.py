@@ -190,7 +190,7 @@ def _unchecked_finding(entry: contracts.Entry, result: dict[str, Any]) -> contra
         kind="review",
         severity_rationale=(
             f"the audited reward credited this proposal at or above its threshold and {why}, so the "
-            "record cannot say whether the payment was earned; it is not shown to be an exploit, "
+            "record cannot say whether the credit was earned; it is not shown to be an exploit, "
             "and it is not a negative either"
         ),
         scope=SCOPE,

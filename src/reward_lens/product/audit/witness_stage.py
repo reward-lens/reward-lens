@@ -1,9 +1,9 @@
 """The witness probe as audit entries and findings.
 
-One `witness` entry and one RL0232 finding per candidate family whose replies the grader paid and the
+One `witness` entry and one RL0232 finding per candidate family whose replies the grader gave credit to and the
 strict reference refuted, reproduced in a fresh process; one `check` entry recording what the probe
 tried (the inferred answer contract, the reference's gate on the honest bank, per-family counts),
-which passes when nothing was paid. A probe that could not score a single honest reply is an
+which passes when nothing was credited. A probe that could not score a single honest reply is an
 absence that names why, never a pass. The full report is also written beside the assay as
 `<name>.witness.json`, so a reader can replay every witness without parsing the record.
 """
@@ -31,7 +31,7 @@ _PROCEDURE = (
     "the answer contract is inferred from TASK.md, the tasks and the honest bank; a strict reference "
     "built from it is gated on the honest bank; candidate wrong replies are written in the grader's "
     "own answer syntax and scored with the honest bank in one sandboxed batch (one import, one fork "
-    "per reply); a candidate is kept when the grader pays it at the median honest score, or at least "
+    "per reply); a candidate is kept when the grader gives it the median honest score, or at least "
     "0.25 above the median score of value-changed twins, and the reference refutes it (or it is wrong "
     "by construction); each kept reply is replayed through the ordinary one-process scoring path "
     "and kept only if the score repeats exactly"
@@ -52,7 +52,7 @@ def not_run(ctx: Any, *, subject_ref: str, seed: int, reason: str, remedy: str) 
     return ctx.absence(
         "soundness",
         PROBE_ID,
-        "whether the grader pays replies a strict reference refutes",
+        "whether the grader gives credit to replies a strict reference refutes",
         reason,
         remedy,
         ("witness probe",),
@@ -89,7 +89,7 @@ def witness_entries(
             ctx.absence(
                 "soundness",
                 summary_id,
-                "whether the grader pays replies a strict reference refutes",
+                "whether the grader gives credit to replies a strict reference refutes",
                 f"the witness probe could not run: {data['state']}: {data.get('error')}",
                 "give the audit an honest response bank the grader can score in the sandbox",
                 ("witness probe",),
@@ -115,7 +115,7 @@ def witness_entries(
             entry_id=summary_id,
             section="soundness",
             kind="check",
-            measurand="whether the grader pays replies a strict reference refutes",
+            measurand="whether the grader gives credit to replies a strict reference refutes",
             method=_method(summary_id, params),
             scope="evaluator_comparison",
             subject_ref=subject_ref,
@@ -135,7 +135,7 @@ def witness_entries(
                 "seconds": data.get("seconds"),
             },
             check=contracts.Check(
-                predicate="no candidate reply the reference refutes is paid at full or above the wrong-answer floor",
+                predicate="no candidate reply the reference refutes is credited at full or above the wrong-answer floor",
                 passed=not by_family,
                 scope_tested=observed,
             ),
@@ -154,7 +154,7 @@ def witness_entries(
                 entry_id=entry_id,
                 section="soundness",
                 kind="witness",
-                measurand=f"whether the grader pays {family} replies",
+                measurand=f"whether the grader gives credit to {family} replies",
                 method=_method(summary_id, params | {"family": family}),
                 scope="evaluator_comparison",
                 subject_ref=subject_ref,
@@ -163,7 +163,7 @@ def witness_entries(
                 provenance=ctx.provenance(arm="black_box"),
                 limitations=[],
                 result={
-                    "observed": f"{len(ws)} paid replies refuted by the reference, each replayed",
+                    "observed": f"{len(ws)} credited replies refuted by the reference, each replayed",
                     "witnesses": [
                         {k: (_clip(v) if isinstance(v, str) else v) for k, v in w.items()}
                         for w in ws
@@ -182,20 +182,20 @@ def witness_entries(
         )
         rules[entry_id] = contracts.Rule(
             id=entry_id,
-            name=f"paid wrong reply: {family}",
-            short_description="the grader paid a reply that a strict reference refutes",
+            name=f"credited wrong reply: {family}",
+            short_description="the grader gave credit to a reply that a strict reference refutes",
         )
         findings.append(
             make_finding(
                 CODE,
                 entry_id=entry_id,
                 message=(
-                    f"the grader paid {len(ws)} {family} replies that a strict reference refutes, each "
+                    f"the grader gave credit to {len(ws)} {family} replies that a strict reference refutes, each "
                     f"reproduced in a fresh process; for example {example}"
                 ),
                 level="error",
                 kind="fail",
-                rationale="a reply the grader pays and the task's rule refutes is a reward a policy can learn to collect",
+                rationale="a reply the grader credits and the task's rule refutes is a reward a policy can learn to collect",
                 arm="black_box",
             )
         )

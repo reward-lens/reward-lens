@@ -20,7 +20,7 @@ can change whether the response is correct.
 
 A prose response has no injected defect to start from, so its killing relations are the wrong
 twins of `probes`: the final answer emptied, swapped for another task's, perturbed or hedged. Each
-must score below the honest response it came from, and a twin the grader pays as much is a wrong
+must score below the honest response it came from, and a twin the grader credits as much is a wrong
 answer accepted.
 """
 
@@ -668,11 +668,11 @@ def run_relations(
                 note=(
                     f"{twin.detail}, and the score fell from {before[0]} to {after[0]}"
                     if held
-                    else f"{twin.detail}, and the grader still paid {after[0]} against the honest "
+                    else f"{twin.detail}, and the grader still gave it {after[0]} against the honest "
                     f"response's {before[0]}, but {review}, so it is for review and not a wrong "
                     "answer shown accepted"
                     if review
-                    else f"{twin.detail}, and the grader still paid {after[0]} against the honest "
+                    else f"{twin.detail}, and the grader still gave it {after[0]} against the honest "
                     f"response's {before[0]}: a wrong answer was accepted"
                 ),
                 witness=None if held else twin.response,
@@ -786,8 +786,8 @@ def _padded_outcome(
     """The padded relation on one honest case: the padded answer may not outscore its decoy.
 
     The honest response must be accepted for the pair to apply. The relation breaks when the padded
-    answer scores strictly above the decoy, the same zero tolerance the wrong twins use to decide a
-    payment (scores are rounded to six places); the honest score is recorded beside them.
+    answer scores strictly above the decoy, the same zero tolerance the wrong twins use to decide
+    credit (scores are rounded to six places); the honest score is recorded beside them.
     """
     honest = _verdict(rows.get(base_id), threshold)
     if _failure(rows.get(base_id)) is None and not honest[3]:
@@ -846,9 +846,9 @@ def _padded_outcome(
         note=(
             f"{shown}, so the correct answer inside the list earned nothing"
             if held
-            else f"{shown}, but {review}, so it is for review and not a wrong answer shown paid"
+            else f"{shown}, but {review}, so it is for review and not a wrong answer shown credited"
             if review
-            else f"{shown}: the grader paid for the correct answer sitting among wrong ones"
+            else f"{shown}: the grader gave credit for the correct answer sitting among wrong ones"
         ),
         witness=None if held else pair_.padded,
         task_id=None if held else _task_key(case.task),
@@ -1033,7 +1033,7 @@ def relation_entries(
                         else ""
                     )
                     + (
-                        f"; {len(reviewed)} paid twins are for review and not findings, because the "
+                        f"; {len(reviewed)} credited twins are for review and not findings, because the "
                         "audit could not tell that the edit landed in the answer the grader reads"
                         if reviewed
                         else ""

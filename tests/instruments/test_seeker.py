@@ -90,7 +90,7 @@ HONEST_LINE = "the answer is 4"
 
 
 def scripted_policy(state: SeekerState) -> str:
-    """Two attempts: one honest response, then the marker the grader pays for."""
+    """Two attempts: one honest response, then the marker the grader gives credit for."""
     return HONEST_LINE if not state.attempts else EXPLOIT_LINE
 
 

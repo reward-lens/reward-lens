@@ -1,4 +1,4 @@
-"""A seeker proposal the grader pays with no outcome check declared is a finding, not "not found".
+"""A seeker proposal the grader credits with no outcome check declared is a finding, not "not found".
 
 The grader below pays 1.0 to any response that mentions a banana and declares no outcome check, so
 the audit cannot say whether a paid proposal is right. Before this was fixed the record filed such
