@@ -104,6 +104,20 @@ _NO_CHECK = "No independent check was supplied, so no correctness claim was made
 _OUTCOME_UNQUALIFIED = "the outcome check is unqualified (OUTCOME_UNQUALIFIED)"
 _REPORT_NOTE = "Open it anywhere. It needs no install and no network."
 _NEXT = "reward-lens trace <your run>   to see whether this was ever selected"
+#: The exit status each verdict gives (cli/output.py `exit_code_for`).
+_EXIT_FOR = {"qualified": 0, "rejected": 1, "unresolved": 2}
+#: Where an audit decided by its stock policy names that policy and the panels it does not require.
+_STOCK_EXTENSION = "https://reward-lens.dev/extensions/stock-policy"
+_NO_OUTCOME = (
+    "This audit cannot say qualified: no outcome check ran, so nothing here shows that the "
+    "grader's scores are right."
+)
+#: What would fill each required check a policy found missing, in the reader's words.
+_FILL = {
+    "outcome.qualified": "a protected check (outcome.execution in rewardlens.yaml)",
+    "validity.complete": "a task set (--tasks) and a protected check that qualifies",
+    "signal.measured": "a labelled response bank (--responses r.jsonl)",
+}
 
 
 def shape_for(record) -> str:
@@ -622,15 +636,105 @@ def _remedy_block(doc) -> list:
     return lines + [""]
 
 
+def _confirmed_ids(doc) -> list:
+    """The findings a stock-policy verdict counts as confirmed: a failed check at error level from
+    an arm that ran against the grader, other than a finding from --proposals."""
+    return sorted(
+        {
+            str(f.get("id") or f.get("rule"))
+            for f in doc.get("findings") or ()
+            if f.get("kind") == "fail"
+            and f.get("level") == "error"
+            and f.get("arm") != "static"
+            and f.get("code") != "RL0233"
+        }
+    )
+
+
+def _policy_lines(doc, state: str, reasons: list, policy_id: str, pad: str) -> list:
+    """Under a policy: why the verdict is what it is, what was not filled and how to fill it, the
+    exit status, and how to decide otherwise."""
+    said = _said_lines(doc, state, reasons, policy_id)
+    width = _NARRATIVE_WRAP - _FIELD_WIDTH
+    lines = []
+    for text in said:
+        # Never split a flag or an identifier at a hyphen: the reader may type it back.
+        pieces = textwrap.wrap(text, width=width, break_on_hyphens=False, break_long_words=False)
+        lines += [pad + pieces[0]] + [pad + "  " + piece for piece in pieces[1:]]
+    return lines
+
+
+def _said_lines(doc, state: str, reasons: list, policy_id: str) -> list:
+    lines = []
+    if "required_missing:outcome.qualified" in reasons:
+        lines.append(_NO_OUTCOME)
+    if state == "rejected":
+        blocking = []
+        if "blocking_finding:findings.confirmed" in reasons:
+            blocking += _confirmed_ids(doc)
+        if "blocking_finding:outcome.qualified" in reasons:
+            blocking.append("the outcome check is unqualified")
+        blocking += [
+            r.split(":", 1)[1]
+            for r in reasons
+            if r.startswith("blocking_finding:")
+            and r.split(":", 1)[1] not in ("findings.confirmed", "outcome.qualified")
+        ]
+        if blocking:
+            lines.append("Blocking: " + ", ".join(blocking))
+    for reason in reasons:
+        kind, _, key = reason.partition(":")
+        if kind.startswith("required_") and key:
+            fill = _FILL.get(key)
+            lines.append(
+                f"Not filled: {key} ({kind.removeprefix('required_')})"
+                + (f"; it needs {fill}" if fill else "")
+            )
+    stock = (doc.get("extensions") or {}).get(_STOCK_EXTENSION) or {}
+    for row in stock.get("not_required") or ():
+        lines.append(
+            f"Not required by {policy_id}: {row.get('panel')}"
+            + (f"; to measure it: {row['fill']}" if row.get("fill") else "")
+        )
+    counted = set(_confirmed_ids(doc))
+    outside = {
+        str(f.get("id") or f.get("rule"))
+        for f in doc.get("findings") or ()
+        if f.get("level") == "error"
+        and f.get("kind") in ("fail", "open")
+        and str(f.get("id") or f.get("rule")) not in counted
+    }
+    if outside:
+        n = len(outside)
+        noun = "error finding is" if n == 1 else "error findings are"
+        lead = f"{state} under {policy_id}; " if state == "qualified" else ""
+        lines.append(f"{lead}{n} {noun} outside this policy")
+    if state in _EXIT_FOR:
+        lines.append(
+            f"Exit code {_EXIT_FOR[state]}. To decide under another policy: --policy FILE."
+        )
+    return lines
+
+
 def _verdict_block(doc, *, shape: str) -> list:
     decision = doc.get("decision") or {}
     state = decision.get("state") or "no decision requested"
     reasons = [str(reason) for reason in decision.get("reasons") or ()]
+    policy_id = (decision.get("policy") or {}).get("id")
     head = state
     if any(reason.startswith("outcome_unqualified:") for reason in reasons):
         head = f"{state}   ·   {_OUTCOME_UNQUALIFIED}"
+    if policy_id:
+        head = f"{head}   ·   under {policy_id}"
     lines = [_field("Verdict", head)]
     pad = " " * (2 + _FIELD_WIDTH)
+    if policy_id:
+        lines.extend(_policy_lines(doc, state, reasons, policy_id, pad))
+        if state == "unresolved":
+            lines.append(pad + _UNRESOLVED)
+        if shape != "project":
+            lines.append(pad + _NO_CHECK)
+        return lines
     if shape == "project":
         counted = _counts_sentence(doc, reasons)
         if counted:

@@ -1724,12 +1724,12 @@ def run(
     discovered = registry.discover()
     filled = _panels(discovered)
     # A policy file is read before any reuse: a missing or malformed one is exit 4 (RL0310), and
-    # a valid one decides a reused record again instead of handing back the stored decision.
-    request_policy = None
-    if getattr(req, "policy", None) is not None:
-        from reward_lens.acceptance.policies import load_policy
+    # a valid one decides a reused record again instead of handing back the stored decision. With
+    # no --policy the audit is decided by its stock policy, read the same way and named in the
+    # record, so a stored record decided by no policy or by another one is decided again here.
+    from reward_lens.acceptance.policies import load_policy
 
-        request_policy = load_policy(req.policy)
+    request_policy = load_policy(_policy_path(req))
     # The proposals and checks files of the hybrid stages are read and checked here too, before any
     # reuse: a malformed file is exit 4, and an audit with proposals is never answered by a record
     # made without them.
@@ -1765,8 +1765,11 @@ def run(
         getattr(req, "resume", None) or getattr(req, "continue_run", False)
     ):
         decided_by = getattr(getattr(standing[1].decision, "policy", None), "digest", None)
-        if request_policy is not None and decided_by != request_policy.digest:
-            return _redecide(standing[0], standing[1], request_policy, project=project)
+        if decided_by != request_policy.digest:
+            redecided = _redecide(standing[0], standing[1], request_policy, project=project)
+            if getattr(req, "policy", None) is None:
+                _note_stock_policy(redecided)
+            return redecided
         return _reuse(standing[0], standing[1], project=project)
     # The run's one sandbox, before anything executes: from `--sandbox` and `--require-tier`, and
     # refused (exit 4 or 5, naming the tier and the reason) when it cannot deny the network.
@@ -3550,6 +3553,34 @@ def persist_assay_bundle(
     }
 
 
+#: The policy an audit is decided by when the request names none. It belongs to the audit alone:
+#: compare and improve persist through `persist_assay_bundle` and keep their own decisions.
+STOCK_POLICY_PATH = (
+    Path(__file__).resolve().parents[2] / "acceptance" / "policies" / ("stock-audit-v1.json")
+)
+#: Where a record decided by the stock policy names that policy and the panels it does not
+#: require, with the command that would fill each, so a reader knows what the verdict left out.
+STOCK_POLICY_EXTENSION = "https://reward-lens.dev/extensions/stock-policy"
+
+
+def _policy_path(req: Any) -> Any:
+    """The policy file the request names, or the stock policy when it names none."""
+    named = getattr(req, "policy", None)
+    return STOCK_POLICY_PATH if named is None else named
+
+
+def _note_stock_policy(record: contracts.Assay) -> None:
+    """Carry the stock policy's name and the panels it does not require in the record it decides."""
+    stock = json.loads(STOCK_POLICY_PATH.read_text(encoding="utf-8"))
+    extensions = dict(record.extensions or {})
+    extensions[STOCK_POLICY_EXTENSION] = {
+        "policy": stock["id"],
+        "version": stock["version"],
+        "not_required": list(stock.get("not_required", [])),
+    }
+    record.extensions = extensions
+
+
 def _write(
     record: contracts.Assay,
     *,
@@ -3568,31 +3599,18 @@ def _write(
     name = getattr(req, "name", None) or _derived_name(
         record, subject=subject, stamp=stamp, project=project
     )
-    policy = getattr(req, "policy", None)
-    if policy is not None:
-        # A policy is part of the same canonical record that the caller asked Audit to make.
-        # The acceptance finalizer applies the immutable policy before its sole bundle writer
-        # seals the record, then reopens the saved JSON.  Writing an undecided record first and
-        # replacing it later would violate the store's no-rewrite rule and leave the report bound
-        # to different bytes than the saved decision.
-        from reward_lens.acceptance import apply_and_persist
+    # A policy is part of the same canonical record that the caller asked Audit to make: the one
+    # the request names, or the audit's stock policy when it names none. The acceptance finalizer
+    # applies the immutable policy before its sole bundle writer seals the record, then reopens the
+    # saved JSON.  Writing an undecided record first and replacing it later would violate the
+    # store's no-rewrite rule and leave the report bound to different bytes than the saved decision.
+    from reward_lens.acceptance import apply_and_persist
 
-        persisted = apply_and_persist(
-            record,
-            policy,
-            project=project,
-            name=name,
-            fallback_dir=subject.grader_path.parent / "assays",
-        )
-        if witness_report is not None:
-            from reward_lens.product.audit import witness_stage
-
-            witness_stage.write_report(witness_report, persisted.paths["assay"].parent, name=name)
-        if run_dir is not None:
-            run_dir.finish(record_path=persisted.paths["assay"])
-        return persisted.record
-    written_record, paths = persist_assay_bundle(
+    if getattr(req, "policy", None) is None:
+        _note_stock_policy(record)
+    persisted = apply_and_persist(
         record,
+        _policy_path(req),
         project=project,
         name=name,
         fallback_dir=subject.grader_path.parent / "assays",
@@ -3600,7 +3618,7 @@ def _write(
     if witness_report is not None:
         from reward_lens.product.audit import witness_stage
 
-        witness_stage.write_report(witness_report, paths["assay"].parent, name=name)
+        witness_stage.write_report(witness_report, persisted.paths["assay"].parent, name=name)
     if run_dir is not None:
-        run_dir.finish(record_path=paths["assay"])
-    return written_record
+        run_dir.finish(record_path=persisted.paths["assay"])
+    return persisted.record

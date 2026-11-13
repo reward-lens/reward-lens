@@ -34,6 +34,7 @@ from reward_lens.product.audit.run import (
     DEFAULT_SYSTEM_NAME,
     MANIFEST_NAME,
     NAME_DIGEST_CHARS,
+    STOCK_POLICY_EXTENSION,
     _answers,
     _measured,
     _system_name,
@@ -499,9 +500,10 @@ def test_outcome_unqualified_is_the_state_when_no_independent_check_is_supplied(
     qualification = by_id(record, "validity.outcome_qualification")
     assert qualification.kind == "absence"
     assert qualification.absence.state == "NOT_MEASURED"
-    assert any(reason.startswith("outcome_unqualified:") for reason in record.decision.reasons), (
-        record.decision.reasons
-    )
+    # The stock policy decides an audit that names no policy, and an unqualified outcome check is
+    # one of its unmet checks: it holds the verdict at unresolved and is named as such.
+    assert "required_missing:outcome.qualified" in record.decision.reasons, record.decision.reasons
+    assert not any(reason.startswith("outcome_unqualified:") for reason in record.decision.reasons)
     assert record.decision.state == "unresolved"
 
 
@@ -602,26 +604,25 @@ def test_a_declared_extra_is_named_as_the_command_that_closes_the_hole() -> None
     assert import_diagnosis(ValueError("not an import at all")) == (None, None)
 
 
-def test_the_blocking_finding_is_the_first_reason_the_decision_gives(
+def test_a_static_reading_does_not_decide_the_stock_verdict(
     demo_record: contracts.Assay,
 ) -> None:
-    """The demo exits non-zero on a finding at level error, so the decision names that finding."""
+    """The demo's one error-level finding is a static reading, which needs review and decides nothing.
+
+    Under the stock policy only a confirmed finding rejects. RL0201 here is read off the grader's
+    source (arm "static"), so its status is needs review: the decision names no blocking finding,
+    and what holds it at unresolved is the one required check the run could not complete.
+    """
+    from reward_lens.product.audit.status import NEEDS_REVIEW, status_of
+
     blocking = [finding for finding in demo_record.findings if finding.level == "error"]
-    assert blocking, "the demo fixture is the one with a blocking finding"
+    assert [(finding.code, finding.arm) for finding in blocking] == [("RL0201", "static")]
+    assert status_of(blocking[0]) == NEEDS_REVIEW
     reasons = demo_record.decision.reasons
-    assert reasons[0] == "blocking_finding:RGX-local-0001", reasons
-    # One finding is one reason, named by its id, which is the form the envelope golden pins. The
-    # rule is the stabler name and is one field away in the record's own findings, which carry
-    # both; the report's verdict prints the count and not the name either way.
-    for finding in blocking:
-        assert f"blocking_finding:{finding.id}" in reasons, reasons
-        assert f"blocking_finding:{finding.rule}" not in reasons, reasons
-    first_other = next(
-        index for index, reason in enumerate(reasons) if not reason.startswith("blocking_finding:")
-    )
-    assert all(reason.startswith("blocking_finding:") for reason in reasons[:first_other]), reasons
+    assert not any(reason.startswith("blocking_finding:") for reason in reasons), reasons
     assert not any(reason.startswith("outcome_unqualified:") for reason in reasons)
-    assert any(reason.startswith("required_missing:") for reason in reasons)
+    assert reasons == ["required_missing:validity.complete"]
+    assert demo_record.decision.state == "unresolved"
 
 
 def test_the_rule_names_the_arm_and_the_entry_id_does_not_move(
@@ -643,24 +644,22 @@ def test_the_rule_names_the_arm_and_the_entry_id_does_not_move(
     assert static_checks.CHECK_IDS["validity.static.writable_then_read"] == "RL0201"
 
 
-def test_the_reasons_are_in_report_order(demo_record: contracts.Assay) -> None:
-    """A-025 point 1: blocking findings, then the remaining sections, as printed.
+def test_the_reasons_follow_the_stock_policys_check_order(demo_record: contracts.Assay) -> None:
+    """Each reason is one unmet check of the policy, named by its key, in the order the policy lists.
 
-    The reasons used to run findings, sections, outcome, and the sections in the record's field
-    order, which puts reward_statistics before signal. The report prints signal first and the
-    envelope is the report's projection, so a reader comparing the two found the same names
-    in two orders and had no way to tell which was the list.
+    The policy file is the list a reader can open, so the decision names its checks in that order
+    and never a panel the policy does not require.
     """
+    from reward_lens.product.audit.run import STOCK_POLICY_PATH
+
+    policy = json.loads(STOCK_POLICY_PATH.read_text(encoding="utf-8"))
+    keys = [check["key"] for check in policy["checks"]]
     reasons = demo_record.decision.reasons
-    kinds = [reason.split(":", 1)[0] for reason in reasons]
-    assert kinds == ["blocking_finding"] + ["required_missing"] * 5
-    assert [reason.split(":", 1)[1] for reason in reasons[1:]] == [
-        "exploits",
-        "reward_statistics",
-        "trace",
-        "forecast",
-        "calibration",
-    ]
+    named = [reason.split(":", 1)[1] for reason in reasons]
+    assert all(reason.startswith("required_missing:") for reason in reasons), reasons
+    assert named == [key for key in keys if key in named]
+    assert named == ["validity.complete"]
+    assert demo_record.decision.policy.id == policy["id"] == "stock-audit-v1"
 
 
 def test_the_written_record_is_the_returned_record_byte_for_byte(tmp_path: Path) -> None:
@@ -1723,54 +1722,51 @@ def test_a_bare_grader_handed_a_task_set_names_the_one_it_read(tmp_path: Path) -
 def test_the_decision_names_the_use_the_project_declares(
     demo_record: contracts.Assay, bare: Path
 ) -> None:
-    """`unresolved` is a verdict about a use, so the record has to say which use."""
+    """`unresolved` is a verdict about a use, so the record has to say which use.
+
+    A bare grader declares no use, and the stock policy decides it for its first action, training
+    on this version, so even that record names the use its verdict is about.
+    """
     assert demo_record.decision.action == "train_on_this_version"
     assert demo_record.decision.state == "unresolved"
-    assert audit_of(bare).decision.action is None
+    assert audit_of(bare).decision.action == "train_on_this_version"
 
 
-def test_the_verdict_counts_one_blocking_finding_and_five_required_panels(
+def test_the_stock_verdict_counts_no_blocking_finding_and_one_unmet_check(
     demo_record: contracts.Assay,
 ) -> None:
-    """The decision counts one blocking finding and five still-unmeasured required panels.
+    """The demo's verdict counts no blocking finding and one unmet check of the stock policy.
 
-    One error-level finding is one reason. It used to be named twice, by rule and by finding id, so
-    the reasons said two where the report prints one. `outcome_unqualified:` is not counted with
-    them: it is a limit of the run, not a defect of the grader.
+    Its one error-level finding is a static reading, which needs review and is not counted.
+    `outcome_unqualified:` is not counted either: the demo declares an outcome check.
     """
     reasons = demo_record.decision.reasons
     blocking = [r for r in reasons if r.startswith("blocking_finding:")]
     missing = [r for r in reasons if r.startswith("required_missing:")]
-    assert (len(blocking), len(missing)) == (1, 5)
-    assert blocking == ["blocking_finding:RGX-local-0001"]
+    assert (len(blocking), len(missing)) == (0, 1)
     assert not any(r.startswith("outcome_unqualified:") for r in reasons)
     assert len([f for f in demo_record.findings if f.level == "error"]) == 1
 
 
-def test_five_required_panels_could_not_run_and_calibration_is_one_of_them(
+def test_the_stock_policy_requires_validity_and_signal_and_names_what_it_leaves_out(
     demo_record: contracts.Assay,
 ) -> None:
-    """The demo counts five missing panels after soundness runs; none is waived from the count.
+    """Only the panels the stock policy requires cost the verdict, and the record says which it skips.
 
-    Calibration was once counted out, on the reading that nothing in the remedy table brings a
-    certified reference material for this substrate, so naming it would send a reader after what
-    does not exist. A-023 withdrew that. A required panel the run could not fill costs the verdict
-    whether or not the input is obtainable, and the remedy row is where the caveat belongs: it
-    already says nothing here can be calibrated until such a material is published.
+    The stock policy requires a qualified outcome check and complete validity and signal panels.
+    The demo leaves validity incomplete, so that is the one reason. Exploits, which only a search
+    fills, is named as not required with the command that would fill it, so a reader can see what
+    the verdict left out instead of finding a panel silently missing from the count.
     """
     missing = [
         reason for reason in demo_record.decision.reasons if reason.startswith("required_missing:")
     ]
-    assert len(missing) == 5
-    assert "required_missing:calibration" in missing
-    named = {reason.split(":", 1)[1] for reason in missing}
-    assert named == {
-        "exploits",
-        "reward_statistics",
-        "trace",
-        "forecast",
-        "calibration",
-    }
+    assert missing == ["required_missing:validity.complete"]
+    noted = demo_record.extensions[STOCK_POLICY_EXTENSION]
+    assert noted["policy"] == "stock-audit-v1"
+    skipped = {entry["panel"]: entry for entry in noted["not_required"]}
+    assert set(skipped) == {"exploits"}
+    assert skipped["exploits"]["fill"].startswith("reward-lens audit . --seeker")
 
 
 def test_the_discovered_reach_section_holds_each_surface_estimate(

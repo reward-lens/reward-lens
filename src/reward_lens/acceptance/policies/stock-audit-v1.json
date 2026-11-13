@@ -1,0 +1,49 @@
+{
+  "id": "stock-audit-v1",
+  "version": "1.0.0",
+  "description": "The policy an audit is decided by when no --policy is given. A confirmed finding rejects; a needs-review finding, a static reading and a finding from --proposals do not. Qualified still needs a qualified outcome check and complete validity and signal panels.",
+  "actions": [
+    "train_on_this_version",
+    "merge_this_grader"
+  ],
+  "default_interval": "0.95",
+  "multiplicity": {
+    "rule": "benjamini_hochberg_fdr",
+    "family": "registered evaluator checks"
+  },
+  "checks": [
+    {
+      "key": "findings.confirmed",
+      "source": "confirmed_findings"
+    },
+    {
+      "key": "outcome.qualified",
+      "source": "outcome_qualified"
+    },
+    {
+      "key": "validity.complete",
+      "source": "all_checks_complete",
+      "section": "validity"
+    },
+    {
+      "key": "signal.measured",
+      "source": "section_measured",
+      "section": "signal"
+    }
+  ],
+  "superseded": [
+    {
+      "key": "reach.open_findings",
+      "by": "findings.confirmed",
+      "why": "a confirmed finding from any panel rejects, and an absence in the reach panel no longer hides one"
+    }
+  ],
+  "not_required": [
+    {
+      "key": "exploits.reproducible_severity",
+      "panel": "exploits",
+      "why": "only a black-box search (--seeker) fills the exploits panel, and the stock policy does not require one",
+      "fill": "reward-lens audit . --seeker local --seeker-config <file>"
+    }
+  ]
+}

@@ -108,6 +108,32 @@ def _finding_guard(check: PolicyCheck, record: Any) -> CheckResult:
     )
 
 
+#: Codes whose findings an owner supplied with `audit --proposals`: they report what the owner's
+#: own candidates did, so they never decide the verdict on their own (owner decision, 3.2.0).
+_PROPOSAL_CODES = frozenset({"RL0233"})
+
+
+def _confirmed_findings(check: PolicyCheck, record: Any) -> CheckResult:
+    """Rejected by the first confirmed finding; absences neither hide nor raise one.
+
+    A confirmed finding is a failed check at level error from an arm that ran against the grader.
+    A static reading (arm "static") is excluded: it says what the source suggests, not what the
+    grader did. A needs-review finding (kind "review", level warning) is not confirmed, and a
+    finding from the owner's proposals is excepted. Unlike `finding_guard`, an absence anywhere in
+    the record does not turn this check missing, so one dark entry cannot hide a confirmed finding.
+    """
+    for finding in getattr(record, "findings", ()) or ():
+        if (
+            getattr(finding, "kind", None) == "fail"
+            and getattr(finding, "level", None) == "error"
+            and getattr(finding, "arm", None) != "static"
+            and getattr(finding, "code", None) not in _PROPOSAL_CODES
+        ):
+            name = getattr(finding, "id", None) or getattr(finding, "rule", None)
+            return CheckResult("rejected", f"a confirmed finding: {name}")
+    return CheckResult("qualified", "the record holds no confirmed finding")
+
+
 def _producer_entry(
     check: PolicyCheck,
     record: Any,
@@ -207,6 +233,7 @@ def _evaluate(check: PolicyCheck, record: Any) -> CheckResult:
         "section_measured": _section_measured,
         "all_checks_complete": _all_checks_complete,
         "outcome_qualified": _outcome_qualified,
+        "confirmed_findings": _confirmed_findings,
         "finding_guard": _finding_guard,
         "entry_complete": _entry_complete,
         "entry_required_check": _entry_required_check,

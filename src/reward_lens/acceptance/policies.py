@@ -59,6 +59,7 @@ def load_policy(path: Path | str) -> Policy:
             "section_measured",
             "all_checks_complete",
             "outcome_qualified",
+            "confirmed_findings",
             "finding_guard",
             "entry_complete",
             "entry_required_check",
@@ -88,7 +89,10 @@ def load_policy(path: Path | str) -> Policy:
         threshold = raw.get("threshold")
         if threshold is not None and threshold not in {"note", "warning", "error"}:
             raise PolicyInvalid(f"{policy_path} gives {key!r} an invalid severity threshold")
-        if source != "outcome_qualified" and section not in Measurement.model_fields:
+        if (
+            source not in {"outcome_qualified", "confirmed_findings"}
+            and section not in Measurement.model_fields
+        ):
             raise PolicyInvalid(
                 f"{policy_path} names evidence key {key!r} in an unknown record section"
             )

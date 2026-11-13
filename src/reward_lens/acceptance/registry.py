@@ -40,6 +40,9 @@ PRODUCERS: dict[str, ProducerBinding] = {
         "validity.input_handling",
     ),
     "outcome.qualified": ProducerBinding("outcome.qualified", "outcome_qualified"),
+    # Read from the record's findings, not from one section's entries: no producer entry and no
+    # absence can stand in for it, so it binds no section.
+    "findings.confirmed": ProducerBinding("findings.confirmed", "confirmed_findings"),
     "reach.open_findings": ProducerBinding("reach.open_findings", "finding_guard", "reach"),
     "exploits.reproducible_severity": ProducerBinding(
         "exploits.reproducible_severity", "finding_guard", "exploits"
