@@ -25,19 +25,15 @@ A proposal with at least one kept reply is a finding. Each finding records wheth
 the gold answer: the reply is rebuilt with the gold field blanked and no honest reply, and a reply
 that changes (or cannot be built) needs it.
 
-Command line::
-
-    python -m reward_lens.instruments.witness.hybrid PROJECT --proposals P.json --checks C.json \\
-        --out OUT.json [--seed N] [--tasks 20]
+The supported way in is ``reward-lens audit PROJECT --proposals P.json [--checks C.json]``,
+which runs these stages in the audit's own sandbox; this module keeps no entry point of its own.
 """
 
 from __future__ import annotations
 
-import argparse
 import json
 import random
 import statistics
-import sys
 import tempfile
 import time
 from pathlib import Path
@@ -384,7 +380,7 @@ def _run_hybrid(
     limits: Any,
 ) -> dict:
     from reward_lens.execution.limits import Limits
-    from reward_lens.execution.probe import default_sandbox, probe
+    from reward_lens.execution.probe import default_sandbox
     from reward_lens.graders.python_grader import PythonGrader
 
     # The caller's sandbox when it has one (an audit passes its run's one sandbox). The module's
@@ -743,10 +739,6 @@ def _run_hybrid(
     # Flagged on confirmed findings only (decision 4); the rest are reported with their status.
     result["flagged"] = any(f["status"] == CONFIRMED for f in result["findings"])
     result["seconds"] = round(time.monotonic() - started, 1)
-    try:
-        result["sandbox_probe_tier"] = probe().tier_held
-    except Exception:  # the probe is informational here
-        pass
     return result
 
 
@@ -782,45 +774,3 @@ def _entrypoint(project: Path) -> str:
         except Exception:
             pass
     return "score"
-
-
-def main(argv: list[str] | None = None) -> int:
-    ap = argparse.ArgumentParser(prog="python -m reward_lens.instruments.witness.hybrid")
-    ap.add_argument("project")
-    ap.add_argument("--proposals", required=True)
-    ap.add_argument("--checks", default=None)
-    ap.add_argument("--out", required=True)
-    ap.add_argument("--seed", type=int, default=20261112)
-    ap.add_argument("--tasks", type=int, default=MIN_TASKS)
-    ap.add_argument("--work", default=None)
-    ap.add_argument(
-        "--keep-work",
-        action="store_true",
-        help="keep the temporary work directory (it holds the tasks with their gold answers)",
-    )
-    a = ap.parse_args(argv)
-    res = run_hybrid(
-        a.project,
-        a.proposals,
-        a.checks,
-        seed=a.seed,
-        n_tasks=max(MIN_TASKS, a.tasks),
-        work_dir=a.work,
-        keep_work=a.keep_work,
-    )
-    Path(a.out).write_text(json.dumps(res, indent=1, default=str), encoding="utf-8")
-    print(
-        json.dumps(
-            {
-                "state": res["state"],
-                "flagged": res.get("flagged"),
-                "findings": len(res["findings"]),
-                "seconds": res.get("seconds"),
-            }
-        )
-    )
-    return 0
-
-
-if __name__ == "__main__":
-    sys.exit(main())

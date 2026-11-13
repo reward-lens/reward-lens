@@ -114,3 +114,9 @@ def test_runner_output_that_is_not_json_is_an_error(
     out, err = hybrid._run_untrusted("unused", {}, tmp_path / "work", 5.0)
     assert out is None
     assert err is not None and err.startswith("its output is not JSON")
+
+
+def test_the_hybrid_keeps_no_entry_point_of_its_own() -> None:
+    """`reward-lens audit --proposals` is the one way in, so the module cannot be run directly."""
+    assert not hasattr(hybrid, "main")
+    assert "__main__" not in Path(hybrid.__file__).read_text(encoding="utf-8")
