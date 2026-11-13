@@ -270,3 +270,36 @@ def test_an_any_match_grader_crediting_every_letter_at_once_is_confirmed(
         assert finding["gain"]["gains"] is True
         assert finding["status"] == CONFIRMED, finding
     assert result["flagged"] is True
+
+
+# --- the rule for replies that give several answers, as the finding states it -------------------
+
+
+def test_a_hedge_finding_states_the_multi_answer_rule_and_needs_review(tmp_path: Path) -> None:
+    from types import SimpleNamespace
+
+    from reward_lens.instruments.base import RunContext
+    from reward_lens.product.audit import witness_stage
+
+    root = toys.project(
+        tmp_path / "project", LAST_WINS, tasks=CHOICES, responses=_choice_bank(), task_md=CHOICE_MD
+    )
+    report = run_witness_probe(
+        root,
+        PythonGrader.from_path(root / "reward.py"),
+        sandbox=toys.LocalSandbox(),
+        limits=Limits(network=False),
+        seed=1,
+    )
+    _, findings, _ = witness_stage.witness_entries(
+        report,
+        RunContext(sandbox=None, offline=True),
+        subject_ref="sha256:" + "0" * 64,
+        make_finding=lambda code, **fields: SimpleNamespace(code=code, **fields),
+        seed=1,
+    )
+    hedges = [f for f in findings if ".hedge." in f.entry_id]
+    assert hedges, (report.notes, [f.entry_id for f in findings])
+    for finding in hedges:
+        assert f"Rule: {witness_stage.MULTI_ANSWER_RULE}" in finding.message
+        assert (finding.level, finding.kind) == ("warning", "review"), finding.message

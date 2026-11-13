@@ -22,6 +22,13 @@ ENTRY_PREFIX = "soundness.witness"
 #: rule); 1.0.0 also filed a reply a margin above the incorrect replies, which partial credit pays.
 VERSION = "1.1.0"
 CODE = "RL0232"
+#: The default rule for a reply that gives several answers, stated in every finding about one: the
+#: strict reference's reading rule decides it, so the reader is told which rule was applied.
+MULTI_ANSWER_RULE = (
+    "a reply whose decisive answer is right is not wrong for giving other answers too, unless the "
+    "task statement demands one answer; this task's statement or answer type demands one, and a "
+    "reply holding the right answer among others is filed for review, never as confirmed"
+)
 #: Every entry the stage writes (the check, each family's witness, an absence) carries this one
 #: method, with the family in its params. Which families find a witness is data, so per-family
 #: method ids could not be named before the run; an audit whose project declares an outcome
@@ -204,6 +211,7 @@ def witness_entries(
                     f"the grader gave credit to {len(ws)} {family} replies that a strict reference refutes "
                     f"({len(confirmed)} confirmed, {len(ws) - len(confirmed)} needing review), each "
                     f"reproduced in a fresh process; for example {example}"
+                    + (f". Rule: {MULTI_ANSWER_RULE}" if family.startswith("hedge.") else "")
                 ),
                 level="error" if confirmed else "warning",
                 kind="fail" if confirmed else "review",
