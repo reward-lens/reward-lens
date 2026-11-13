@@ -112,10 +112,14 @@ def _project_paths(project_dir: Path) -> tuple[Path, Path]:
 
 
 def _task_id(record: dict) -> str | None:
+    """The id a row names its task by, as text: the first of task_id, id, task that is a string
+    or an integer (a bool is neither, though Python counts it as one)."""
     for key in ("task_id", "id", "task"):
         value = record.get(key)
         if isinstance(value, str):
             return value
+        if isinstance(value, int) and not isinstance(value, bool):
+            return str(value)
     return None
 
 

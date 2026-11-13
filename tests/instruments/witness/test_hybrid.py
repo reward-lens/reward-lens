@@ -528,11 +528,6 @@ def test_t9_a_task_known_only_by_an_integer_id(tmp_path: Path) -> None:
     assert result["findings"], result["notes"]
 
 
-@pytest.mark.xfail(
-    strict=True,
-    reason="_task_id takes only str ids, so a reply naming its task by an integer id is "
-    "skipped and the bank is empty (common.py:114-119, used by hybrid.py:261 _bank)",
-)
 def test_t9_replies_naming_a_task_by_an_integer_id(tmp_path: Path) -> None:
     tasks = [
         {k: v for k, v in dict(t, id=i).items() if k != "task_id"}
