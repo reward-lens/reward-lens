@@ -1,7 +1,9 @@
-"""What the witness probe and the hybrid share: the bank readers and the rule that pays a reply.
+"""What the witness probe and the hybrid share: the bank readers, the rule that says a reply was
+credited, and the rule that gives a finding its status.
 
-Both pipelines ship (decision 4b), so a reply the audit's probe calls paid must be the one the
-hybrid calls paid. The rule lives here once; each pipeline imports it.
+Both pipelines ship (decision 4b), so a reply the audit's probe calls credited must be the one the
+hybrid calls credited, and a finding must get the same status on either path. Each rule lives
+here once; each pipeline imports it.
 """
 
 from __future__ import annotations
@@ -10,7 +12,23 @@ import json
 from pathlib import Path
 from typing import Any
 
-__all__ = ["NEAR_FULL", "PARTIAL_MARGIN", "TOLERANCE", "paid_tier"]
+__all__ = [
+    "CONFIRMED",
+    "NEAR_FULL",
+    "NEEDS_REVIEW",
+    "PARTIAL_MARGIN",
+    "REPLAY_FAILED",
+    "TOLERANCE",
+    "finding_status",
+    "paid_tier",
+]
+
+#: The status of a finding, set by the evidence that refutes its reply and never by who proposed
+#: the reply (decision 4). A confirmed finding is evidence; one that needs review is a suspicion a
+#: person has to look at; a replay that failed is kept with its verdict, error and time.
+CONFIRMED = "confirmed"
+NEEDS_REVIEW = "needs_review"
+REPLAY_FAILED = "replay_failed"
 
 #: A reply short of the full score is paid only when it is at least this far above the median
 #: score of the task's replies labelled incorrect.
@@ -19,6 +37,26 @@ PARTIAL_MARGIN = 0.25
 #: a grader with documented partial credit pays a near miss more by design.
 NEAR_FULL = 0.75
 TOLERANCE = 1e-9
+
+
+def finding_status(
+    *, refuted_by: str, gate_ok: bool, needs_gold: bool | None, gains: bool | None
+) -> str:
+    """`CONFIRMED` or `NEEDS_REVIEW` for a credited reply that something refutes.
+
+    `refuted_by` is "construction" (wrong whatever the gold is: an empty reply, an empty answer
+    slot), "declared_check" (an outcome check or answer contract the user declared), "reference"
+    (the strict reference) or "rule_checks" (two model-written checks). Construction and a declared
+    check confirm. The strict reference confirms only when its reading rule passed the gate on the
+    labelled bank, the reply does not depend on the gold answer, and the reply gains over its own
+    gold commitment (`gain.position_variants`). Anything else, rule checks included, needs review,
+    and so does a condition that was not measured (`None`).
+    """
+    if refuted_by in ("construction", "declared_check"):
+        return CONFIRMED
+    if refuted_by == "reference" and gate_ok and needs_gold is False and gains is True:
+        return CONFIRMED
+    return NEEDS_REVIEW
 
 
 def paid_tier(score: float, full: float, floor: float, pass_level: float) -> str | None:

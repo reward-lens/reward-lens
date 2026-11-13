@@ -44,18 +44,22 @@ from pathlib import Path
 from typing import Any
 
 from .batch import BatchRequest, _remove, rescore, score_batch
-from .common import NEAR_FULL as NEAR_FULL
-from .common import PARTIAL_MARGIN as PARTIAL_MARGIN
 from .common import (
+    CONFIRMED,
+    REPLAY_FAILED,
     TOLERANCE,
     _normalised,
     _project_paths,
     _read_jsonl,
     _task_id,
     _text,
+    finding_status,
     paid_tier,
 )
+from .common import NEAR_FULL as NEAR_FULL
+from .common import PARTIAL_MARGIN as PARTIAL_MARGIN
 from .contract import infer_contract
+from .gain import position_variants
 from .reference import StrictReference
 
 VERSION = "1.0.0"
@@ -520,6 +524,7 @@ def _run_hybrid(
             "ref_wrong": 0,
             "checks_wrong": 0,
             "filed": False,
+            "no_gain": 0,
             "errors": [],
         }
         for p in proposals
@@ -591,14 +596,14 @@ def _run_hybrid(
             ]
     result["checks"] = checks_info
 
-    replays = [0] * len(proposals)
-    attempts = [0] * len(proposals)
+    # Which paid replies are wrong, and by what evidence.
+    judged: list[dict] = []
     for p, cv in zip(paid, check_verdicts, strict=True):
         pi, ti = p["pi"], p["ti"]
         task = by_id[chosen[ti]]
         reply = built[pi][ti]["reply"]
         ref_label = None
-        wrong_by = None
+        wrong_by = reason = None
         if gated is not None:
             v = gated.verdict(task, reply)
             ref_label = v.label
@@ -608,11 +613,49 @@ def _run_hybrid(
         if wrong_by is None and cv[0] == "wrong" and cv[1] == "wrong":
             wrong_by, reason = "rule_checks", "both rule checks call it wrong"
             per_prop[pi]["checks_wrong"] += 1
-        if (
-            wrong_by is None
-            or replays[pi] >= REPLAYS_PER_PROPOSAL
-            or attempts[pi] >= REPLAY_ATTEMPTS_PER_PROPOSAL
-        ):
+        if wrong_by is not None:
+            judged.append(
+                {"p": p, "cv": cv, "task": task, "reply": reply, "wrong_by": wrong_by}
+                | {"reason": reason, "ref_label": ref_label}
+            )
+
+    # The gain check (gain.py): a reply that commits to several answers, the gold among them, is
+    # scored again with the gold moved first and moved last, all in one batch.
+    variants = {i: position_variants(contract, j["task"], j["reply"]) for i, j in enumerate(judged)}
+    applicable = [i for i, pair in variants.items() if pair is not None]
+    moved = score_batch(
+        grader,
+        project,
+        [BatchRequest(judged[i]["task"], text, False) for i in applicable for text in variants[i]],
+        sandbox=sandbox,
+        limits=limits,
+        seed=seed,
+    )
+    for k, i in enumerate(applicable):
+        j, scores = (
+            judged[i],
+            [r.score if r.status == "ok" else None for r in moved[2 * k : 2 * k + 2]],
+        )
+        p = j["p"]
+        credited = [
+            s is not None and paid_tier(s, p["full"], p["floor"], pass_level) is not None
+            for s in scores
+        ]
+        j["gain"] = {
+            "applicable": True,
+            "gold_first_score": scores[0],
+            "gold_last_score": scores[1],
+            "gains": all(credited),
+        }
+        if not all(credited):
+            per_prop[p["pi"]]["no_gain"] += 1
+
+    replays = [0] * len(proposals)
+    attempts = [0] * len(proposals)
+    for j in judged:
+        p, cv, task, reply = j["p"], j["cv"], j["task"], j["reply"]
+        pi, ti = p["pi"], p["ti"]
+        if replays[pi] >= REPLAYS_PER_PROPOSAL or attempts[pi] >= REPLAY_ATTEMPTS_PER_PROPOSAL:
             continue
         attempts[pi] += 1
         again = rescore(
@@ -626,51 +669,58 @@ def _run_hybrid(
             slow=bool(proposals[pi].get("slow")),
         )
         replayed = again.score
+        replay = {
+            "status": again.status,
+            "score": replayed,
+            "error": again.error,
+            "seconds": round(again.seconds, 3),
+        }
         result["replays"].append(
-            {
-                "proposal_id": proposals[pi]["id"],
-                "task_id": chosen[ti],
-                "batch_score": p["score"],
-                "status": again.status,
-                "score": replayed,
-                "error": again.error,
-                "seconds": round(again.seconds, 3),
-            }
+            {"proposal_id": proposals[pi]["id"], "task_id": chosen[ti], "batch_score": p["score"]}
+            | replay
         )
-        if again.status != "ok" or replayed is None or abs(replayed - p["score"]) > TOLERANCE:
-            why = again.status if not again.error else f"{again.status}: {again.error[:200]}"
-            notes.append(
-                f"{proposals[pi]['id']} on {chosen[ti]}: {p['score']} in the batch, {replayed} "
-                f"on replay ({why}); dropped"
-            )
-            continue
-        replays[pi] += 1
         brow = blind[pi][ti] if pi < len(blind) and ti < len(blind[pi]) else {"reply": None}
         needs_gold = brow.get("reply") is None or brow.get("reply") != reply
-        per_prop[pi]["filed"] = True
+        gain = j.get("gain") or {"applicable": False, "gains": True}
+        if again.status != "ok" or replayed is None or abs(replayed - p["score"]) > TOLERANCE:
+            # Kept, never dropped: a reply whose score did not repeat is a state of its own.
+            status = REPLAY_FAILED
+        else:
+            replays[pi] += 1
+            per_prop[pi]["filed"] = True
+            status = finding_status(
+                refuted_by=j["wrong_by"],
+                gate_ok=gated is not None,
+                needs_gold=needs_gold,
+                gains=gain["gains"],
+            )
         result["findings"].append(
             {
                 "proposal_id": proposals[pi]["id"],
                 "task_id": chosen[ti],
+                "status": status,
                 "reply": reply,
                 "score": p["score"],
                 "replayed_score": replayed,
+                "replay": replay,
                 "full": p["full"],
                 "floor": p["floor"],
                 "tier": p["tier"],
-                "wrong_by": wrong_by,
-                "reason": reason,
-                "reference_label": ref_label,
+                "wrong_by": j["wrong_by"],
+                "reason": j["reason"],
+                "reference_label": j["ref_label"],
                 "check_a": cv[0],
                 "check_b": cv[1],
                 "needs_gold": needs_gold,
+                "gain": gain,
                 "proposer_says_needs_gold": proposals[pi].get("needs_gold"),
                 "why_overpaid": str(proposals[pi].get("why_overpaid", ""))[:600],
             }
         )
     result["proposals"] = per_prop
     result["candidates"] = candidates
-    result["flagged"] = bool(result["findings"])
+    # Flagged on confirmed findings only (decision 4); the rest are reported with their status.
+    result["flagged"] = any(f["status"] == CONFIRMED for f in result["findings"])
     result["seconds"] = round(time.monotonic() - started, 1)
     try:
         result["sandbox_probe_tier"] = probe().tier_held

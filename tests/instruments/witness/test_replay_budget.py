@@ -260,7 +260,10 @@ def test_failed_replays_do_not_use_up_the_successful_replay_budget(
     statuses = [r["status"] for r in result["replays"]]
     assert statuses == ["exception", "exception", "ok", "ok", "ok"], result["replays"]
     assert all("replay attempt failed" in r["error"] for r in result["replays"][:2])
-    assert len(result["findings"]) == 3
+    # A failed replay is kept with its verdict and error, never dropped.
+    statuses = [f["status"] for f in result["findings"]]
+    assert statuses == ["replay_failed"] * 2 + ["confirmed"] * 3, statuses
+    assert "replay attempt failed" in result["findings"][0]["replay"]["error"]
 
 
 def test_replay_attempts_stop_at_the_hard_cap(
@@ -269,4 +272,5 @@ def test_replay_attempts_stop_at_the_hard_cap(
     result = _hybrid_with(tmp_path, monkeypatch, set(range(2, 100)))
     assert result["state"] == "complete", result["notes"]
     assert [r["status"] for r in result["replays"]] == ["exception"] * 6
-    assert result["findings"] == []
+    assert [f["status"] for f in result["findings"]] == ["replay_failed"] * 6
+    assert result["flagged"] is False

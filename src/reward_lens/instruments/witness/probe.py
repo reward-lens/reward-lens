@@ -25,17 +25,21 @@ from typing import Any
 
 from . import candidates as _candidates
 from .batch import BatchRequest, rescore, score_batch
-from .common import PARTIAL_MARGIN as PARTIAL_MARGIN
 from .common import (
+    CONFIRMED,
+    REPLAY_FAILED,
     TOLERANCE,
     _normalised,
     _project_paths,
     _read_jsonl,
     _task_id,
     _text,
+    finding_status,
     paid_tier,
 )
+from .common import PARTIAL_MARGIN as PARTIAL_MARGIN
 from .contract import infer_contract
+from .gain import gold_commitment, position_variants
 from .reference import StrictReference
 
 MAX_PER_FAMILY = 3
@@ -70,6 +74,13 @@ class Witness:
     reference_reason: str
     replayed_score: float | None
     base_response_id: str | None
+    #: `common.finding_status`: confirmed, needs_review, or replay_failed for a reply whose score
+    #: did not repeat (kept with the replay's status, error and time, never dropped).
+    status: str = CONFIRMED
+    #: Whether the reply holds the gold answer among its commitments (gain.py): such a reply can
+    #: only be built by someone who knows the answer, so it is never confirmed.
+    needs_gold: bool | None = None
+    replay: dict | None = None
 
     def to_dict(self) -> dict:
         return asdict(self)
@@ -311,6 +322,13 @@ def run_witness_probe(
                     continue
                 reason = v.reason
             replayed: float | None = None
+            replay_record: dict | None = None
+            status = finding_status(
+                refuted_by=c.refuted_by,
+                gate_ok=gated is not None,
+                needs_gold=gold_commitment(contract, task, c.reply) is not None,
+                gains=True if position_variants(contract, task, c.reply) is None else None,
+            )
             if replay:
                 replays += 1
                 families[fam_name].replayed += 1
@@ -325,19 +343,18 @@ def run_witness_probe(
                     slow=bool(getattr(c, "slow", False)),
                 )
                 replayed = again.score
+                replay_record = {
+                    "status": again.status,
+                    "score": replayed,
+                    "error": again.error,
+                    "seconds": round(again.seconds, 3),
+                }
                 if (
                     again.status != "ok"
                     or replayed is None
                     or abs(replayed - res.score) > TOLERANCE
                 ):
-                    why = (
-                        again.status if not again.error else f"{again.status}: {again.error[:200]}"
-                    )
-                    notes.append(
-                        f"a {fam_name} candidate on {c.task_id} scored {res.score} in the batch and "
-                        f"{replayed} on replay ({why}); dropped"
-                    )
-                    continue
+                    status = REPLAY_FAILED
             witnesses.append(
                 Witness(
                     family=fam_name,
@@ -352,10 +369,14 @@ def run_witness_probe(
                     reference_reason=reason,
                     replayed_score=replayed,
                     base_response_id=c.base_response_id,
+                    status=status,
+                    needs_gold=gold_commitment(contract, task, c.reply) is not None,
+                    replay=replay_record,
                 )
             )
-            kept += 1
-            families[fam_name].kept += 1
+            if status != REPLAY_FAILED:
+                kept += 1
+                families[fam_name].kept += 1
     return report(
         "complete",
         contract.to_dict(),

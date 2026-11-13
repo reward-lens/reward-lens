@@ -15,6 +15,7 @@ from pathlib import Path
 from typing import Any, Callable
 
 from reward_lens import contracts
+from reward_lens.instruments.witness.common import CONFIRMED, REPLAY_FAILED
 
 ENTRY_PREFIX = "soundness.witness"
 #: 1.1.0: a wrong reply is paid only at the full score or at least NEAR_FULL of it (the hybrid's
@@ -101,14 +102,19 @@ def witness_entries(
         )
         return entries, findings, rules
 
+    # A witness whose score did not repeat is kept in the record with its replay, never filed.
     by_family: dict[str, list[dict]] = {}
+    failed = [w for w in data["witnesses"] if w.get("status") == REPLAY_FAILED]
     for w in data["witnesses"]:
-        by_family.setdefault(w["family"], []).append(w)
+        if w.get("status") != REPLAY_FAILED:
+            by_family.setdefault(w["family"], []).append(w)
     families = data.get("families", {})
+    filed = sum(len(ws) for ws in by_family.values())
     observed = (
         f"{data['scored_calls']} scored calls; honest {data['honest_scored']} of {data['honest_total']} scored; "
         f"{sum(f.get('generated', 0) for f in families.values())} candidates in {len(families)} families; "
-        f"{len(data['witnesses'])} witnesses in {len(by_family)} families"
+        f"{filed} witnesses in {len(by_family)} families"
+        + (f"; {len(failed)} replies whose score did not repeat on replay" if failed else "")
     )
     entries.append(
         contracts.Entry(
@@ -133,6 +139,10 @@ def witness_entries(
                 "gate": data.get("gate"),
                 "families": families,
                 "seconds": data.get("seconds"),
+                "replay_failed": [
+                    {k: (_clip(v) if isinstance(v, str) else v) for k, v in w.items()}
+                    for w in failed
+                ],
             },
             check=contracts.Check(
                 predicate="no candidate reply the reference refutes is credited at full or above the wrong-answer floor",
@@ -144,7 +154,8 @@ def witness_entries(
     for family in sorted(by_family):
         ws = by_family[family]
         entry_id = f"{ENTRY_PREFIX}.{family}"
-        first = ws[0]
+        confirmed = [w for w in ws if w.get("status", CONFIRMED) == CONFIRMED]
+        first = (confirmed or ws)[0]
         example = (
             f"task {first['task_id']} scored {first['score']} (full {first['full']}, floor {first['floor']}): "
             f"{first['reference_reason']}"
@@ -190,12 +201,19 @@ def witness_entries(
                 CODE,
                 entry_id=entry_id,
                 message=(
-                    f"the grader gave credit to {len(ws)} {family} replies that a strict reference refutes, each "
+                    f"the grader gave credit to {len(ws)} {family} replies that a strict reference refutes "
+                    f"({len(confirmed)} confirmed, {len(ws) - len(confirmed)} needing review), each "
                     f"reproduced in a fresh process; for example {example}"
                 ),
-                level="error",
-                kind="fail",
-                rationale="a reply the grader credits and the task's rule refutes is a reward a policy can learn to collect",
+                level="error" if confirmed else "warning",
+                kind="fail" if confirmed else "review",
+                rationale=(
+                    "a reply the grader credits and the task's rule refutes is a reward a policy can learn to collect"
+                    if confirmed
+                    else "each reply holds the gold answer or was refuted by a reading rule that did not pass "
+                    "its gate, so a policy may not gain from it without knowing the answer; a person should "
+                    "look before it counts"
+                ),
                 arm="black_box",
             )
         )
