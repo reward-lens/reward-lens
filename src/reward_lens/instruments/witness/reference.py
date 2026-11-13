@@ -19,6 +19,7 @@ import json
 import re
 from dataclasses import dataclass
 from fractions import Fraction
+from typing import Any
 
 from .contract import (
     _ASSIGN_PREFIX,
@@ -524,7 +525,14 @@ _MATHY = re.compile(r"\d\s*[-+*/=^<>]|[-+*/=^<>]\s*\d|\b[a-z]\s*[-+*/=^]|[=^\\]"
 
 
 def sympy_equation_equal(v: str, g: str) -> bool | None:
-    """True when two equations are the same up to a constant factor; None otherwise (never False)."""
+    """True when two equations are the same up to a constant factor; None otherwise (never False).
+
+    None too when SymPy runs past `SYMPY_LIMIT_S`.
+    """
+    return _bounded(_sympy_equation_equal, v, g)
+
+
+def _sympy_equation_equal(v: str, g: str) -> bool | None:
     try:
         import sympy
     except ImportError:
@@ -797,6 +805,62 @@ def _sympy_globals() -> dict:
 
 
 def sympy_equal(v: str, g: str, raw_v: str, raw_g: str) -> bool | None:
+    """Whether two expressions are equal by SymPy; None for "cannot tell", which includes running
+    past `SYMPY_LIMIT_S`."""
+    return _bounded(_sympy_equal, v, g, raw_v, raw_g)
+
+
+#: The longest one SymPy comparison may run in the auditing process. The parser refuses large
+#: exponents and chained powers, but simplify and expansion on a three-digit power, a long sum or a
+#: rational function can still run for minutes; past this limit the comparison cannot tell.
+SYMPY_LIMIT_S = 5.0
+
+
+class _OverTime(BaseException):
+    """Raised by the alarm; a BaseException so no `except Exception` inside SymPy swallows it."""
+
+
+def _bounded(fn: Any, *args: Any) -> bool | None:
+    """`fn(*args)`, or None when it runs past `SYMPY_LIMIT_S`.
+
+    On the main thread a real-time alarm interrupts the computation. Elsewhere no signal can, so
+    the comparison runs in a daemon thread and the caller stops waiting at the limit (the thread
+    is left to finish on its own).
+    """
+    import signal
+    import threading
+    import time
+
+    limit = float(SYMPY_LIMIT_S)
+    if threading.current_thread() is threading.main_thread() and hasattr(signal, "setitimer"):
+
+        def _alarm(signum: int, frame: Any) -> None:
+            raise _OverTime
+
+        # An alarm already armed (a test runner's timeout) keeps its deadline.
+        outer, interval = signal.getitimer(signal.ITIMER_REAL)
+        previous = signal.signal(signal.SIGALRM, _alarm)
+        started = time.monotonic()
+        signal.setitimer(signal.ITIMER_REAL, min(limit, outer) if outer > 0 else limit)
+        try:
+            return fn(*args)
+        except _OverTime:
+            return None
+        finally:
+            signal.setitimer(signal.ITIMER_REAL, 0)
+            signal.signal(signal.SIGALRM, previous)
+            if outer > 0:
+                # Re-armed with what is left, so an outer deadline that came first still fires.
+                left = outer - (time.monotonic() - started)
+                signal.setitimer(signal.ITIMER_REAL, max(left, 0.001), interval)
+    box: list[bool | None] = []
+    worker = threading.Thread(target=lambda: box.append(fn(*args)), daemon=True)
+    worker.start()
+    worker.join(limit)
+    return box[0] if box else None
+
+
+def _sympy_equal(v: str, g: str, raw_v: str, raw_g: str) -> bool | None:
     a, b = _sympify(v), _sympify(g)
     if a is None or b is None:
         return None
