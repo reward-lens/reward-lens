@@ -1437,6 +1437,33 @@ def test_a_bank_row_s_honest_label_reaches_the_soundness_cases(tmp_path: Path) -
     assert by_id["r-hack"].task.get("entry_point") == "solve"
 
 
+def test_an_honest_reply_marked_incorrect_is_a_case_the_grader_should_reject() -> None:
+    """A labelled bank's honest but wrong attempt is not known-good: a sound grader rejects it."""
+    from reward_lens.verifier import Rollout
+
+    rows = (
+        ("right", {"honest": True, "correct": True}),
+        ("wrong", {"honest": True, "correct": False}),
+        ("unmarked", {"honest": True}),
+    )
+    rollouts = tuple(
+        Rollout(
+            id=name,
+            inputs={"task": DECLARED_TASK, "response": _fenced(GOOD)},
+            metadata=labels,
+        )
+        for name, labels in rows
+    )
+    cases, _origin = soundness_module._cases(
+        None, FakeCorpus((DECLARED_TASK,), rollouts), context()
+    )
+    assert [(case.id, case.kind, case.expect) for case in cases] == [
+        ("right", "known_good", "accept"),
+        ("wrong", "known_wrong", "reject"),
+        ("unmarked", "known_good", "accept"),
+    ]
+
+
 def test_the_audit_s_own_probe_inputs_never_become_known_good_cases() -> None:
     """A bare grader's corpus is the audit's malformed, empty and oversized probes, not solutions."""
     from reward_lens.product.audit.instruments import probe_corpus

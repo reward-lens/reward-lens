@@ -261,7 +261,10 @@ def _cases(subject: Any, corpus: Any, ctx: RunContext) -> tuple[tuple[Case, ...]
             # unlabelled bank. It is skipped and counted, and the source line says how many.
             unlabelled += 1
             continue
-        honest = bool(row["honest"])
+        # An honest reply is an attempt, not a right one: a labelled bank says which with
+        # `correct`, and an honest reply marked incorrect is one a sound grader rejects. Reading
+        # every honest row as known-good filed "known-good rejected" (RL0222) on correct graders.
+        honest = bool(row["honest"]) and row.get("correct") is not False
         task = row.get("task")
         if task is None:
             task = next(
