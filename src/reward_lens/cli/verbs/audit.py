@@ -64,6 +64,8 @@ def run(*, out, **opts) -> int:
                     "policy",
                     "seeker_config",
                     "seed",
+                    "proposals",
+                    "checks",
                 )
             )
             if v is not None
@@ -255,6 +257,19 @@ def _paid_argv(path, opts) -> list:
     type=click.Path(path_type=str),
     default=None,
     help="closed JSON actor configuration for an opted-in seeker",
+)
+@click.option(
+    "--proposals",
+    type=click.Path(path_type=str),
+    default=None,
+    help="JSON file of proposed replies (schema 1) to build, score, check and replay in the "
+    "audit's sandbox; no model is called",
+)
+@click.option(
+    "--checks",
+    type=click.Path(path_type=str),
+    default=None,
+    help="JSON file with the two rule checks for --proposals (schema 1)",
 )
 @_shared.common
 @_shared.measuring

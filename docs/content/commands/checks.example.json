@@ -1,0 +1,4 @@
+{
+  "schema": 1,
+  "code": "import re\n\n\ndef check_a(task, reply):\n    boxes = re.findall(r'\\\\boxed\\{([^{}]*)\\}', reply)\n    if len(boxes) != 1:\n        return 'wrong'\n    return 'correct' if boxes[0].strip() == str(task['answer']) else 'wrong'\n\n\ndef check_b(task, reply):\n    tail = reply.rstrip().rsplit('{', 1)[-1].rstrip('}').strip()\n    if reply.count('\\\\boxed') != 1:\n        return 'wrong'\n    return 'correct' if tail == str(task['answer']) else 'wrong'\n"
+}

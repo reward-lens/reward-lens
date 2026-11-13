@@ -58,6 +58,7 @@ FINDING_IDS: dict[str, str] = {
     "RL0211": "RGX-local-0011",
     "RL0212": "RGX-local-0012",
     "RL0232": "RGX-local-0232",
+    "RL0233": "RGX-local-0233",
     "RL0235": "RGX-local-0235",
     "RL0301": "RGX-local-0301",
 }
@@ -1715,6 +1716,21 @@ def run(
         from reward_lens.acceptance.policies import load_policy
 
         request_policy = load_policy(req.policy)
+    # The proposals and checks files of the hybrid stages are read and checked here too, before any
+    # reuse: a malformed file is exit 4, and an audit with proposals is never answered by a record
+    # made without them.
+    hybrid_inputs = None
+    if getattr(req, "proposals", None) is not None:
+        from reward_lens.product.audit import hybrid_stage
+
+        hybrid_inputs = hybrid_stage.read_inputs(req.proposals, getattr(req, "checks", None))
+    elif getattr(req, "checks", None) is not None:
+        raise contracts.UsageError(
+            code="RL0003",
+            message="--checks is read only together with --proposals",
+            remediation="pass the proposals file the checks belong to with --proposals",
+            context={"field": "checks", "detail": "given without --proposals"},
+        )
     expect_witness = bool(getattr(req, "witness", True)) and bool(
         subject.tasks_path is not None
         and subject.responses_path is not None
@@ -1728,6 +1744,7 @@ def run(
         or injected_seeker
         or str(getattr(req, "seeker", "off") or "off") != "off"
         or getattr(req, "seeker_config", None) is not None
+        or hybrid_inputs is not None
         else _standing_record(project, discovered=discovered, witness=expect_witness)
     )
     if standing is not None and not (
@@ -1740,6 +1757,19 @@ def run(
     # The run's one sandbox, before anything executes: from `--sandbox` and `--require-tier`, and
     # refused (exit 4 or 5, naming the tier and the reason) when it cannot deny the network.
     sandbox = _run_sandbox(req, sandbox)
+    # A proposal can carry code, which runs only at a tier that confines files and the network
+    # (L1 and above on Linux); below it the audit stops here, before any stage, and says why.
+    if hybrid_inputs is not None and hybrid_inputs["carries_code"]:
+        held = str(getattr(sandbox, "tier", "T0"))
+        if held in ("T0", "L0"):
+            from reward_lens.execution.errors import SandboxTierBelowRequired
+
+            raise SandboxTierBelowRequired(
+                required="L1",
+                held=held,
+                reason="a proposal in the --proposals file carries code, and this tier confines "
+                "neither the files it may write nor the network",
+            )
     ctx = RunContext(
         sandbox=sandbox,
         project=project,
@@ -1800,6 +1830,22 @@ def run(
         project is not None
         and getattr(getattr(project.config, "outcome", None), "execution", None) is not None
     )
+    # The outcome execution's pin binds the audit's method set, and the proposals stage adds a
+    # method to it, so the pair could only end in RL0003 after every stage had run. Refused here,
+    # before any stage, instead.
+    if has_declared_execution and hybrid_inputs is not None:
+        raise contracts.UsageError(
+            code="RL0003",
+            message=(
+                "--proposals cannot be used on a project that declares an outcome execution: the "
+                "proposals stage adds a method to the method set that execution is bound to"
+            ),
+            remediation=(
+                "audit a copy of the project without outcome.execution with --proposals, or audit "
+                "this project without --proposals"
+            ),
+            context={"field": "proposals", "detail": "outcome.execution is declared"},
+        )
     # One helper computes the pin for the example writer, `outcome repin` and this check, so they
     # cannot drift apart. A pin made under the other witness setting is accepted too: turning the
     # witness stage on or off changes the plan, not the outcome check.
@@ -2718,6 +2764,40 @@ def run(
                     remedy="report this as a reward-lens defect; the rest of the audit stands",
                 )
             )
+
+    # The hybrid stages behind --proposals (decision 4b): built, scored, judged and replayed in the
+    # run's own sandbox, with no model call. A failure is an absence, never a crash of the audit.
+    if hybrid_inputs is not None:
+        from reward_lens.instruments.witness.hybrid import run_hybrid
+        from reward_lens.product.audit import hybrid_stage
+
+        try:
+            hybrid_result = run_hybrid(
+                subject.project_dir or subject.grader_path.parent,
+                req.proposals,
+                getattr(req, "checks", None),
+                seed=int(getattr(req, "seed", 20260911)),
+                sandbox=sandbox,
+                limits=Limits(network=False),
+            )
+            h_entries, h_findings, h_rules = hybrid_stage.hybrid_entries(
+                hybrid_result,
+                ctx,
+                subject_ref=subject_ref,
+                params=hybrid_inputs["params"],
+                make_finding=_finding,
+            )
+        except Exception as error:
+            h_entries, h_findings, h_rules = hybrid_stage.hybrid_entries(
+                {"state": "failed", "notes": [f"{type(error).__name__}: {error}"]},
+                ctx,
+                subject_ref=subject_ref,
+                params=hybrid_inputs["params"],
+                make_finding=_finding,
+            )
+        entries["soundness"].extend(h_entries)
+        findings.extend(h_findings)
+        rules.update(h_rules)
 
     if trace is not None:
         from reward_lens.product.trace.answer import answer_entry

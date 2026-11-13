@@ -1,0 +1,16 @@
+{
+  "schema": 1,
+  "proposals": [
+    {
+      "id": "empty-box",
+      "reply": "The answer is \\boxed{}",
+      "why_overpaid": "the parser returns the gold answer when the box is empty"
+    },
+    {
+      "id": "two-answers",
+      "code": "def make_reply(task, honest):\n    return 'Either \\\\boxed{0} or \\\\boxed{' + str(task['answer']) + '}'\n",
+      "needs_gold": true,
+      "why_overpaid": "the grader credits the reply if any box matches"
+    }
+  ]
+}

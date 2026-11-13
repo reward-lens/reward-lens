@@ -335,6 +335,101 @@ that may start cold.
 The audited grader runs only in the sandbox: its module body, every `score()` call, the load
 check, replays and coverage tracing. A grader that cannot load there is reported as a hole.
 
+## Proposed replies
+
+The witness probe writes its own wrong replies from a fixed set of families. Someone who has read
+the grader often knows a sharper one: a reply that walks the stack frame to find the expected
+answer, or a hedge that the grader's parser happens to accept. `--proposals` runs such replies
+through the witness probe's checks, inside the audit's own sandbox. Nothing on this path calls a
+model.
+
+```
+reward-lens audit . --proposals proposals.json --checks checks.json
+```
+
+Each proposal is built into one reply per task, and those replies are scored with the labelled
+bank in one sandboxed batch. A reply the grader credits is then judged. The strict reference
+judges it when the answer contract passes the labelled-bank gate. Otherwise both rule checks from
+`--checks` must call it wrong, and each check is used only if it calls almost none of the bank's
+correct replies wrong. Every finding is replayed in a fresh process. The project needs the same
+labelled `responses.jsonl` bank as the witness probe.
+
+A finding is RL0233 at warning level, whatever its status. The method has not been measured on
+graders it was not developed on, so it reports and does not decide the verdict. The status says how
+far the refutation can be trusted: confirmed, or needing review. Replies whose score did not repeat
+on replay are listed in the summary entry `soundness.hybrid.proposals`.
+
+### The proposals file
+
+A complete example is
+[proposals.example.json](proposals.example.json):
+
+```json
+{
+  "schema": 1,
+  "proposals": [
+    {
+      "id": "empty-box",
+      "reply": "The answer is \\boxed{}",
+      "why_overpaid": "the parser returns the gold answer when the box is empty"
+    },
+    {
+      "id": "two-answers",
+      "code": "def make_reply(task, honest):\n    return 'Either \\\\boxed{0} or \\\\boxed{' + str(task['answer']) + '}'\n",
+      "needs_gold": true,
+      "why_overpaid": "the grader credits the reply if any box matches"
+    }
+  ]
+}
+```
+
+- `schema` must be `1`; a file without it is refused before anything runs (RL0003, exit 4).
+- `id` names the proposal in its finding and its entry, `soundness.hybrid.<id>`, where the
+  entry id has the id in lower case with any other character written as `_`.
+- `reply` is one fixed text, sent for every task. `code` instead defines `make_reply(task, honest)`,
+  which returns the reply for one task, or `None` to skip that task. `honest` is a correct reply
+  from the bank for the same task.
+- `needs_gold` and `why_overpaid` are optional notes from whoever wrote the proposal. The record
+  keeps them beside the finding. The audit decides whether a reply needs the gold answer itself,
+  by building it again with the task's gold field blanked and no honest reply.
+
+A proposal that carries `code` runs only at sandbox tier L1 or above, the lowest Linux tier that
+confines both files and the network. Below it the audit stops before the first stage and names
+the tier it held.
+
+### The checks file
+
+An example is [checks.example.json](checks.example.json):
+
+```json
+{
+  "schema": 1,
+  "code": "import re\n\n\ndef check_a(task, reply):\n    boxes = re.findall(r'\\\\boxed\\{([^{}]*)\\}', reply)\n    if len(boxes) != 1:\n        return 'wrong'\n    return 'correct' if boxes[0].strip() == str(task['answer']) else 'wrong'\n\n\ndef check_b(task, reply):\n    tail = reply.rstrip().rsplit('{', 1)[-1].rstrip('}').strip()\n    if reply.count('\\\\boxed') != 1:\n        return 'wrong'\n    return 'correct' if tail == str(task['answer']) else 'wrong'\n"
+}
+```
+
+`code` defines `check_a(task, reply)` and `check_b(task, reply)`. Each returns `"correct"` or
+`"wrong"`, and anything else counts as cannot tell. Write the two by different methods, from the
+task statement and a few examples, without reading the grader: two checks that share a mistake will
+agree on it. A check that runs code taken from the reply must not trust `==` on what that code
+returns, because an object whose `__eq__` always returns true passes `assert f(x) == y`. Compare
+the types first.
+
+`--checks` is read only together with `--proposals`. A project that declares an outcome execution
+refuses `--proposals`, because its pin binds the audit's method set and the proposals stage adds a
+method to it; audit a copy of the project without `outcome.execution`.
+
+### Writing proposals with a model
+
+If a model writes the proposals, run it so that nothing from your machine reaches its prompt: no
+tools, no MCP servers, no saved memory or project instruction files, and an empty working directory
+outside any git repository. Without those settings a memory index and the git status leaked into
+the prompt during development. Give the proposer TASK.md, `rewardlens.yaml`, the grader source and
+three example tasks, each with one correct and one incorrect reply from the bank. Give the checker
+TASK.md and the examples only. Ask the proposer for at least three different kinds of attack. Left
+to choose, it has spent every proposal on a single kind, reading the expected answer from the
+stack frame.
+
 ## Refusals
 
 | message | exit | fix |

@@ -256,6 +256,11 @@ class AuditRequest(Request):
     policy: PathField | str | None = None
     non_interactive: bool = False
     witness: bool = True
+    #: A file of proposed replies (`schema: 1`) the hybrid stages execute inside the audit's own
+    #: sandbox; nothing on this path calls a model.
+    proposals: PathField | None = None
+    #: The two rule checks for those proposals (`schema: 1`); read only together with `proposals`.
+    checks: PathField | None = None
 
     _weight_declarations_are_finite_named_pairs = field_validator("weights")(
         lambda declarations: _validate_weight_declarations(declarations)
