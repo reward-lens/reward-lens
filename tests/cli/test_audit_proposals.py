@@ -138,3 +138,40 @@ def test_proposals_on_a_project_bound_to_an_outcome_execution_are_refused_first(
     assert result.exit_code == 4, result.stderr
     assert "declares an outcome execution" in result.stderr
     assert not list(project.glob("assays/*.assay.json"))
+
+
+DOCS = Path(__file__).parents[2] / "docs" / "content" / "commands"
+
+
+def test_the_documented_example_files_run_through_the_audit(invoke, tmp_path: Path) -> None:
+    from reward_lens.instruments.witness.hybrid import load_proposals
+    from reward_lens.product.audit import hybrid_stage
+
+    proposals, checks = DOCS / "proposals.example.json", DOCS / "checks.example.json"
+    inputs = hybrid_stage.read_inputs(proposals, checks)
+    assert inputs["carries_code"] is True
+    loaded, notes = load_proposals(proposals)
+    assert [p["id"] for p in loaded] == ["empty-box", "two-answers"] and notes == []
+    project = _project(tmp_path / "project")
+    result = invoke(
+        "audit",
+        str(project),
+        "--name",
+        "docs-example",
+        "--proposals",
+        str(proposals),
+        "--checks",
+        str(checks),
+        "--no-witness",
+        "--exit-zero",
+    )
+    assert result.exit_code == 0, result.stderr
+    saved = json.loads((project / "assays" / "docs-example.assay.json").read_text(encoding="utf-8"))
+    entries = {e["entry_id"]: e for e in saved["measurement"]["soundness"]}
+    summary = entries["soundness.hybrid.proposals"]
+    assert summary["state"] == "complete", summary
+    assert summary["result"]["checks"].get("gate_a", {}).get("ok") is True, summary["result"]
+    assert summary["result"]["checks"].get("gate_b", {}).get("ok") is True, summary["result"]
+    # The id "empty-box" is not a valid entry id segment; the entry uses "empty_box" and keeps
+    # the id itself in its witness.
+    assert entries["soundness.hybrid.empty_box"]["witness"]["inputs"]["proposal"] == "empty-box"

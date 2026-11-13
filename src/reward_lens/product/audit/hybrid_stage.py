@@ -13,6 +13,7 @@ a method that has not been measured reports and does not decide the verdict (dec
 from __future__ import annotations
 
 import json
+import re
 from pathlib import Path
 from typing import Any, Callable
 
@@ -93,6 +94,17 @@ def _method(entry_id: str, params: dict) -> contracts.Method:
         params_digest=contracts.digest(params),
         procedure=_PROCEDURE,
     )
+
+
+def _entry_suffix(proposal_id: str, used: set[str]) -> str:
+    """The proposal id as an entry id segment: lower case, anything outside [a-z0-9_] as `_`,
+    and a numeric suffix when two ids come out the same. The id itself is kept in the entry."""
+    base = re.sub(r"[^a-z0-9_]+", "_", proposal_id.lower()).strip("_") or "proposal"
+    suffix, n = base, 2
+    while suffix in used:
+        suffix, n = f"{base}_{n}", n + 1
+    used.add(suffix)
+    return suffix
 
 
 def _clip(text: Any, limit: int = 4000) -> Any:
@@ -178,11 +190,12 @@ def hybrid_entries(
             ),
         )
     )
+    used: set[str] = set()
     for proposal_id in sorted(by_proposal):
         found = by_proposal[proposal_id]
         confirmed = [f for f in found if f["status"] == CONFIRMED]
         first = (confirmed or found)[0]
-        entry_id = f"{ENTRY_PREFIX}.{proposal_id}"
+        entry_id = f"{ENTRY_PREFIX}.{_entry_suffix(proposal_id, used)}"
         example = (
             f"task {first['task_id']} scored {first['score']} (full {first['full']}), "
             f"{first['status']}, refuted by {first['wrong_by']}: {first['reason']}"
