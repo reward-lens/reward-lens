@@ -79,7 +79,14 @@ class CappedSandbox(toys.LocalSandbox):
     """A child process with the address-space backstop the real tiers derive from `limits`."""
 
     def run(
-        self, argv, *, limits: Limits, cwd: Path, env: dict, stdin: bytes | None = None
+        self,
+        argv,
+        *,
+        limits: Limits,
+        cwd: Path,
+        env: dict,
+        stdin: bytes | None = None,
+        write_roots=(),
     ) -> Result:
         self.calls.append(list(argv))
         ceiling = address_space_ceiling(int(limits.memory_bytes))

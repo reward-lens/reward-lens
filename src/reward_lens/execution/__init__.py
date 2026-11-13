@@ -10,7 +10,7 @@ from __future__ import annotations
 import sys
 from collections.abc import Sequence
 from pathlib import Path
-from typing import Protocol, runtime_checkable
+from typing import Any, Protocol, runtime_checkable
 
 from reward_lens.contracts import Counters
 
@@ -69,8 +69,12 @@ def run_python(
     cwd: Path,
     env: dict[str, str] | None = None,
     write_roots: Sequence[Path | str] = (),
+    sandbox: Any = None,
 ) -> Result:
     """Run one piece of Python source under the tier that held, in a fresh scratch directory.
+
+    `sandbox` is the caller's sandbox object when it has one (an audit runs everything in its run's
+    one sandbox); without one the best tier this machine holds is used.
 
     The interpreter is a new process with `PYTHONHASHSEED=0` in its environment, because setting it
     in process is too late (D-38), and with an environment no key reaches.
@@ -79,7 +83,7 @@ def run_python(
     nothing from a provider but `Sandbox.run`: the Protocol below stays at one method, and an
     out-of-tree plugin implements that one method and is usable from here.
     """
-    sandbox = default_sandbox()
+    sandbox = sandbox if sandbox is not None else default_sandbox()
     scratch, main = stage_source(source, cwd=Path(cwd))
     argv = [sys.executable, "-B", "-s", str(main), *[str(a) for a in args]]
     result = sandbox.run(

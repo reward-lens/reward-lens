@@ -109,7 +109,14 @@ class LocalSandbox:
         self.calls: list[list[str]] = []
 
     def run(
-        self, argv, *, limits: Limits, cwd: Path, env: dict, stdin: bytes | None = None
+        self,
+        argv,
+        *,
+        limits: Limits,
+        cwd: Path,
+        env: dict,
+        stdin: bytes | None = None,
+        write_roots=(),
     ) -> Result:
         self.calls.append(list(argv))
         started = time.monotonic()

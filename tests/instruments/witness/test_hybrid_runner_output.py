@@ -64,10 +64,10 @@ def setup(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> tuple[Path, Path, 
 def _replacing(monkeypatch: pytest.MonkeyPatch, runner: str, output: object) -> None:
     real = hybrid._run_untrusted
 
-    def fake(which, payload, work, wall_s):
+    def fake(which, payload, work, wall_s, sandbox=None):
         if which == runner:
             return output, None
-        return real(which, payload, work, wall_s)
+        return real(which, payload, work, wall_s, sandbox)
 
     monkeypatch.setattr(hybrid, "_run_untrusted", fake)
 
@@ -106,7 +106,7 @@ def test_runner_output_that_is_not_json_is_an_error(
 ) -> None:
     execution = importlib.import_module("reward_lens.execution")
 
-    def writes_garbage(runner, *, args, limits, cwd, write_roots):
+    def writes_garbage(runner, *, args, limits, cwd, write_roots, sandbox=None):
         Path(args[1]).write_text("{not json", encoding="utf-8")
         return SimpleNamespace(exit_code=0, breach=None, stderr=b"")
 

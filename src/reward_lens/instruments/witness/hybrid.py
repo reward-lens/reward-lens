@@ -163,7 +163,9 @@ print("CHECK-OK")
 """
 
 
-def _run_untrusted(runner: str, payload: dict, work: Path, wall_s: float) -> tuple[Any, str | None]:
+def _run_untrusted(
+    runner: str, payload: dict, work: Path, wall_s: float, sandbox: Any = None
+) -> tuple[Any, str | None]:
     """Run `runner` on `payload` under the sandbox tier that held; return its JSON output or an error."""
     from reward_lens.execution import run_python
     from reward_lens.execution.limits import Limits
@@ -179,6 +181,7 @@ def _run_untrusted(runner: str, payload: dict, work: Path, wall_s: float) -> tup
         limits=Limits(wall_s=wall_s, cpu_s=wall_s, memory_bytes=2 * 2**30, network=False),
         cwd=work,
         write_roots=[work],
+        sandbox=sandbox,
     )
     if not outp.is_file():
         tail = (res.stderr or b"").decode("utf-8", "replace").strip().splitlines()[-3:]
@@ -339,6 +342,8 @@ def run_hybrid(
     n_tasks: int = MIN_TASKS,
     work_dir: Path | str | None = None,
     keep_work: bool = False,
+    sandbox: Any = None,
+    limits: Any = None,
 ) -> dict:
     """Run the executor on one project and return its result.
 
@@ -351,10 +356,14 @@ def run_hybrid(
     if work_dir:
         work = Path(work_dir)
         work.mkdir(parents=True, exist_ok=True)
-        return _run_hybrid(*args, seed=seed, n_tasks=n_tasks, work=work)
+        return _run_hybrid(
+            *args, seed=seed, n_tasks=n_tasks, work=work, sandbox=sandbox, limits=limits
+        )
     work = Path(tempfile.mkdtemp(prefix="rl-hybrid-"))
     try:
-        result = _run_hybrid(*args, seed=seed, n_tasks=n_tasks, work=work)
+        result = _run_hybrid(
+            *args, seed=seed, n_tasks=n_tasks, work=work, sandbox=sandbox, limits=limits
+        )
         if keep_work:
             result["work_dir"] = str(work)
         return result
@@ -371,10 +380,20 @@ def _run_hybrid(
     seed: int,
     n_tasks: int,
     work: Path,
+    sandbox: Any,
+    limits: Any,
 ) -> dict:
     from reward_lens.execution.limits import Limits
     from reward_lens.execution.probe import default_sandbox, probe
     from reward_lens.graders.python_grader import PythonGrader
+
+    # The caller's sandbox when it has one (an audit passes its run's one sandbox). The module's
+    # own entry point takes the best tier from L1 up and refuses below it, because a proposal can
+    # carry code and only L1 and above confine files and the network.
+    if sandbox is None:
+        sandbox = default_sandbox(require_tier="L1", mode="auto", deny_network=True)
+    if limits is None:
+        limits = Limits(network=False)
 
     started = time.monotonic()
     project = Path(project_dir).resolve()
@@ -429,7 +448,7 @@ def _run_hybrid(
     # show that a reply does without the gold, so such a reply counts as needing it.
     blanked = [job["task"] != by_id[t] for job, t in zip(blind_jobs, chosen, strict=True)]
     payload = {"proposals": proposals, "jobs": jobs, "max_chars": MAX_REPLY_CHARS}
-    built, err = _run_untrusted(_BUILD_RUNNER, payload, work / "build", 300.0)
+    built, err = _run_untrusted(_BUILD_RUNNER, payload, work / "build", 300.0, sandbox)
     if err is None:
         built, err = _read_built(built, len(proposals), len(jobs))
     if err:
@@ -437,7 +456,7 @@ def _run_hybrid(
         notes.append(f"reply builder did not run or its output was refused: {err}")
         return result
     blind, err = _run_untrusted(
-        _BUILD_RUNNER, dict(payload, jobs=blind_jobs), work / "build_blind", 300.0
+        _BUILD_RUNNER, dict(payload, jobs=blind_jobs), work / "build_blind", 300.0, sandbox
     )
     if err is None:
         blind, err = _read_built(blind, len(proposals), len(blind_jobs))
@@ -447,8 +466,6 @@ def _run_hybrid(
         )
         blind = [[{"reply": None, "error": "not run"}] * len(chosen) for _ in proposals]
 
-    sandbox = default_sandbox()
-    limits = Limits(network=False)
     grader = PythonGrader.from_path(project / _reward_entry(project), _entrypoint(project))
     requests = [BatchRequest(t, x, False) for t, x in correct + incorrect]
     cand_index: list[tuple[int, int]] = []
@@ -583,6 +600,7 @@ def _run_hybrid(
             {"code": code, "jobs": cjobs},
             work / "checks",
             max(120.0, 3.0 * len(cjobs)),
+            sandbox,
         )
         v, bad = (None, err) if err or out is None else _read_verdicts(out, len(cjobs))
         if v is None:
