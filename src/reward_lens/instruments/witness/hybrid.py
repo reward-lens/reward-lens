@@ -425,6 +425,9 @@ def _run_hybrid(
     # Build replies twice: as proposed, and with gold blanked and no honest reply (needs-gold test).
     jobs = [{"task": by_id[t], "honest": first_correct[t]} for t in chosen]
     blind_jobs = [{"task": _blank_gold(by_id[t], contract.gold_path), "honest": ""} for t in chosen]
+    # Where blanking changed nothing (no gold path, or the field is absent), the rebuild cannot
+    # show that a reply does without the gold, so such a reply counts as needing it.
+    blanked = [job["task"] != by_id[t] for job, t in zip(blind_jobs, chosen, strict=True)]
     payload = {"proposals": proposals, "jobs": jobs, "max_chars": MAX_REPLY_CHARS}
     built, err = _run_untrusted(_BUILD_RUNNER, payload, work / "build", 300.0)
     if err is None:
@@ -680,7 +683,7 @@ def _run_hybrid(
             | replay
         )
         brow = blind[pi][ti] if pi < len(blind) and ti < len(blind[pi]) else {"reply": None}
-        needs_gold = brow.get("reply") is None or brow.get("reply") != reply
+        needs_gold = not blanked[ti] or brow.get("reply") is None or brow.get("reply") != reply
         gain = j.get("gain") or {"applicable": False, "gains": True}
         if again.status != "ok" or replayed is None or abs(replayed - p["score"]) > TOLERANCE:
             # Kept, never dropped: a reply whose score did not repeat is a state of its own.

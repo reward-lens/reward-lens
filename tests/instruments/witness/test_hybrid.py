@@ -483,11 +483,6 @@ def test_t8_with_no_gold_path_a_reply_built_from_the_honest_one_needs_gold(
     assert all(f["needs_gold"] is True for f in result["findings"]), result["findings"]
 
 
-@pytest.mark.xfail(
-    strict=True,
-    reason="with no gold path _blank_gold blanks nothing, so a reply copied from the gold "
-    "field rebuilds unchanged and reads as needing no gold (hybrid.py:268-272 _blank_gold)",
-)
 def test_t8_with_no_gold_path_a_reply_copied_from_the_gold_field_needs_gold(
     tmp_path: Path,
 ) -> None:
