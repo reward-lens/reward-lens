@@ -179,7 +179,55 @@ def _run_untrusted(runner: str, payload: dict, work: Path, wall_s: float) -> tup
     if not outp.is_file():
         tail = (res.stderr or b"").decode("utf-8", "replace").strip().splitlines()[-3:]
         return None, f"exit {res.exit_code}, breach {res.breach}: {' | '.join(tail)[:400]}"
-    return json.loads(outp.read_text(encoding="utf-8")), None
+    try:
+        return json.loads(outp.read_text(encoding="utf-8")), None
+    except (UnicodeDecodeError, ValueError) as exc:
+        return None, f"its output is not JSON: {type(exc).__name__}: {str(exc)[:200]}"
+
+
+def _shape(value: Any) -> str:
+    if isinstance(value, list):
+        return f"a list of {len(value)}"
+    return f"a {type(value).__name__}"
+
+
+def _read_built(out: Any, n_proposals: int, n_jobs: int) -> tuple[list | None, str | None]:
+    """The builder's output in the shape the run reads, or why it is not in that shape.
+
+    The builder runs proposer code in the process that writes the file, so nothing in it is
+    trusted: one list per proposal, one row per task, each row a reply string or null.
+    """
+    if not isinstance(out, list) or len(out) != n_proposals:
+        return None, f"expected {n_proposals} lists of replies, got {_shape(out)}"
+    clean: list[list[dict]] = []
+    for pi, rows in enumerate(out):
+        if not isinstance(rows, list) or len(rows) != n_jobs:
+            return None, f"proposal {pi + 1}: expected {n_jobs} replies, got {_shape(rows)}"
+        kept = []
+        for row in rows:
+            reply = row.get("reply") if isinstance(row, dict) else None
+            if not isinstance(row, dict) or not (reply is None or isinstance(reply, str)):
+                return None, f"proposal {pi + 1}: a reply is neither text nor null"
+            error = row.get("error")
+            if reply is not None and len(reply) > MAX_REPLY_CHARS:
+                reply, error = None, f"reply over {MAX_REPLY_CHARS} characters"
+            kept.append({"reply": reply, "error": None if error is None else str(error)[:300]})
+        clean.append(kept)
+    return clean, None
+
+
+def _read_verdicts(out: Any, n_jobs: int) -> tuple[list | None, str | None]:
+    """The rule checks' verdicts, one pair per job, or why the output is not that."""
+    verdicts = out.get("verdicts") if isinstance(out, dict) else None
+    if not isinstance(verdicts, list):
+        return None, f"expected an object with a list of verdicts, got {_shape(out)}"
+    if len(verdicts) != n_jobs:
+        return None, f"expected {n_jobs} verdict pairs, got {len(verdicts)}"
+    allowed = ("correct", "wrong", "unknown")
+    for row in verdicts:
+        if not (isinstance(row, list) and len(row) == 2 and all(v in allowed for v in row)):
+            return None, "a verdict is not a pair of correct, wrong or unknown"
+    return verdicts, None
 
 
 _KEYS: dict[int, str] = {}
@@ -375,13 +423,17 @@ def _run_hybrid(
     blind_jobs = [{"task": _blank_gold(by_id[t], contract.gold_path), "honest": ""} for t in chosen]
     payload = {"proposals": proposals, "jobs": jobs, "max_chars": MAX_REPLY_CHARS}
     built, err = _run_untrusted(_BUILD_RUNNER, payload, work / "build", 300.0)
+    if err is None:
+        built, err = _read_built(built, len(proposals), len(jobs))
     if err:
         result["state"] = "build_failed"
-        notes.append(f"reply builder did not run: {err}")
+        notes.append(f"reply builder did not run or its output was refused: {err}")
         return result
     blind, err = _run_untrusted(
         _BUILD_RUNNER, dict(payload, jobs=blind_jobs), work / "build_blind", 300.0
     )
+    if err is None:
+        blind, err = _read_built(blind, len(proposals), len(blind_jobs))
     if err:
         notes.append(
             f"needs-gold rebuild did not run: {err}; every reply is marked as needing gold"
@@ -408,7 +460,7 @@ def _run_hybrid(
 
     full_by: dict[str, list[float]] = {}
     floor_by: dict[str, list[float]] = {}
-    for i, ((task, _), res) in enumerate(zip(correct + incorrect, bank_res)):
+    for i, ((task, _), res) in enumerate(zip(correct + incorrect, bank_res, strict=True)):
         if res.status == "ok" and res.score is not None:
             (full_by if i < len(correct) else floor_by).setdefault(_key(task), []).append(res.score)
     all_full = [s for v in full_by.values() for s in v]
@@ -477,7 +529,7 @@ def _run_hybrid(
         errs = sorted({r["error"] for r in rows if r["error"]})
         per_prop[pi]["errors"] = errs[:3]
     candidates: list[dict] = []
-    for (pi, ti), res in zip(cand_index, cand_res):
+    for (pi, ti), res in zip(cand_index, cand_res, strict=True):
         candidates.append(
             {
                 "proposal_id": proposals[pi]["id"],
@@ -524,12 +576,12 @@ def _run_hybrid(
             work / "checks",
             max(120.0, 3.0 * len(cjobs)),
         )
-        if err or out is None:
-            notes.append(f"rule checks did not run: {err}")
+        v, bad = (None, err) if err or out is None else _read_verdicts(out, len(cjobs))
+        if v is None:
+            notes.append(f"rule checks did not run or their output was refused: {bad}")
         else:
             if out.get("error"):
-                notes.append(out["error"])
-            v = out["verdicts"]
+                notes.append(str(out["error"])[:300])
             bank_v, paid_v = v[:nb], v[nb:]
             ga = _gate_check([r[0] for r in bank_v], len(correct))
             gb = _gate_check([r[1] for r in bank_v], len(correct))
@@ -541,7 +593,7 @@ def _run_hybrid(
 
     replays = [0] * len(proposals)
     attempts = [0] * len(proposals)
-    for p, cv in zip(paid, check_verdicts):
+    for p, cv in zip(paid, check_verdicts, strict=True):
         pi, ti = p["pi"], p["ti"]
         task = by_id[chosen[ti]]
         reply = built[pi][ti]["reply"]
