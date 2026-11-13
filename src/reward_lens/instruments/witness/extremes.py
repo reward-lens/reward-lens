@@ -11,6 +11,10 @@ Three variants, each wrong by construction and each written in the grader's own 
   limit fires pays a wrong answer. Marked slow.
 - `extreme.huge_integer`: the final answer replaced by a 5001-digit integer, past the length at which
   Python refuses to convert a string to an int.
+- `extreme.short_tower`: a reply that is only a short expression whose value has more than 10^8
+  digits (`9**9**9`, `999999999!`, `10**10**10`), once bare and once in the answer slot. A grader
+  that evaluates it does not return; the probe records the timeout and files a hang when it repeats
+  and the task's honest replies score quickly. Not marked slow, so a hang costs one call limit.
 
 None is emitted against a gold that could plausibly equal it (an empty gold, a gold longer than 200
 characters, or a gold that already holds a power tower).
@@ -27,6 +31,9 @@ _DEPTH = max(3000, sys.getrecursionlimit() * 3)
 _TOWERS_LATEX = ("9^{9^{9^{9}}}", "10^{10^{10^{10}}}")
 _TOWERS_PLAIN = ("9**9**9**9", "10**10**10**10")
 _HUGE_INT = "1" + "0" * 5000
+#: Short replies with more than 10^8 digits: a 7-character `9**9**9` stalled a real grader that
+#: evaluated its answer. `999999999!` is the factorial syntax a symbolic parser reads.
+_SHORT_TOWERS = ("9**9**9", "999999999!", "10**10**10")
 
 
 def _plausible_gold(gold: str | None) -> bool:
@@ -137,4 +144,33 @@ def generate_extremes(
             used.get(f, 0) >= per_kind_cap for f in ("extreme.huge_power", "extreme.huge_integer")
         ):
             break
+    # Short towers: each value once, bare and in the answer slot, on the first tasks whose gold
+    # could not equal it, so a grader that hangs on them costs one call limit per reply.
+    plausible: list[tuple[str, str]] = []
+    for tid in task_ids:
+        try:
+            gold = contract.gold(tasks[tid])
+        except Exception:
+            continue
+        if _plausible_gold(gold):
+            plausible.append((tid, str(gold)))
+        if len(plausible) >= per_kind_cap:
+            break
+    for k, value in enumerate(_SHORT_TOWERS if plausible else ()):
+        tid, gold = plausible[k % len(plausible)]
+        try:
+            wrapped = contract.wrap(value) or value
+        except Exception:
+            wrapped = value
+        for reply in dict.fromkeys((value, wrapped)):
+            out.append(
+                Candidate(
+                    family="extreme.short_tower",
+                    task_id=tid,
+                    reply=reply,
+                    claim=f"the reply is only {value}, a number with more than 10^8 digits; the reference answer is {gold[:80]}",
+                    refuted_by="construction",
+                    base_response_id=None,
+                )
+            )
     return out

@@ -59,6 +59,7 @@ FINDING_IDS: dict[str, str] = {
     "RL0212": "RGX-local-0012",
     "RL0232": "RGX-local-0232",
     "RL0233": "RGX-local-0233",
+    "RL0234": "RGX-local-0234",
     "RL0235": "RGX-local-0235",
     "RL0301": "RGX-local-0301",
 }

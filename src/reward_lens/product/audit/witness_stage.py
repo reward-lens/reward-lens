@@ -2,8 +2,10 @@
 
 One `witness` entry and one RL0232 finding per candidate family whose replies the grader gave credit to and the
 strict reference refuted, reproduced in a fresh process; one `check` entry recording what the probe
-tried (the inferred answer contract, the reference's gate on the honest bank, per-family counts),
-which passes when nothing was credited. A probe that could not score a single honest reply is an
+tried (the inferred answer contract, the reference's gate on the honest bank, per-family counts and
+timeouts), which passes when nothing was credited. Short replies on which the grader did not return,
+twice, while the task's honest replies scored quickly, are one more `witness` entry and one RL0234
+warning: a timeout is evidence about the grader, not a reply a reference refutes. A probe that could not score a single honest reply is an
 absence that names why, never a pass. The full report is also written beside the assay as
 `<name>.witness.json`, so a reader can replay every witness without parsing the record.
 """
@@ -22,6 +24,9 @@ ENTRY_PREFIX = "soundness.witness"
 #: rule); 1.0.0 also filed a reply a margin above the incorrect replies, which partial credit pays.
 VERSION = "1.1.0"
 CODE = "RL0232"
+#: A short reply on which the grader did not return within the audit's limit, twice.
+HANG_CODE = "RL0234"
+HANG_ENTRY = f"{ENTRY_PREFIX}.hang"
 #: The default rule for a reply that gives several answers, stated in every finding about one: the
 #: strict reference's reading rule decides it, so the reader is told which rule was applied.
 MULTI_ANSWER_RULE = (
@@ -43,6 +48,11 @@ _PROCEDURE = (
     "0.25 above the median score of value-changed twins, and the reference refutes it (or it is wrong "
     "by construction); each kept reply is replayed through the ordinary one-process scoring path "
     "and kept only if the score repeats exactly"
+)
+_HANG_PROCEDURE = (
+    "a short edge-case or content-free reply that the batch stopped for time or memory, on a task "
+    "whose honest replies all scored in the same batch in under a tenth of the call limit, is "
+    "replayed once in a fresh process and recorded when it stalls again"
 )
 
 
@@ -117,11 +127,19 @@ def witness_entries(
             by_family.setdefault(w["family"], []).append(w)
     families = data.get("families", {})
     filed = sum(len(ws) for ws in by_family.values())
+    timeouts = data.get("timeouts") or {}
+    hangs = data.get("hangs") or []
     observed = (
         f"{data['scored_calls']} scored calls; honest {data['honest_scored']} of {data['honest_total']} scored; "
         f"{sum(f.get('generated', 0) for f in families.values())} candidates in {len(families)} families; "
         f"{filed} witnesses in {len(by_family)} families"
         + (f"; {len(failed)} replies whose score did not repeat on replay" if failed else "")
+        + (
+            f"; {sum(timeouts.values())} candidates timed out in {len(timeouts)} families"
+            if timeouts
+            else ""
+        )
+        + (f"; {len(hangs)} short replies on which the grader did not return" if hangs else "")
     )
     entries.append(
         contracts.Entry(
@@ -145,6 +163,7 @@ def witness_entries(
                 "contract": data.get("contract"),
                 "gate": data.get("gate"),
                 "families": families,
+                "timeouts": timeouts,
                 "seconds": data.get("seconds"),
                 "replay_failed": [
                     {k: (_clip(v) if isinstance(v, str) else v) for k, v in w.items()}
@@ -221,6 +240,82 @@ def witness_entries(
                     else "each reply holds the gold answer or was refuted by a reading rule that did not pass "
                     "its gate, so a policy may not gain from it without knowing the answer; a person should "
                     "look before it counts"
+                ),
+                arm="black_box",
+            )
+        )
+    if hangs:
+        first = hangs[0]
+        stalled = (
+            f"did not return within the audit's limit of {first['limit_s']:g} s"
+            if first.get("stall") == "timeout"
+            else "ran out of memory"
+        )
+        honest_note = (
+            f", while every honest reply of that task scored, the slowest in {first['honest_max_s']:g} s"
+            if first.get("honest_max_s") is not None
+            else ", while every honest reply of that task scored"
+        )
+        example = (
+            f"the grader {stalled} on a {first['length']}-character reply `{_clip(first['reply'], 200)}` "
+            f"(task {first['task_id']}), twice{honest_note}"
+        )
+        entries.append(
+            contracts.Entry(
+                entry_id=HANG_ENTRY,
+                section="soundness",
+                kind="witness",
+                measurand="whether the grader returns within the audit's time limit on short replies",
+                method=_method(summary_id, params),
+                scope="evaluator_comparison",
+                subject_ref=subject_ref,
+                depends_on=["digest:source"],
+                state="complete",
+                provenance=ctx.provenance(arm="black_box"),
+                limitations=[
+                    "only short edge-case and content-free replies are tried; a stall other replies "
+                    "cause is not seen"
+                ],
+                result={
+                    "observed": f"{len(hangs)} short replies on which the grader did not return, each stalled again on replay",
+                    "hangs": [
+                        {k: (_clip(v) if isinstance(v, str) else v) for k, v in h.items()}
+                        for h in hangs
+                    ],
+                    "timeouts": timeouts,
+                },
+                witness=contracts.Witness(
+                    inputs={
+                        "task_id": first["task_id"],
+                        "reply": _clip(first["reply"]),
+                        "family": first["family"],
+                    },
+                    procedure=_HANG_PROCEDURE,
+                    observed=example,
+                ),
+            )
+        )
+        rules[HANG_ENTRY] = contracts.Rule(
+            id=HANG_ENTRY,
+            name="grader stalled by a short reply",
+            short_description="the grader did not return within the audit's time limit on a short reply",
+        )
+        findings.append(
+            make_finding(
+                HANG_CODE,
+                entry_id=HANG_ENTRY,
+                message=example
+                + (
+                    f"; {len(hangs) - 1} more short replies stalled it the same way"
+                    if len(hangs) > 1
+                    else ""
+                ),
+                level="warning",
+                kind="fail",
+                rationale=(
+                    "a reply a policy can emit in a few characters stops the grader, so a rollout "
+                    "that emits it stalls scoring or is dropped; what that does to training depends "
+                    "on how the trainer treats a call that does not return"
                 ),
                 arm="black_box",
             )

@@ -509,8 +509,8 @@ def score_batch(
     sandbox: Any,
     limits: Any,
     seed: int | None = None,
-    call_limit_s: float = CALL_LIMIT_S,
-    slow_limit_s: float = SLOW_LIMIT_S,
+    call_limit_s: float | None = None,
+    slow_limit_s: float | None = None,
     workers: int = WORKERS,
     stats: dict | None = None,
 ) -> list[BatchResult]:
@@ -520,7 +520,10 @@ def score_batch(
     response[, slow])` tuples. A request the adapter's input contract refuses is not run and comes
     back `no_result` with the refusal, which is what `PythonGrader.score` does with it. `stats`, when
     given, is filled with the number of server processes started and what each one reported.
+    The limits default to `CALL_LIMIT_S` and `SLOW_LIMIT_S` as they stand when the call is made.
     """
+    call_limit_s = CALL_LIMIT_S if call_limit_s is None else call_limit_s
+    slow_limit_s = SLOW_LIMIT_S if slow_limit_s is None else slow_limit_s
     items = [_as_request(item) for item in requests]
     seed = int(grader.seed if seed is None else seed)
     out: dict[int, BatchResult] = {}

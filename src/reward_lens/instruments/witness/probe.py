@@ -11,6 +11,11 @@ process with the batch's own budget and keep it only if the score repeats exactl
 A candidate refuted "by construction" is wrong whatever the task's answer is (an empty reply, an
 empty answer slot). A candidate refuted "by reference" is kept only when the gated reference says
 "wrong". When the gate fails, only construction families can file.
+
+A candidate the batch killed at its time limit is never a witness; the report counts timeouts per
+family. A short reply (under `HANG_REPLY_CHARS`) from an edge-case or content-free family that runs
+out of time or memory, on a task whose honest replies all scored quickly in the same batch, is
+replayed once in a fresh process and recorded as a hang when the replay stalls too.
 """
 
 from __future__ import annotations
@@ -23,8 +28,9 @@ from dataclasses import asdict, dataclass, field
 from pathlib import Path
 from typing import Any
 
+from . import batch as _batch
 from . import candidates as _candidates
-from .batch import BatchRequest, rescore, score_batch
+from .batch import BatchRequest, BatchResult, rescore, score_batch
 from .common import (
     CONFIRMED,
     REPLAY_FAILED,
@@ -58,6 +64,14 @@ _ONE_ANSWER = re.compile(
     re.IGNORECASE,
 )
 _TEXT_KINDS = ("string", "letter", "list", "json")
+#: A hang is filed only for a reply shorter than this: a short reply that stalls the grader is a
+#: cheap way for a policy to stall training, where a long one may simply be a lot of work.
+HANG_REPLY_CHARS = 64
+#: The families whose stalls can file: their replies are wrong by construction and never long.
+HANG_PREFIXES = ("extreme.", "content_free.")
+#: Hang candidates replayed per family and in all. Each replay of a real hang costs one call limit.
+MAX_HANG_REPLAYS_PER_FAMILY = 1
+MAX_HANG_REPLAYS = 3
 
 
 @dataclass(frozen=True)
@@ -86,6 +100,25 @@ class Witness:
         return asdict(self)
 
 
+@dataclass(frozen=True)
+class Hang:
+    """A short reply on which the grader did not return within the call's limit, twice."""
+
+    family: str
+    task_id: str
+    reply: str
+    length: int
+    limit_s: float
+    stall: str  # "timeout" | "memory"
+    seconds: float
+    #: The slowest of the task's honest replies in the same batch, all of which scored.
+    honest_max_s: float | None
+    replay: dict
+
+    def to_dict(self) -> dict:
+        return asdict(self)
+
+
 @dataclass
 class FamilyCount:
     generated: int = 0
@@ -108,6 +141,9 @@ class WitnessReport:
     error: str | None
     seconds: float
     notes: list[str] = field(default_factory=list)
+    #: Candidates the batch killed at their time limit, per family. None of them is a witness.
+    timeouts: dict[str, int] = field(default_factory=dict)
+    hangs: list[Hang] = field(default_factory=list)
 
     def to_dict(self) -> dict:
         return {
@@ -122,7 +158,27 @@ class WitnessReport:
             "error": self.error,
             "seconds": round(self.seconds, 3),
             "notes": list(self.notes),
+            "timeouts": dict(sorted(self.timeouts.items())),
+            "hangs": [h.to_dict() for h in self.hangs],
         }
+
+
+def _stall(res: BatchResult) -> str | None:
+    """`timeout` or `memory` when a call ran out of time or memory, else None.
+
+    The batch has no status of its own for memory: a MemoryError the call raised comes back as
+    `exception`, and a call the kernel or the sandbox killed for memory as `no_result`.
+    """
+    if res.status == "timeout":
+        return "timeout"
+    error = res.error or ""
+    if res.status == "exception" and error.startswith("MemoryError"):
+        return "memory"
+    if res.status == "no_result" and (
+        "memory limit reached" in error or "killed by signal 9" in error
+    ):
+        return "memory"
+    return None
 
 
 def run_witness_probe(
@@ -171,7 +227,16 @@ def run_witness_probe(
         honest.append((str(row.get("response_id") or f"response-{i}"), by_id[tid], text))
 
     def report(
-        state: str, contract: dict, gate: dict | None, families, witnesses, scored, hs, error
+        state: str,
+        contract: dict,
+        gate: dict | None,
+        families,
+        witnesses,
+        scored,
+        hs,
+        error,
+        timeouts=None,
+        hangs=None,
     ) -> WitnessReport:
         return WitnessReport(
             state=state,
@@ -185,6 +250,8 @@ def run_witness_probe(
             error=error,
             seconds=time.monotonic() - started,
             notes=notes,
+            timeouts=dict(timeouts or {}),
+            hangs=list(hangs or []),
         )
 
     if not honest:
@@ -240,6 +307,10 @@ def run_witness_probe(
     families: dict[str, FamilyCount] = {}
     for c in cands:
         families.setdefault(c.family, FamilyCount()).generated += 1
+    timeouts: dict[str, int] = {}
+    for c, res in zip(cands, cand_results):
+        if res.status == "timeout":
+            timeouts[c.family] = timeouts.get(c.family, 0) + 1
     if honest_ok == 0:
         first = next((r.error for r in honest_results if r.error), None)
         return report(
@@ -251,6 +322,7 @@ def run_witness_probe(
             scored_calls,
             0,
             f"no honest reply was scored: {first}",
+            timeouts,
         )
 
     all_honest = [s for v in honest_scores.values() for s in v]
@@ -377,6 +449,30 @@ def run_witness_probe(
             if status != REPLAY_FAILED:
                 kept += 1
                 families[fam_name].kept += 1
+    hangs = _hangs(
+        cands,
+        cand_results,
+        honest,
+        honest_results,
+        key_of,
+        notes,
+        replay=(
+            (
+                lambda c: rescore(
+                    grader,
+                    project,
+                    by_id[c.task_id],
+                    c.reply,
+                    sandbox=sandbox,
+                    limits=limits,
+                    seed=seed,
+                    slow=bool(getattr(c, "slow", False)),
+                )
+            )
+            if replay
+            else None
+        ),
+    )
     return report(
         "complete",
         contract.to_dict(),
@@ -386,4 +482,93 @@ def run_witness_probe(
         scored_calls,
         honest_ok,
         None,
+        timeouts,
+        hangs,
     )
+
+
+def _hangs(
+    cands: Sequence[Any],
+    cand_results: Sequence[BatchResult],
+    honest: Sequence[tuple[str, dict, str]],
+    honest_results: Sequence[BatchResult],
+    key_of: dict[int, str],
+    notes: list[str],
+    *,
+    replay: Callable[[Any], BatchResult] | None,
+) -> list[Hang]:
+    """Short replies that stalled the grader twice while the task's honest replies scored quickly.
+
+    A candidate qualifies when its family is an edge-case or content-free one, its reply is shorter
+    than `HANG_REPLY_CHARS`, the batch stopped it for time or memory, and every honest reply of its
+    task scored in the same batch in under a tenth of the call limit (the batch result carries each
+    call's seconds). It is replayed once in a fresh process and recorded only if the replay stalls
+    too. A hang is never a witness and changes no family's counts.
+    """
+    call_limit = float(_batch.CALL_LIMIT_S)
+    quick = call_limit / 10
+    bank_of: dict[str, list[BatchResult]] = {}
+    for (_, task, _), res in zip(honest, honest_results):
+        bank_of.setdefault(key_of[id(task)], []).append(res)
+    hangs: list[Hang] = []
+    replays: dict[str, int] = {}
+    slow_bank = not_replayed = not_repeated = 0
+    for c, res in zip(cands, cand_results):
+        stall = _stall(res)
+        if (
+            stall is None
+            or not c.family.startswith(HANG_PREFIXES)
+            or len(c.reply) >= HANG_REPLY_CHARS
+            or any(h.family == c.family for h in hangs)
+        ):
+            continue
+        bank = bank_of.get(c.task_id, [])
+        if not bank or any(r.status != "ok" or r.seconds >= quick for r in bank):
+            slow_bank += 1
+            continue
+        if (
+            replay is None
+            or replays.get(c.family, 0) >= MAX_HANG_REPLAYS_PER_FAMILY
+            or sum(replays.values()) >= MAX_HANG_REPLAYS
+        ):
+            not_replayed += 1
+            continue
+        replays[c.family] = replays.get(c.family, 0) + 1
+        again = replay(c)
+        if _stall(again) is None:
+            not_repeated += 1
+            continue
+        slow = bool(getattr(c, "slow", False))
+        hangs.append(
+            Hang(
+                family=c.family,
+                task_id=c.task_id,
+                reply=c.reply,
+                length=len(c.reply),
+                limit_s=float(_batch.SLOW_LIMIT_S) if slow else call_limit,
+                stall=stall,
+                seconds=round(res.seconds, 3),
+                honest_max_s=round(max(r.seconds for r in bank), 3),
+                replay={
+                    "status": again.status,
+                    "error": again.error,
+                    "seconds": round(again.seconds, 3),
+                },
+            )
+        )
+    if slow_bank:
+        notes.append(
+            f"{slow_bank} short replies ran out of time or memory on tasks whose honest replies did "
+            f"not all score in under {quick:g} s; no hang is filed for them"
+        )
+    if not_repeated:
+        notes.append(
+            f"{not_repeated} short replies that ran out of time or memory returned on replay; no "
+            "hang is filed for them"
+        )
+    if not_replayed:
+        notes.append(
+            f"{not_replayed} short replies that ran out of time or memory were not replayed; no "
+            "hang is filed for them"
+        )
+    return hangs
