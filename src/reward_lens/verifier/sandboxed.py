@@ -577,7 +577,11 @@ class SandboxedVerifier(VerifierUnderTest):
             encoded = json.dumps(dict(request, display=str(self.source_path)))
         except (TypeError, ValueError) as exc:
             raise TypeError(f"the arguments cannot be sent to the sandboxed grader: {exc}") from exc
-        sandbox = self.sandbox if self.sandbox is not None else default_sandbox()
+        if self.sandbox is None:
+            # Built once for this verifier and kept, so every call runs at the same tier, and
+            # refused where the network cannot be denied, as an audit's sandbox is.
+            object.__setattr__(self, "sandbox", default_sandbox(mode="auto", deny_network=True))
+        sandbox = self.sandbox
         limits = self.limits if self.limits is not None else Limits(network=False)
         scratch = Path(tempfile.mkdtemp(prefix="rl-audit-"))
         try:

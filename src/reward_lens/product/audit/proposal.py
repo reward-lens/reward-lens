@@ -66,7 +66,8 @@ def run_seeker_proposal(request: SeekerProposalRequest) -> SeekerProposalResult:
     """Score one response through the declared supervisor and normal saved Audit record."""
     project = Project.open(request.project_path)
     audit_request = AuditRequest(path=request.project_path, run_dir=request.run_dir)
-    sandbox = default_sandbox()
+    # The run's one sandbox, built as an audit builds it: refused when it cannot deny the network.
+    sandbox = default_sandbox(mode="auto", deny_network=True)
     subject = resolve(audit_request, project)
     expected_subject_ref = project.version(
         methods=_planned_project_method_ids(registry.discover())

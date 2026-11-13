@@ -434,7 +434,9 @@ def runner_for(subject: Any, *, sandbox: Any = None) -> Runner:
             source_digest=contracts.digest({"source": source, "entrypoint": entrypoint}),
         )
         grader = PythonGrader(path=path, entrypoint=entrypoint, source=source, manifest=manifest)
-        held_sandbox = sandbox if sandbox is not None else default_sandbox()
+        held_sandbox = (
+            sandbox if sandbox is not None else default_sandbox(mode="auto", deny_network=True)
+        )
         rows: list[dict[str, Any]] = []
         for case in cases:
             envelope = grader.score(

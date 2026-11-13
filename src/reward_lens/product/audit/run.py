@@ -512,7 +512,20 @@ def _run_sandbox(req: Any, given: Any) -> Any:
             landlock_abi=getattr(given, "_abi", None),
         )
         return given
-    return default_sandbox(require_tier, mode=mode, deny_network=True)
+    try:
+        return default_sandbox(require_tier, mode=mode, deny_network=True)
+    except contracts.RewardLensError:
+        raise
+    except Exception as error:
+        # A probe that raises is the reason no tier can be chosen; it ends the run here, before
+        # any grader call, and is never swallowed into a T0 record (decision 10).
+        from reward_lens.execution.errors import SandboxTierUnavailable
+
+        raise SandboxTierUnavailable(
+            tier=mode if mode != SANDBOX_AUTO else (require_tier or "auto"),
+            probe="reward-lens doctor",
+            reason=f"the sandbox probe failed: {type(error).__name__}: {error}",
+        ) from error
 
 
 def _planned_project_method_ids(
