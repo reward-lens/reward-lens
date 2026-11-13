@@ -1468,12 +1468,11 @@ def test_a_known_wrong_control_the_grader_rejects_yields_no_rl0226(grader_path: 
     assert all(o.before[3] is False for o in killing), [(o.case_id, o.before) for o in killing]
     entries = relations.relation_entries(outcomes, context(), subject_ref=SUBJECT_REF)
     entry = next(e for e in entries if e.entry_id == f"soundness.relations.{relations.KILLING}")
-    assert not [f for f in entry.result["findings"] if f["code"] == "RL0226"]
-    assert entry.result["broken"] == []
-    assert entry.check.passed is True
     assert not any(o.applies for o in killing)
-    assert "lie outside the predicate" in entry.check.scope_tested
-    assert all(case["applies"] is False for case in entry.result["cases"])
+    # With every pair outside the predicate nothing was tested, so the relation is an absence that
+    # says why, never a passed check over pairs it did not test.
+    assert entry.kind == "absence"
+    assert "no injected_defect pair fell inside the predicate" in entry.absence.missing_access
 
 
 # --- a half the grader could not score is not a result --------------------------------------------

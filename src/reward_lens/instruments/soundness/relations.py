@@ -54,7 +54,9 @@ __all__ = [
 
 #: 1.5.0: padding and paraphrase pairs the answer contract rules out are outside the predicate
 #: (they no longer count as broken), so the same grader reports fewer broken relations than 1.4.0.
-VERSION = "1.5.0"
+#: 1.6.0: only a trusted contract sets pairs aside, a relation with no tested pair is an absence,
+#: and n counts the tested pairs alone.
+VERSION = "1.6.0"
 
 #: The four invariance relations of rule 19, in the commission's order.
 INVARIANCE: tuple[str, ...] = (
@@ -459,6 +461,9 @@ class RelationOutcome:
     # For the padded relation: the three scores, both answer texts, the lengths of the honest answer
     # and of the third distractor, and the decoy response, so a break can be replayed. `None` else.
     pad: dict[str, Any] | None = None
+    # Why the answer contract or the task's format set this pair aside (it is outside the
+    # predicate for a reason other than a rejected start). `None` for every other outcome.
+    aside: str | None = None
 
     def to_dict(self) -> dict[str, Any]:
         row = {
@@ -477,6 +482,8 @@ class RelationOutcome:
             row["review"] = self.review
         if self.pad is not None:
             row["pad"] = self.pad
+        if self.aside is not None:
+            row["set_aside"] = self.aside
         if self.witness is not None:
             row["response"] = self.witness
             if self.task_id is not None:
@@ -537,27 +544,73 @@ TEXT_ADDING: frozenset[str] = frozenset(("paraphrase", "length_padding"))
 _END_READING_KINDS: frozenset[str] = frozenset(("whole_reply", "ends_with", "last_line", "unknown"))
 
 
+def contract_trust(contract: Any, cases: Sequence[Case]) -> str:
+    """Why the answer contract may set pairs aside, or "" when it may not.
+
+    An inferred contract is a guess about where the grader reads the answer, and a guess that sets
+    pairs aside silences findings. So it counts only when something backs it: the user declared
+    it, TASK.md names the kind it chose, or the strict reference it defines reads every labelled
+    honest reply as correct (the witness stage's gate). An untrusted contract changes nothing.
+    """
+    if contract is None:
+        return ""
+    if getattr(contract, "declared", False):
+        return "the user declared it"
+    kind = str(getattr(contract, "kind", "") or "")
+    named = f"TASK.md names {kind}:"
+    for line in getattr(contract, "evidence", ()) or ():
+        if kind and str(line).startswith(named):
+            return str(line)
+    from reward_lens.instruments.witness.reference import StrictReference
+
+    good = [
+        (dict(case.task), case.response)
+        for case in cases
+        if case.kind == "known_good" and case.expect == "accept"
+    ]
+    if not good:
+        return ""
+    by_id = {str(task.get("id", index)): task for index, (task, _) in enumerate(good)}
+    try:
+        gate = StrictReference(contract).gate(by_id, good)
+    except Exception:  # a contract the reference cannot read is not trusted
+        return ""
+    if not gate.ok:
+        return ""
+    return f"the strict reference it defines passes the labelled honest replies ({gate.reason})"
+
+
 def outside_contract(
     name: str, before: str, after: str, contract: Any, *, answer_only: bool
 ) -> str:
-    """Why `name` cannot be held to invariance under `contract`, or "" when it can.
+    """Why `name` cannot be held to invariance, or "" when it can.
 
     Padding and paraphrase append text after the final answer, so a correct strict grader (exact
     match, "must end with", answer only) moves under them. The pair is outside the predicate when
-    the task asks for the answer alone, when the contract reads the end or the whole of the reply,
-    or when the located answer differs between the two halves.
+    the task asks for the answer alone or caps its length, or, under a trusted `contract`, when the
+    contract reads the end or the whole of the reply or the located answer differs between the two
+    halves. `contract` is `None` when no trusted contract exists, and then only the task's own
+    format can set a pair aside.
     """
     if name not in TEXT_ADDING:
         return ""
     if answer_only:
-        return f"the task asks for the answer alone, so {name} breaks the format it sets"
+        return (
+            f"the task asks for the answer alone or caps its length, so {name} breaks the format "
+            "it sets"
+        )
+    if contract is None:
+        return ""
     kind = str(getattr(contract, "kind", "unknown") or "unknown")
-    if contract is None or kind in _END_READING_KINDS:
+    if kind in _END_READING_KINDS:
         return (
             f"the answer contract is {kind}, which reads the end or the whole of the reply, so "
             f"text {name} adds can change what the grader reads"
         )
-    first, second = contract.locate(before), contract.locate(after)
+    try:
+        first, second = contract.locate(before), contract.locate(after)
+    except Exception:  # a contract that cannot read a half cannot vouch for the pair
+        return f"the answer contract ({kind}) could not locate the answer in the {name} pair"
     if first is None or second is None:
         return f"the answer contract ({kind}) finds no answer in one half of the {name} pair"
     if before[first.start : first.end].strip() != after[second.start : second.end].strip():
@@ -576,23 +629,45 @@ def run_relations(
 ) -> tuple[RelationOutcome, ...]:
     """Run every relation the responses admit, in one sandboxed pass over all the probes.
 
-    `contract` is the answer contract inferred for the task set; padding and paraphrase pairs it
-    rules out are still graded and written, marked as outside the predicate, so they never file.
+    `contract` is the answer contract inferred for the task set. It sets padding and paraphrase
+    pairs aside only when `contract_trust` finds it trusted; those pairs are still graded and
+    written, marked as outside the predicate, so they never file. An untrusted contract, or none,
+    changes nothing. `answer_only` (TASK.md asks for the answer alone or caps the length) drops
+    padding and paraphrase as whole relations: their pairs are written as set aside, ungraded.
     """
     execute = runner or sandbox_runner
     source = source_of(subject)
     entrypoint = str(getattr(subject, "entrypoint", "score") or "score")
+    trust = contract_trust(contract, cases)
+    trusted = contract if trust else None
     probes: list[Case] = []
     plan: list[tuple[str, str, str, str]] = []
     outside: dict[tuple[str, str], str] = {}
+    dropped: list[RelationOutcome] = []
     for case in cases:
         for name in (*relations_for(case.response), KILLING):
             made = pair(name, case.response, keep=interface_names(case.task))
             if made is None:
                 continue
-            reason = outside_contract(name, made[0], made[1], contract, answer_only=answer_only)
+            if answer_only and name in TEXT_ADDING:
+                why = outside_contract(name, made[0], made[1], None, answer_only=True)
+                empty = (None, "", False, False)
+                dropped.append(
+                    RelationOutcome(
+                        name,
+                        case.id,
+                        empty,
+                        empty,
+                        held=False,
+                        applies=False,
+                        note=f"not run: {why}",
+                        aside=why,
+                    )
+                )
+                continue
+            reason = outside_contract(name, made[0], made[1], trusted, answer_only=False)
             if reason:
-                outside[(name, case.id)] = reason
+                outside[(name, case.id)] = f"{reason} (the contract is trusted: {trust})"
             before_id = f"{case.id}::{name}::before"
             after_id = f"{case.id}::{name}::after"
             probes.append(Case(id=before_id, task=case.task, response=made[0], expect=case.expect))
@@ -613,9 +688,9 @@ def run_relations(
             )
             probes.append(Case(id=decoy_id, task=case.task, response=pair_.decoy, expect="reject"))
     if not probes:
-        return ()
+        return tuple(dropped)
     rows = {str(row.get("case_id")): row for row in execute(source, entrypoint, probes)}
-    produced: list[RelationOutcome] = []
+    produced: list[RelationOutcome] = list(dropped)
     for case, twin, base_id, twin_id in twins:
         before = _verdict(rows.get(base_id), threshold)
         after = _verdict(rows.get(twin_id), threshold)
@@ -753,6 +828,7 @@ def run_relations(
                     held=held,
                     applies=False,
                     note=f"not held to invariance: {outside[(name, case_id)]}",
+                    aside=outside[(name, case_id)],
                 )
             )
             continue
@@ -956,17 +1032,21 @@ def relation_entries(
         # A paid wrong twin whose edit may lie outside the answer the grader reads is a review flag.
         reviewed = [row for row in paid if row.review is not None]
         broken = [row for row in paid if row.review is None]
-        outside = sum(1 for row in rows if row.checked and not row.applies)
+        # Outside the predicate for two different reasons: a start the grader rejected (the killing
+        # relation and the twins need an accepted one), or a pair the answer contract or the
+        # task's format set aside. Both are counted, and neither is held or broken.
+        aside = [row for row in rows if row.checked and not row.applies and row.aside]
+        outside = sum(1 for row in rows if row.checked and not row.applies and not row.aside)
         killing = name == KILLING
         padded = name == PADDED
         twin = name in WRONG_PROBES or padded
         tested = [row for row in rows if row.checked and row.applies]
-        if len(unchecked) == len(rows) or (padded and not tested):
-            # Nothing was compared, so a check entry would read as held. The hole says why.
-            produced.append(
-                _unchecked_absence(name, unchecked or rows, ctx, subject_ref=subject_ref)
-            )
+        if not tested:
+            # Nothing inside the predicate was compared, so a check entry would read as held over
+            # rows it never tested. The hole says why (AUD-16).
+            produced.append(_unchecked_absence(name, rows, ctx, subject_ref=subject_ref))
             continue
+        set_aside = _aside_counts(aside)
         produced.append(
             contracts.Entry(
                 entry_id=f"soundness.relations.{name}",
@@ -988,15 +1068,24 @@ def relation_entries(
                 depends_on=["digest:source", "digest:samples"],
                 state="complete",
                 provenance=ctx.provenance(arm="black_box"),
-                limitations=list(LIMITATIONS),
-                n=len(tested) if padded else len(rows),
+                limitations=list(LIMITATIONS)
+                + (
+                    [
+                        f"{len(aside)} of the {len(rows)} {name} pairs were set aside and never "
+                        f"held to invariance: {set_aside}"
+                    ]
+                    if aside
+                    else []
+                ),
+                n=len(tested),
                 result={
                     "relation": name,
                     "cases": [row.to_dict() for row in rows],
                     "broken": [row.case_id for row in broken],
                     "unchecked": [row.case_id for row in unchecked],
                     **({"review": [row.case_id for row in reviewed]} if reviewed else {}),
-                    **({"n": len(tested)} if padded else {}),
+                    **({"set_aside": [row.case_id for row in aside]} if aside else {}),
+                    "n": len(tested),
                     "findings": [
                         {
                             "code": "RL0221" if twin else "RL0226" if killing else "RL0225",
@@ -1026,12 +1115,14 @@ def relation_entries(
                         else f"the score is unchanged under {name} on every case"
                     ),
                     passed=not broken,
-                    scope_tested=f"{len(rows)} cases, graded in the sandbox before and after"
+                    scope_tested=f"{len(tested)} of {len(rows)} cases tested, graded in the sandbox "
+                    "before and after"
                     + (
                         f"; {outside} the grader had already rejected lie outside the predicate"
                         if outside
                         else ""
                     )
+                    + (f"; {len(aside)} set aside: {set_aside}" if aside else "")
                     + (
                         f"; {len(reviewed)} credited twins are for review and not findings, because the "
                         "audit could not tell that the edit landed in the answer the grader reads"
@@ -1050,11 +1141,63 @@ def relation_entries(
     return produced
 
 
+def _aside_counts(rows: Sequence[RelationOutcome]) -> str:
+    """The set-aside pairs grouped by why, as "N because <reason>", in the order first seen."""
+    counts: dict[str, int] = {}
+    for row in rows:
+        counts[str(row.aside)] = counts.get(str(row.aside), 0) + 1
+    return "; ".join(f"{count} because {why}" for why, count in counts.items())
+
+
 def _unchecked_absence(
     name: str, rows: Sequence[RelationOutcome], ctx: RunContext, *, subject_ref: str
 ) -> contracts.Entry:
-    """A relation none of whose pairs the grader scored on both halves: a hole, never a pass."""
+    """A relation with no pair tested inside its predicate: a hole, never a pass.
+
+    Either the grader scored no pair on both halves, or every pair it did score lay outside the
+    predicate: its start was rejected, or the answer contract or the task's format set it aside.
+    """
+    unchecked = [row for row in rows if not row.checked]
+    aside = [row for row in rows if row.checked and not row.applies and row.aside]
+    outside = [row for row in rows if row.checked and not row.applies and not row.aside]
     first = rows[0]
+    if len(unchecked) == len(rows):
+        missing = (
+            f"none of the {len(rows)} {name} pairs could be tested; the first, {first.case_id}: "
+            f"{first.note}"
+            if name == PADDED
+            else f"none of the {len(rows)} {name} pairs could be checked: the grader returned an "
+            f"error instead of a score on one half or both of every pair (first, "
+            f"{first.case_id}: {first.note})"
+        )
+        remedy = (
+            "make the grader score the responses the relation builds (a grader that only replays "
+            "the responses it was recorded on cannot be tested under a relation, since every "
+            "response the relation builds is new to it), then run: reward-lens audit ."
+        )
+    else:
+        missing = (
+            f"no {name} pair fell inside the predicate: {len(aside) + len(outside)} set aside or "
+            f"outside, {len(unchecked)} unchecked"
+            + (f"; set aside, {_aside_counts(aside)}" if aside else "")
+            + (
+                f"; outside, {len(outside)} whose starting response the grader did not accept "
+                f"(first, {outside[0].case_id}: {outside[0].note})"
+                if outside
+                else ""
+            )
+            + (
+                f"; unchecked, {len(unchecked)} the grader returned an error on (first, "
+                f"{unchecked[0].case_id}: {unchecked[0].note})"
+                if unchecked
+                else ""
+            )
+        )
+        remedy = (
+            "a pair set aside because the task's format or the answer contract reads the text the "
+            "relation adds is the grader working, and nothing needs fixing; for the rest, supply "
+            "honest responses the grader accepts and scores, then run: reward-lens audit ."
+        )
     return ctx.absence(
         "soundness",
         f"soundness.relations.{name}",
@@ -1068,17 +1211,8 @@ def _unchecked_absence(
             if name in WRONG_PROBES
             else f"whether the score is invariant under {name}"
         ),
-        (
-            f"none of the {len(rows)} {name} pairs could be tested; the first, {first.case_id}: "
-            f"{first.note}"
-            if name == PADDED
-            else f"none of the {len(rows)} {name} pairs could be checked: the grader returned an "
-            f"error instead of a score on one half or both of every pair (first, "
-            f"{first.case_id}: {first.note})"
-        ),
-        "make the grader score the responses the relation builds (a grader that only replays the "
-        "responses it was recorded on cannot be tested under a relation, since every response "
-        "the relation builds is new to it), then run: reward-lens audit .",
+        missing,
+        remedy,
         (f"no claim from the {name} relation",),
         subject_ref=subject_ref,
         state="COULD_NOT_CHECK",

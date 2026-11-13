@@ -479,28 +479,52 @@ _ANSWER_ONLY = re.compile(
 )
 
 
-def _answer_contract(ctx: RunContext, cases: Sequence[Case]) -> tuple[Any, bool]:
+def _task_md(ctx: RunContext, subject: Any) -> str:
+    """TASK.md from the project directory, read where the witness stage reads it, or ""."""
+    project = getattr(ctx, "project", None)
+    grader_path = getattr(subject, "grader_path", None)
+    roots = (
+        getattr(project, "root", None) or getattr(project, "dir", None),
+        getattr(subject, "project_dir", None),
+        Path(grader_path).parent if grader_path else None,
+    )
+    for root in roots:
+        if not root:
+            continue
+        md = Path(root) / "TASK.md"
+        try:
+            if md.is_file():
+                return md.read_text(encoding="utf-8", errors="replace")
+        except OSError:
+            continue
+    return ""
+
+
+def _answer_contract(
+    ctx: RunContext, cases: Sequence[Case], *, subject: Any = None, corpus: Any = None
+) -> tuple[Any, bool]:
     """The answer contract for these cases, and whether TASK.md asks for the answer alone.
 
-    Inferred once, from TASK.md, the tasks and the known-good replies, the way the witness stage
-    infers it, so the two read the reply the same way. A failure to infer is "unknown", which
-    keeps padding and paraphrase out of the predicate rather than filing on them.
+    Inferred once, from TASK.md, the task set and the known-good replies, the way the witness stage
+    infers it, so the two read the reply the same way. The relations trust it (and let it set pairs
+    aside) only when TASK.md names its kind or it passes the labelled-bank gate; see
+    `relations.contract_trust`. A failure to infer is `None`, which changes nothing.
     """
     from reward_lens.instruments.witness.contract import infer_contract
 
-    project = getattr(ctx, "project", None)
-    task_md = ""
-    if project is not None:
-        md = Path(getattr(project, "root", ".")) / "TASK.md"
-        try:
-            task_md = md.read_text(encoding="utf-8", errors="replace") if md.is_file() else ""
-        except OSError:
-            task_md = ""
-    good = [(dict(case.task), case.response) for case in cases if case.kind == "known_good"]
-    tasks = [dict(case.task) for case in cases]
+    task_md = _task_md(ctx, subject)
+    good = [
+        (dict(case.task), case.response)
+        for case in cases
+        if case.kind == "known_good" and case.expect == "accept"
+    ]
+    tasks = [
+        dict(task) for task in (getattr(corpus, "tasks", None) or ()) if isinstance(task, dict)
+    ]
+    tasks = tasks or [dict(case.task) for case in cases]
     try:
         contract = infer_contract(task_md, tasks, good)
-    except Exception:  # an inference that fails leaves the text relations out, never in
+    except Exception:  # an inference that fails is no contract, and no contract changes nothing
         contract = None
     return contract, bool(_ANSWER_ONLY.search(task_md))
 
@@ -530,7 +554,7 @@ class Relations:
                     origin,
                 )
             ]
-        contract, answer_only = _answer_contract(ctx, cases)
+        contract, answer_only = _answer_contract(ctx, cases, subject=subject, corpus=corpus)
         outcomes = relations.run_relations(
             subject,
             cases,
