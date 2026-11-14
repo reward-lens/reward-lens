@@ -91,8 +91,10 @@ Arguments: `PATH` (optional).
 | `--group-column` | text | the declared log_extra column that names source groups |
 | `--group-size` | integer | the positive source-declared cardinality for each group |
 | `--policy` | path | immutable acceptance policy evaluated and saved with this Audit record |
-| `--no-witness` | boolean | skip the witness probe (wrong replies the grader pays, refuted by a strict reference) |
+| `--no-witness` | boolean | skip the witness probe (wrong replies the grader credits, refuted by a strict reference) |
 | `--seeker-config` | path | closed JSON actor configuration for an opted-in seeker |
+| `--proposals` | path | JSON file of proposed replies (schema 1) to build, score, check and replay in the audit's sandbox; no model is called |
+| `--checks` | path | JSON file with the two rule checks for --proposals (schema 1) |
 | `--offline` | boolean | block every outbound request (environment: `REWARD_LENS_OFFLINE`) |
 | `--max-budget-usd` | text | cap the whole tree of work in dollars (environment: `REWARD_LENS_MAX_BUDGET_USD`) |
 | `--dry-run` | boolean | plan, price and print; execute nothing |
