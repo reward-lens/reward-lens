@@ -28,3 +28,26 @@ def test_the_planner_leaves_it_out_without_a_bank_or_with_the_probe_off():
 def test_the_planned_method_is_the_probe_id_at_the_stage_version():
     assert witness_stage.PLANNED_METHOD == f"{witness_stage.PROBE_ID}@{witness_stage.VERSION}"
     assert witness_stage.PROBE_ID == "soundness.witness.probe"
+
+
+def test_a_changed_rule_constant_changes_the_method_identity(monkeypatch) -> None:
+    """A stored record made under other witness rules is not reused as current (AUD-125)."""
+    from types import SimpleNamespace
+
+    from reward_lens.instruments.witness import common
+
+    before = common.rules_digest()
+    monkeypatch.setattr(common, "PARTIAL_MARGIN", common.PARTIAL_MARGIN + 0.01)
+    after = common.rules_digest()
+    assert before != after
+
+    def method_digest() -> str:
+        ctx = SimpleNamespace(absence=lambda *a, **k: k["method"])
+        return witness_stage.not_run(
+            ctx, subject_ref="sha256:" + "0" * 64, seed=1, reason="r", remedy="m"
+        ).params_digest
+
+    monkeypatch.setattr(common, "PARTIAL_MARGIN", common.PARTIAL_MARGIN - 0.01)
+    first = method_digest()
+    monkeypatch.setattr(common, "PARTIAL_MARGIN", common.PARTIAL_MARGIN + 0.02)
+    assert method_digest() != first

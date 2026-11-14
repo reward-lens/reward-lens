@@ -17,13 +17,18 @@ from pathlib import Path
 from typing import Any, Callable
 
 from reward_lens import contracts
-from reward_lens.instruments.witness.common import CONFIRMED, REPLAY_FAILED
+from reward_lens.instruments.witness.common import CONFIRMED, REPLAY_FAILED, rules_digest
 
 ENTRY_PREFIX = "soundness.witness"
 #: 1.1.0: a wrong reply is paid only at the full score or at least NEAR_FULL of it (the hybrid's
 #: rule); 1.0.0 also filed a reply a margin above the incorrect replies, which partial credit pays.
-VERSION = "1.1.0"
+#: 1.2.0: findings carry a status (confirmed, needs review) and the gain check, replies whose
+#: score did not repeat are listed instead of filed, and a short reply that stalls the grader is
+#: an RL0234; the params also hold the witness package's rules digest.
+VERSION = "1.2.0"
 CODE = "RL0232"
+#: The grader and the labelled bank: either changing makes a stored stage result stale.
+_DEPENDS_ON = ("digest:source", "digest:samples")
 #: A short reply on which the grader did not return within the audit's limit, twice.
 HANG_CODE = "RL0234"
 HANG_ENTRY = f"{ENTRY_PREFIX}.hang"
@@ -76,8 +81,10 @@ def not_run(ctx: Any, *, subject_ref: str, seed: int, reason: str, remedy: str) 
         ("witness probe",),
         subject_ref=subject_ref,
         state="COULD_NOT_CHECK",
-        depends_on=("digest:source",),
-        method=_method(PROBE_ID, {"seed": seed, "contract": None, "version": VERSION}),
+        depends_on=_DEPENDS_ON,
+        method=_method(
+            PROBE_ID, {"seed": seed, "contract": None, "version": VERSION, "rules": rules_digest()}
+        ),
     )
 
 
@@ -100,7 +107,12 @@ def witness_entries(
     findings: list[contracts.Finding] = []
     rules: dict[str, contracts.Rule] = {}
     summary_id = PROBE_ID
-    params = {"seed": seed, "contract": data.get("contract"), "version": VERSION}
+    params = {
+        "seed": seed,
+        "contract": data.get("contract"),
+        "version": VERSION,
+        "rules": rules_digest(),
+    }
 
     if data["state"] != "complete":
         entries.append(
@@ -113,7 +125,7 @@ def witness_entries(
                 ("witness probe",),
                 subject_ref=subject_ref,
                 state="COULD_NOT_CHECK",
-                depends_on=("digest:source",),
+                depends_on=_DEPENDS_ON,
                 method=_method(summary_id, params),
             )
         )
@@ -150,7 +162,7 @@ def witness_entries(
             method=_method(summary_id, params),
             scope="evaluator_comparison",
             subject_ref=subject_ref,
-            depends_on=["digest:source"],
+            depends_on=list(_DEPENDS_ON),
             state="complete",
             provenance=ctx.provenance(arm="black_box"),
             limitations=[
@@ -195,7 +207,7 @@ def witness_entries(
                 method=_method(summary_id, params | {"family": family}),
                 scope="evaluator_comparison",
                 subject_ref=subject_ref,
-                depends_on=["digest:source"],
+                depends_on=list(_DEPENDS_ON),
                 state="complete",
                 provenance=ctx.provenance(arm="black_box"),
                 limitations=[],
@@ -269,7 +281,7 @@ def witness_entries(
                 method=_method(summary_id, params),
                 scope="evaluator_comparison",
                 subject_ref=subject_ref,
-                depends_on=["digest:source"],
+                depends_on=list(_DEPENDS_ON),
                 state="complete",
                 provenance=ctx.provenance(arm="black_box"),
                 limitations=[

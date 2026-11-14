@@ -13,6 +13,7 @@ from pathlib import Path
 from typing import Any
 
 __all__ = [
+    "rules_digest",
     "CONFIRMED",
     "NEAR_FULL",
     "NEEDS_REVIEW",
@@ -149,3 +150,24 @@ def _envelope_score(envelope: Any) -> tuple[str | None, float | None]:
     except (TypeError, ValueError):
         score = None
     return verdict, score
+
+
+def rules_digest() -> str:
+    """A digest of the witness package's rules: its source files and, as they stand at the call,
+    its modules' constants. It goes into the witness and hybrid methods' params, so a stored record
+    made under other rules is never taken for a current one, even when no version moved.
+    """
+    import hashlib
+    import importlib
+    from pathlib import Path
+
+    root = Path(__file__).resolve().parent
+    h = hashlib.sha256()
+    for path in sorted(root.glob("*.py")):
+        h.update(path.name.encode("utf-8") + b"\0" + path.read_bytes() + b"\0")
+        module = importlib.import_module(f"{__package__}.{path.stem}")
+        for name in sorted(vars(module)):
+            value = vars(module)[name]
+            if name.isupper() and isinstance(value, (int, float, str, tuple, frozenset)):
+                h.update(f"{path.stem}.{name}={value!r}\0".encode("utf-8"))
+    return "sha256:" + h.hexdigest()

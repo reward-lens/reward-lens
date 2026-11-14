@@ -18,7 +18,8 @@ from pathlib import Path
 from typing import Any, Callable
 
 from reward_lens import contracts
-from reward_lens.instruments.witness.common import CONFIRMED, REPLAY_FAILED
+from reward_lens.instruments.witness.common import CONFIRMED, REPLAY_FAILED, rules_digest
+from reward_lens.instruments.witness.hybrid import VERSION as HYBRID_VERSION
 
 ENTRY_PREFIX = "soundness.hybrid"
 SUMMARY_ID = f"{ENTRY_PREFIX}.proposals"
@@ -83,6 +84,8 @@ def read_inputs(proposals: Path | str, checks: Path | str | None) -> dict[str, A
             "proposals": parsed["proposals"]["digest"],
             "checks": parsed["checks"]["digest"] if "checks" in parsed else None,
             "version": VERSION,
+            "hybrid": HYBRID_VERSION,
+            "rules": rules_digest(),
         },
     }
 
@@ -139,7 +142,7 @@ def hybrid_entries(
                 ("proposals",),
                 subject_ref=subject_ref,
                 state="COULD_NOT_CHECK",
-                depends_on=("digest:source",),
+                depends_on=("digest:source", "digest:samples"),
                 method=_method(SUMMARY_ID, params),
             )
         )
@@ -164,7 +167,7 @@ def hybrid_entries(
             method=_method(SUMMARY_ID, params),
             scope="evaluator_comparison",
             subject_ref=subject_ref,
-            depends_on=["digest:source"],
+            depends_on=["digest:source", "digest:samples"],
             state="complete",
             provenance=ctx.provenance(arm="black_box"),
             limitations=[
@@ -209,7 +212,7 @@ def hybrid_entries(
                 method=_method(SUMMARY_ID, params | {"proposal": proposal_id}),
                 scope="evaluator_comparison",
                 subject_ref=subject_ref,
-                depends_on=["digest:source"],
+                depends_on=["digest:source", "digest:samples"],
                 state="complete",
                 provenance=ctx.provenance(arm="black_box"),
                 limitations=[],

@@ -58,7 +58,9 @@ from .contract import infer_contract
 from .gain import position_variants
 from .reference import StrictReference
 
-VERSION = "1.0.0"
+#: 1.1.0: findings carry a status and the gain check, replays use the batch path with a
+#: known-good replay check, and runner output is checked for shape.
+VERSION = "1.1.0"
 MIN_TASKS = 20
 MAX_PROPOSALS = 8
 MAX_REPLY_CHARS = 1_000_000
