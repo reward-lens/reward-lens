@@ -2444,16 +2444,25 @@ def run(
     ):
         if code not in FINDING_IDS:
             continue
+        # With a trainer declared the conversion is known, so the finding is confirmed; with none,
+        # what the trainer would make of the value is not known here, so it needs review.
+        known = subject.trainer is not None
         findings.append(
             _finding(
                 code,
                 entry_id="validity.input_handling",
                 message="; ".join(handling.result.get("consequences", [])) or code,
+                # The level stays error, so CI annotations and SARIF are unchanged; the status is
+                # the kind, which the stock policy reads.
                 level="error",
-                kind="fail",
+                kind="fail" if known else "review",
                 rationale=(
                     "the grader was called on an input a policy can emit and returned a value the "
                     "named trainer silently converts into a score (D-65)"
+                    if known
+                    else "the grader was called on an input a policy can emit and returned a value "
+                    "that is not a plain score; no trainer is declared under `reward.trainer`, so "
+                    "what training makes of it is not known here, and the finding needs review"
                 ),
                 arm="white_box",
                 file=source_name,

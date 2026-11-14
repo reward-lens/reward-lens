@@ -103,5 +103,34 @@
       "required_missing:susceptibility.calibration_conditions"
     ],
     "state": "unresolved"
+  },
+  "stock-audit-v1": {
+    "action": "train_on_this_version",
+    "evaluated": {
+      "findings.confirmed": {
+        "reason": "the record holds no confirmed finding",
+        "state": "qualified"
+      },
+      "outcome.qualified": {
+        "reason": "the record names no outcome check that ran",
+        "state": "missing"
+      },
+      "signal.measured": {
+        "reason": "the required producer entry is absent",
+        "state": "missing"
+      },
+      "validity.complete": {
+        "reason": "a required validity check is absent",
+        "state": "missing"
+      }
+    },
+    "policy_digest": "sha256:ede5985936aa4eba37d1ce35742fbbcc4e6d7c3916f722cf919dab0a8d092c23",
+    "policy_id": "stock-audit-v1",
+    "reasons": [
+      "required_missing:outcome.qualified",
+      "required_missing:validity.complete",
+      "required_missing:signal.measured"
+    ],
+    "state": "unresolved"
   }
 }

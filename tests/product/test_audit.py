@@ -1460,9 +1460,9 @@ def test_the_demo_record_says_what_it_could_establish_and_what_it_could_not(
 def test_the_bare_graders_two_sentences_are_the_ones_the_transcript_prints(bare: Path) -> None:
     """A-020: the bare grader's block, verbatim, and the record it is a reading of.
 
-    The replay check runs on a bare grader now, so the first sentence has something to establish;
-    the defect clause is named from the finding's rule (RL0210 is input handling, and RL0201 would
-    be isolation). The second names only the inputs nothing else is waiting on, which for a grader
+    The replay check runs on a bare grader now, so the first sentence has something to establish.
+    The input-handling finding (RL0210) needs review when no trainer is declared, so the sentence
+    names no defect clause: only a failed finding is counted as a defect. The second names only the inputs nothing else is waiting on, which for a grader
     with neither is tasks and responses; the outcome qualification now carries its own explicit
     protocol absence, while the run record is carried by the remedy table.
     """
@@ -1471,16 +1471,17 @@ def test_the_bare_graders_two_sentences_are_the_ones_the_transcript_prints(bare:
 
     replay = by_id(record, "validity.replay_determinism")
     assert replay.kind != "absence" and replay.check is not None and replay.check.passed
+    # With no trainer declared, the input-handling finding needs review (kind "review"), so the
+    # sentence counts no defect: it says what the run established and nothing it did not.
     failing = [
         finding
         for finding in record.findings
         if finding.kind == "fail" and finding.code is not None
     ]
-    assert [finding.code for finding in failing] == ["RL0210"]
-    assert (
-        block["could_establish"]
-        == "the grader is deterministic and replayable, and it has one input-handling defect."
-    )
+    assert failing == []
+    review = [finding for finding in record.findings if finding.kind == "review"]
+    assert [finding.code for finding in review] == ["RL0210"]
+    assert block["could_establish"] == "the grader is deterministic and replayable."
 
     assert block["could_not"] == "everything that needs tasks or responses."
     needs = {
@@ -1509,7 +1510,8 @@ def test_the_bare_grader_record_says_both_sentences_of_itself(bare: Path) -> Non
     """The same two sentences over a record with no task set: every clause moves with the record.
 
     Replay runs here on the pair the declaration asks for (A-020), so the sentence says so; the
-    defect it did find is the input-handling one; and what it could not reach is named by the two
+    input-handling finding needs review with no trainer declared, so no defect is counted; and
+    what it could not reach is named by the two
     inputs nothing else is waiting on, with the run record left to the remedy table. Outcome
     qualification carries its protocol absence directly.
     """
@@ -1524,11 +1526,11 @@ def test_the_bare_grader_record_says_both_sentences_of_itself(bare: Path) -> Non
         for finding in record.findings
         if finding.kind == "fail" and finding.code is not None
     ]
-    assert [finding.code for finding in failing] == ["RL0210"]
-    assert failing[0].entries == ["validity.input_handling"]
-    assert block["could_establish"] == (
-        "the grader is deterministic and replayable, and it has one input-handling defect."
-    )
+    assert failing == []
+    review = [finding for finding in record.findings if finding.kind == "review"]
+    assert [finding.code for finding in review] == ["RL0210"]
+    assert review[0].entries == ["validity.input_handling"]
+    assert block["could_establish"] == "the grader is deterministic and replayable."
 
     needs = [
         (entry.entry_id, (entry.extensions or {})[absences.TRANSCRIPT_EXTENSION]["needs"])

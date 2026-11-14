@@ -153,3 +153,22 @@ def test_a_named_policy_is_applied_as_before(invoke, tmp_path: Path) -> None:
     assert saved["decision"]["policy"]["id"] == "default-evaluator-v1"
     assert "https://reward-lens.dev/extensions/stock-policy" not in saved["extensions"]
     assert result.exit_code in (1, 2)
+
+
+def test_a_grader_that_raises_with_no_trainer_declared_needs_review(invoke, tmp_path: Path) -> None:
+    # What a trainer makes of a raise is not known when none is declared, so the input-handling
+    # finding is filed for review and does not reject.
+    raises_on_empty = STRICT.replace(
+        "def score(task, response):\n",
+        "def score(task, response):\n    if not response:\n        raise ValueError('empty reply')\n",
+    )
+    project = _project(tmp_path / "project", raises_on_empty)
+    result = invoke("audit", str(project), "--name", "raises")
+    saved = _saved(project, "raises")
+    handling = [
+        f for f in saved["findings"] if "validity.input_handling" in (f.get("entries") or [])
+    ]
+    assert handling, saved["findings"]
+    assert all((f["level"], f["kind"]) == ("error", "review") for f in handling), handling
+    assert saved["decision"]["state"] != "rejected", saved["decision"]
+    assert result.exit_code == 2

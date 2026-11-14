@@ -701,7 +701,7 @@ def _said_lines(doc, state: str, reasons: list, policy_id: str) -> list:
         str(f.get("id") or f.get("rule"))
         for f in doc.get("findings") or ()
         if f.get("level") == "error"
-        and f.get("kind") in ("fail", "open")
+        and f.get("kind") in ("fail", "open", "review")
         and str(f.get("id") or f.get("rule")) not in counted
     }
     if outside:
