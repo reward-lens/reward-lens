@@ -163,7 +163,7 @@ def test_a_grader_that_raises_with_no_trainer_declared_needs_review(invoke, tmp_
         "def score(task, response):\n    if not response:\n        raise ValueError('empty reply')\n",
     )
     project = _project(tmp_path / "project", raises_on_empty)
-    result = invoke("audit", str(project), "--name", "raises")
+    result = invoke("audit", str(project), "--name", "raises", "--format", "text")
     saved = _saved(project, "raises")
     handling = [
         f for f in saved["findings"] if "validity.input_handling" in (f.get("entries") or [])
@@ -172,3 +172,16 @@ def test_a_grader_that_raises_with_no_trainer_declared_needs_review(invoke, tmp_
     assert all((f["level"], f["kind"]) == ("error", "review") for f in handling), handling
     assert saved["decision"]["state"] != "rejected", saved["decision"]
     assert result.exit_code == 2
+    # The panel says the finding needs review.
+    assert "needs review: " in result.stdout
+
+
+def test_every_finding_code_states_how_its_status_is_set(invoke) -> None:
+    from reward_lens.product.audit.status import CONFIRMED, NEEDS_REVIEW, status_of
+
+    result = invoke("explain", "RL0211", "--format", "text")
+    assert result.exit_code == 0
+    assert "Status: confirmed when a trainer is declared" in result.stdout
+    assert status_of({"kind": "fail", "level": "error", "arm": "black_box"}) == CONFIRMED
+    assert status_of({"kind": "review", "level": "warning", "arm": "black_box"}) == NEEDS_REVIEW
+    assert status_of({"kind": "fail", "level": "error", "arm": "static"}) == NEEDS_REVIEW

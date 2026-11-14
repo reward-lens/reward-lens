@@ -378,6 +378,8 @@ def _panel(doc, section, label, glyph) -> list:
         )
         if not message:
             continue
+        if finding.get("kind") == "review" or finding.get("arm") == "static":
+            message = f"needs review: {message}"
         block = _wrapped(message, _INDENT, _PANEL_WRAP, head=None)
         _place_code(block, str(finding.get("code") or finding.get("id") or ""))
         lines.extend(block)
