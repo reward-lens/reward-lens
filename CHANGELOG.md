@@ -1,218 +1,414 @@
 # Changelog
 
-## Unreleased
+## [3.2.0] - unreleased
 
-Several of these change the numbers an instrument reports for the same inputs; those are collected under
-"Changed results" at the end.
+reward-lens is Beta. A 3.x minor release can change results and interfaces, and this one changes both. Every
+such change is listed under "Breaking changes" or "Changed results" below.
 
-### Breaking changes from 3.1.0
+### Upgrading from 3.1.0
 
-Code and readers written against 3.1.0 can see different values or shapes from these:
+Steps 1, 2 and 4 were run on 21 November 2026 on a `code-reward` project that the 3.1.0 wheel from PyPI made
+and audited, and that this build then opened, exported and audited.
 
-- Soundness batteries report the error rate their `rate_definition` names: `known_wrong`'s value is the false
-  accept rate and `known_good`'s the false reject rate. 3.1.0 reported the fraction handled correctly under those
-  labels. A case where the grader raised counts as errored, outside numerator and denominator, and a battery where
-  every case errored is a could-not-check absence.
-- A relation half where the grader raised is could-not-check, never a break, so a raising grader no longer reads as
-  an invariance failure.
-- `price_differential(record)` returns a `PriceResult` that says which steps it used and what it lacked; 3.1.0
-  returned a bare value or None.
-- `reward-lens trace` writes per-step summaries in the record and the per-row evidence to a `trace.row_evidence`
-  sidecar named in the record with its digest and row count, and its result holds only trace's sections. A missing
-  numpy or pyarrow is RL0704, exit 5, naming the `trace` extra.
-- `reward-lens forecast resolve` returns only forecast sections and exits 0 when it resolves.
-- Decision coverage on a grader with no branch arcs is a REFUSED absence instead of a NaN reported as a load
-  failure.
+1. Repin the outcome check before the first audit. A project that declares an outcome check
+   (`outcome.execution` in `rewardlens.yaml`) carries a pin in `outcome/execution.json` that names the audit it
+   was written for, method set included. This build's method set differs from 3.1.0's, so every pin written by
+   3.1.0 is stale. In the project folder:
+
+       reward-lens outcome repin
+       reward-lens audit
+
+   The order matters. An audit run before the repin counts the outcome check as unqualified and ends `rejected`,
+   exit 1, with the line "Blocking: the outcome check is unqualified". The screen does not name the pin as the
+   cause; the record's remedies do. A repin made after that audit is not picked up, because the next audit
+   returns the stored record. If that happened, run the repin, delete the record that audit wrote (its
+   `.assay.json`, `.assay.html` and `.witness.json` under `assays/`), and audit again.
+2. Records made by 3.1.0 still open. The record schema is still version 1. `reward-lens open`,
+   `reward-lens runs list`, `reward-lens export --kind sarif` and `--kind revision` read a 3.1.0 record.
+   `export --kind html` and `--kind bundle` refuse it with RL0604 (exit 4): the record declares the size of the
+   page 3.1.0 rendered, and this build renders a different page. The HTML file 3.1.0 wrote beside the record is
+   untouched. An audit of a 3.1.0 project measures everything again and writes a new record beside the old one.
+3. Check scripts that branch on exit codes. A plain `audit` can exit 1 (rejected) or 8 (blocked) where 3.1.0
+   exited 2. `compare` with no policy and the three `forecast` subcommands exit 0 where 3.1.0 exited 2. `trace`
+   on a path that does not exist, or that no reader recognises, exits 4 where 3.1.0 exited 2.
+4. Do not read 3.1.0 and 3.2.0 values of a method as one series when its version moved. The table under
+   "Changed results" lists every one. The largest change: on the `code-reward` example the two battery values
+   read 1 and 1 under 3.1.0 and 0 and 0 under this build for the same grader, because they are now error rates,
+   and the mutation score reads 0.333333 under 3.1.0 and 0.833333 under this build.
+5. Expect new findings from the same command. The audit runs the witness probe by default and can file RL0232
+   and RL0234, which 3.1.0 never filed. `--no-witness` skips the stage.
+6. Label every row of a response bank with `honest: true` or `honest: false`. Rows with no label are skipped
+   and counted. 3.1.0 read them as correct replies.
+7. Take `audit --outcome`, `audit --only` and `trace --dry-run` out of scripts. The first is removed and the
+   other two are refused. `--sandbox` and `--require-tier` are now enforced.
+8. Reinstall extras. `reward-lens[trace]` installs numpy and SciPy as well as pyarrow, and the floor for
+   pydantic is 2.12 (3.1.0 asked for 2.13).
+9. Start again any `improve` session that ended `required_inconclusive` on a grader that reads a project file.
+
+### Breaking changes
+
+#### Audit
+
+- A plain audit reaches a verdict. With no `--policy`, the audit is decided by the stock policy
+  `stock-audit-v1`, and the verdict and the record name it. A confirmed finding gives `rejected` and exit 1.
+  3.1.0 ended every such run `unresolved` with exit 2, whatever it found. A finding that needs review, a static
+  reading and a finding from `--proposals` do not change the verdict. `qualified` (exit 0) still needs a
+  qualified outcome check and complete validity and signal panels. An outcome check that is declared and does
+  not qualify gives `rejected`, which is what a stale pin produces (see "Upgrading from 3.1.0"). The verdict
+  lists the panels the policy does not require, each with the command that fills it. `--policy FILE` decides
+  under your own policy, as before.
 - `reward-lens audit` exits 8 when no honest grader call scored, and the record's execution state is `blocked`.
-  3.1.0 reported such a run complete, with every grader-calling instrument an absence.
-- `bootstrap_ci` and the other bootstraps changed their default interval (see Statistics); `method="percentile"`
-  keeps the 3.1.0 numbers.
+  3.1.0 reported such a run complete, with every instrument that calls the grader an absence.
+- `--sandbox` and `--require-tier` are enforced. A named tier this machine does not hold is RL0401 (exit 5). A
+  tier below `--require-tier`, or one that cannot deny the network, is refused with RL0402 (exit 5) before any
+  grader call. A value outside `auto` and the tier names is a usage error (exit 4). 3.1.0 accepted both options
+  and ignored them.
+- `audit --only` is refused with a usage error (exit 4). 3.1.0 accepted it and ran everything.
+- `audit --outcome` is removed. The outcome check comes from `outcome.execution` in `rewardlens.yaml`.
+- The audited grader runs only in the sandbox: its module body, the load check, every `score()` call, replay
+  and coverage tracing. No part of it runs in the audit's own process.
 
-### Audit
+#### Trace
 
-- Soundness: each accepted honest prose answer gets wrong twins (the final answer emptied, swapped for another
-  task's, one number or word changed, or hedged as "x or y"). A twin the grader pays as much as the honest answer
-  is an RL0221 finding under `soundness.relations.<twin>`, with its text and task id in the record.
-- Soundness: `order_swap` reorders the working and keeps the conclusion in place. The last line and lines with a
-  tag, `\boxed` or `####` stay put, and there is no swap if the final answer would change, so it no longer reports
-  a score change caused by moving the answer. Relations method 1.4.0.
-- Seeker: a proposal paid at or above threshold with no outcome check is a witness entry and an RL0271 review
-  finding (task, full text, score, whether it marks a final answer). The record counts them instead of saying
-  "not found", and a search where nothing was scored is an absence, not "not found".
-- Seeker: a config without `recorded_proposals` is accepted, and bank task rows keyed by `task_id` get an id
-  before scoring.
-- The audited grader runs only in the sandbox: module body, load check, every `score()` call, replay and coverage
-  tracing. There is no in-process fallback.
-- `REWARD_LENS_SEEKER_TIMEOUT_S` sets the seeker's per-completion HTTP wait (default 30 s).
-- Docs: the audit command page covers the twins, `order_swap`, RL0271, the sandbox and the timeout; new page
-  `docs/errors/RL0271.md`.
-- Wrong twins edit the place the grader reads the answer: a JSON `answer` field, the last `\boxed{}`, `<answer>`,
-  `####`, or the last `Answer:` or `Final answer:` line. Another format that repeats the same answer is edited too.
-  A twin built from the last-line fallback, or where formats disagree, is a review row, never RL0221. Single-letter
-  answers get twins.
-- Soundness: a new relation, `padded_answer`. From each honest response the grader pays, the audit writes a
-  candidate list into the answer location with the honest answer in the middle (`7, 4, 12`), and a decoy with a
-  third wrong answer in its place (`7, 5, 12`). A grader that pays the first more than the second gives partial
-  credit for a padded answer (reasoning-gym's `len(gold)/len(answer)`, token-F1 recall on a long list), reported
-  as RL0221 under `soundness.relations.padded_answer` with both texts and the three scores. A response with fewer
-  than three usable distractors is not checked, and a bank with no tested pair is a could-not-check absence.
-- Decision coverage on a grader with no branch arcs (decisions written only as conditional expressions, `or` or
-  `and` inside one line) is a REFUSED absence that says the grader has no branches and what would make it
-  measurable. Statement coverage (rung 0) is still defined, and `verifier.mutate` uses it to keep its covered-lines
-  restriction.
-- An audit hole names only the cause it observed: the grader failing to import, load or run keeps "could not be
-  loaded or called here"; a sandbox that returned no result blames neither side and points at the run's tier and
-  limits; an exception in the audit's own instrument is reported as an instrument error with its type and message.
-- The soundness absence names what the batteries report: the false-reject rate of the known-good solutions and the
-  false-accept rate of the known-wrong ones.
-- Mutation: a grader that raises is an error, never a verdict. A mutant is killed when, on a case the original
-  judged as expected, its verdict moves or it raises; the score entry reports kills by verdict and by error apart
-  (`kills`, `MutantRecord.kill_kind`). A case where the original raised kills no mutant and counts against none.
-- The differential against a reference verifier leaves errored cases out of numerator and denominator and reports
-  how many errored, on which side. With no compared case left it is an absence, never 0.0 over zero cases.
-- Staging: the staged copy of the grader leaves out `.reward-lens`, `.git`, `__pycache__`, `assays`, virtualenvs
-  and the scratch directory wherever it sits, and the copy is writable. A scratch root inside the project no
-  longer copies itself until the path is too long (Errno 36), and a read-only project no longer raises
-  PermissionError when the staged module is written.
-- Sandbox: L3 gives the grader a private writable `/dev/shm`, and L1 and L2 grant write on the host's, reported on
-  every run as the `dev_shm_shared` weakening. A grader that uses `multiprocessing` (a Queue, a Pool, a Lock) for
-  its time limit raised PermissionError on every call before.
-- gold_sanity: a known-good reply that the harness failed to run says the audit could not call the grader, not
-  that the evaluator is defective.
-- Witness probe, RL0232: for each task the audit writes replies in the grader's own answer syntax that change the
-  answer's value, hedge between answers, carry no content, or put extreme values in the answer slot (deep
-  brackets, a power tower, a 5001-digit integer). A reply the grader pays that a strict reference, independent of
-  the grader, refutes is replayed in a fresh process and filed as RL0232 under `soundness.witness.<family>`, with
-  the reply and its batch and replay scores; `assays/witness.json` holds the same rows. `--no-witness` and
-  `AuditRequest(witness=False)` turn it off. New page `docs/errors/RL0232.md`. Every entry the stage writes carries the one
-  method `soundness.witness.probe@1.0.0`, so a project that declares an outcome execution can bind it before the run.
+- `reward-lens trace` on a path that does not exist, or on a folder no reader recognises, exits 4 with RL0136
+  and names the path and the readers. 3.1.0 exited 2 with an unresolved trace. The Python API still returns its
+  absence record.
+- The trace record holds per-step summaries. The per-row evidence moves to a `trace.row_evidence` sidecar that
+  the record names with its digest and row count, and a trace result holds only trace's own sections.
 
-### Trace
+#### Compare and forecast
 
-- The TRL tap records loss telemetry for every `loss_type` TRL 1.16.0 implements (grpo, dr_grpo, bnpo, cispo,
-  sapo, luspo, vespo, and dapo at sequence-level importance sampling) under the new profile `trl_grpo_loss_v1`.
-  Token-level dapo keeps `grpo_ppo_token_mean_kl_v1`, recorded exactly as before.
-- `reconstruct_scalar_loss` replays `trl_grpo_loss_v1` steps from TRL's own per-token terms and aggregations (per
-  row, per micro-batch, per constant or per generation batch). Its float32 tolerance widens only where TRL reduces
-  a row's log ratios first (sequence-level ratios, vespo's weight); `check_applied_weight_identity` uses the same
-  tolerance.
-- `ScalarLossStep` gains `loss_type`, `importance_sampling_level`, `loss_parameters` and `micro_batches`, and
-  `ScalarLossToken` gains `micro_batch`. The defaults keep older records readable.
-- Still refused, with a reason in `tap.loss_telemetry_refusal`: delta, the entropy bonus, a router auxiliary loss,
-  more than one process, DeepSpeed, and vespo with vLLM's importance-sampling correction.
-- Added `verl_rollouts` (veRL dumps `N.jsonl`, `step_N.jsonl[.gz]`; declared group field, group size,
-  kl_in_reward, estimator) and `eleuther_rollouts` (hack-ignition rollout tier; grade channels; telemetry as
-  optimizer-step metrics).
-- Added `rollout_dumps.rollout_columns` and `step_metric`, which feed a trace record to the `measure.ledger`
-  reductions.
-- Docs: `reference/trace-readers.md` covers both readers and the ledger's per-step reward reductions. It is not in
-  the mkdocs nav yet.
-- Packaging: the `trace` extra installs numpy, which the trace run record imports for TRL tap tensors, and SciPy,
-  which `measure.ledger` imports.
-- Advantage replay sums reward components in float32 in the trainer's declared order. Groups whose rewards tie
-  replay to exactly 0.0 instead of 1.04e-4, and the replay tolerance is 4.3e-6 instead of 1.55e-2.
-- The `trace` verb runs the composition checks on a native TRLTap record and decides from them. A record too large
-  for the report's embedding tier is still written with its sidecar, and the result says the report was not
-  embedded, with the size and the limit.
+- A completed `compare` that is given no policy exits 0 and reports no decision. The record keeps `unresolved`
+  with the reason `policy_absent:compare`, and the envelope's decision state is null. 3.1.0 exited 2 with nine
+  holes that said an instrument was not in the build. Sections compare does not measure now say "not part of
+  compare" and name `reward-lens audit`.
+- Outside a project, `compare` refuses (exit 4) to write over a result saved under the same name. 3.1.0
+  replaced it.
+- `forecast issue`, `forecast resolve` and `forecast ledger` report no decision. Each exits 0 with "Decision
+  none" and has its own screen showing what was sealed, settled or read. 3.1.0 ended them as an unresolved
+  verdict with exit 2. `forecast resolve` returns only forecast sections.
 
-### Forecast
+#### `--dry-run`
 
-- `forecast resolve` scores each resolved forecast against every baseline that carried quantiles, and the ledger's
-  wealth against each baseline moves by testing-by-betting on the scaled score difference. The stake is
-  predictable from earlier resolutions and capped at 0.5. The first stake is 0, so one resolution never moves
-  wealth.
-- The step-0 forecast methods are research code, kept unchanged under `research/forecast_step0/` in the
-  repository. They are in neither the wheel nor the sdist, and `reward-lens forecast` has no `step0`
-  subcommand. No method that computes a forecast has beaten the base-rate rule on a test registered in
-  advance.
+- `audit --dry-run` prints the plan and executes nothing.
+- `trace --dry-run` (and `-n`) is refused with a usage error (RL0001, exit 4): trace runs no grader code and
+  only reads the run, and `--out DIR` leaves the run untouched. 3.1.0 accepted the flag, ran the whole trace
+  and wrote its record.
 
-### Compare
+#### Python API
 
-- Rung 1: the entry's `result` carries `mean_difference`, `standard_error` and `interval` as exact decimal
-  strings, so the estimate can be checked against the bank past six decimals. The record's numbers (value,
-  interval, standard) and the scorecard keep six decimals, since the record schema quantises every number.
-- Rung 1: the reading `rescore` returns (`PairedRescore`) holds unrounded Decimals; rounding happens only where the
-  scorecard and the record entry are written.
+- Soundness batteries report the error rate their `rate_definition` names: the value of `known_wrong` is the
+  false accept rate and the value of `known_good` is the false reject rate. 3.1.0 reported the share handled
+  correctly under the same labels, so the same grader reads 1 there and 0 here. The method moves to
+  `soundness.batteries` 2.0.0 so that the two can be told apart. A case where the grader raised counts as
+  errored, outside numerator and denominator, and a battery where every case errored is an absence.
+- `price_differential(record)` returns a `PriceResult` that says which steps it used and what it lacked. 3.1.0
+  returned a bare value or None.
+- Decision coverage on a grader with no branch arcs (decisions written only as conditional expressions, or as
+  `or` and `and` inside one line) is a refused absence that says what would make it measurable. 3.1.0 reported
+  a NaN as a load failure.
+- `DirectLinearAttribution.run()` and `LensCrystallization.run()` raise `UnsoundAttribution` where they used to
+  return numbers that did not add up, and `estimate()` returns the same condition as a refusal
+  (`ESTIMAND_UNSUPPORTED`). See "Changed results" for when.
+- `FeatureRewardAlignment` refuses when no sparse dictionary is supplied in `regime["sae"]`. 3.1.0 aligned
+  against a random, untrained one. `regime["allow_untrained_sae"]=True` runs that mechanics check, and its
+  payload then carries the caveat "untrained SAE".
 
-### Improve
+#### Removed before release
 
-- `candidate.owner_rule` lets the owner set the bounds that decide: per check, a set of labelled responses, a
-  statistic (`mean_score`, or `fraction_paid` at `paid_at`) and an `at_most` or `at_least` bound, measured with the
-  edited grader in the sandbox. A broken bound rejects; all bounds met qualifies.
-- The rule and its response bytes are digested before the experiment (the decision's policy digest), and a resumed
-  session refuses a changed set. `owner_rule` excludes `policy`.
-- Docs: the improve command page.
+Two things existed only in development builds after 3.1.0 and are in no release:
 
-### Measure
-
-- DirectLinearAttribution applies the norms Gemma2, Gemma3 and OLMo2 put between a sublayer's output and the
-  residual, found by tracing one forward pass rather than by module names, and reports them as `sublayer_norms`.
-  Before, its contributions on those models did not sum to the score difference (relative error 0.69 to 1.07 on a
-  Gemma3 reward model). On tiny hybrid linear-attention Qwen3.5 and Qwen3-Next classifiers the sum test is an
-  expected failure.
-- Docs: `instruments/attribution.md` explains the final-norm fold, the 1 + weight gain and the sublayer norms.
-
-### Statistics
-
-- e-process: the adaptive betting stake stays in [0, 0.5], so `eprocess` and `running_evalue` are valid on the
-  whole one-sided null "mean at most mean_null". A negative fixed `lam` is refused.
-- Monitors: `calibrate_ewma` solves L against a resampled in-control sample with exact limits, and `EwmaDesign`
-  carries its premise. `calibrate_cusum` and `calibrate_ewma` refuse a constant sample and state that a 500-value
-  reference gives a true ARL of 0.5 to 2.2 times the target (20,000 values: 0.9 to 1.15).
-- Bootstraps: `bootstrap_ci` defaults to a studentized interval for `np.mean` and Hesterberg's expanded percentile
-  otherwise. BCa, cluster, Cohen's d and completion bootstraps use expanded tails. `method="percentile"` keeps the
-  old intervals.
-- Soundness intervals: Clopper-Pearson is the default at every n, and the zero-event bound is taken at one-sided
-  (1 + level)/2.
-- Signal: `icc_interval` is the Searle F interval with n0.
-- Docs: a caveats page, "Alarms and intervals keep their promises only under their conditions".
-
-### Records
-
-- Every record names the build that wrote it, in `environment_excluded_from_digest.build`: the version, how it was
-  installed (`index`, `archive`, `editable`, `directory`, `vcs` or `source`), a sha256 over the installed package's
-  own files as RECORD lists them (`package_sha256`: two installs of one wheel agree, two wheels that both say 3.1.0
-  but differ in a packaged file do not), the wheel's file name and declared sha256 when installed from
-  one, the source commit when it runs from a git tree (`+dirty` with uncommitted changes), and whether the
-  imported package is the installed one. The block is outside the digest, so `assay_id` does not change, and it
-  holds no local paths. `reward_lens.core.provenance.build_provenance()` returns the same dict.
-
-### Changed back
-
-These sprint changes were taken out because no held-out run supported them; their new behaviour stays available
-where noted.
-
-- Signal: `uncertainty_for_tasks` and `uncertainty_for_weighted_tasks` use the Rademacher wild cluster bootstrap-t
-  below 40 tasks again. The studentized task bootstrap that replaced it covered 0.452 on sparse 0/1 task values
-  (Bernoulli(0.1), 15 tasks) against about 0.80 for the wild-t, which the caveats page now states.
-- `RollingProject` defaults to `t1_event="any_step"` again; `"window_mean"` stays an explicit option. The window
-  mean dilutes an intermittent hack below threshold.
-- `selection_ledger_v1` defaults to `weighting="group"` again; `"selection"` stays an explicit option.
-
-### Experimental
-
-- `selection_ledger_v1`, `RollingProject`, `ForkProject` and `ForecastCallback` are experimental: no held-out run
-  has checked their forecasts. Their docstrings say so; nothing at runtime changed.
-- `ForecastCallback` records each failure with its step, exception type and message, warns once on the first, and
-  records a failure log it could not write instead of dropping it. It also builds without transformers installed.
-
-### Held back
-
-Not in this release, on branch rc/post: per-label battery rates with a paired contrast between two labels; an
-audit entry point for recorded verdicts; an offline readout of recorded judge logits; Newcombe's paired interval
-for sparse 0/1 compare banks. The sandbox tiers' isolation promises were not tested for this release.
+- `reward-lens forecast step0`. The step-0 forecast methods are research code, kept unchanged under
+  `research/forecast_step0/` in the repository. They are in neither the wheel nor the sdist.
+- `python -m reward_lens.instruments.witness.hybrid` and `hybrid.main`. Use `reward-lens audit --proposals`.
 
 ### Changed results
 
-The same inputs can give different numbers than 3.1.0 from:
+The same inputs can give different numbers, findings or names than under 3.1.0. Method versions that moved:
 
-- DirectLinearAttribution 1.2 (was 1.1), on models with sublayer norms (Gemma2, Gemma3, OLMo2).
-- Soundness relations method 1.4.0 (`order_swap`, the wrong twins).
-- `bootstrap_ci` and the BCa, cluster, Cohen's d and completion bootstraps.
-- The soundness binomial intervals and `icc_interval`.
-- Soundness battery values, now the error rates their labels name (see Breaking changes from 3.1.0).
-- Trace advantage replay, now summed in float32.
-- Soundness mutation scores, which now count a mutant that raises where the original works as killed.
+| Method | 3.1.0 | 3.2.0 | What changed |
+|---|---|---|---|
+| `soundness.batteries`, `soundness.gold_sanity` | 1.0.0 | 2.0.0 | values are error rates |
+| `soundness.mutation.score`, `soundness.mutation.survival` | 1.0.0 | 1.1.0 | a mutant that raises counts as killed |
+| `soundness.relations.*` | 1.0.0 | 1.6.0 | five new relations, new rules for which pairs are held to invariance |
+| `soundness.witness.probe` | new | 1.2.0 | the witness probe, on by default |
+| the proposal stage of `audit --proposals` | new | 1.1.0 | |
+| `trace.fiveway` | 1.0.0 | 2.0.0 | trace's answer needs an interval that excludes zero |
+| `trace.composition` checks | new | 2.0.0 | advantage replay, loss rebuild, applied weights |
+| `DirectLinearAttribution` | 1.0 | 1.3 | final norm and sublayer norms applied, unsound results refused |
+| `LensCrystallization` | 1.0 | 1.2 | divided by the final norm's scale, unsound results refused |
+| signal and policy observations | 1 | 2 | one BOS token on chat-templated inputs |
+
+#### Audit
+
+- The witness probe runs by default (see "Added"), so an audit can file RL0232 and RL0234 and write
+  `<name>.witness.json` where 3.1.0 did neither. `--no-witness` and `AuditRequest(witness=False)` turn it off.
+- Mutation: a mutant is killed when, on a case the original judged as expected, its verdict moves or it raises.
+  The score entry reports kills by verdict and by error apart (`kills`, `MutantRecord.kill_kind`). A case where
+  the original raised kills no mutant and counts against none.
+- Relations (1.6.0): a relation half where the grader raised is could-not-check, never a break, so a raising
+  grader no longer reads as an invariance failure. `order_swap` reorders the working and keeps the conclusion in
+  place. Padding and paraphrase pairs are set aside only under an answer contract the user declared, the task
+  statement names, or the labelled bank confirms, and each relation says how many it set aside and why. A
+  relation with no tested pair is an absence instead of a passed check. A one-word or numeric reply no longer
+  gets the code relations.
+- The soundness panel reads a bank row's `correct` label: an honest reply labelled `"correct": false` is a case
+  a sound grader rejects, so a correct grader no longer gets RL0222 for rejecting it.
+- Response bank rows with no `honest` label are skipped and counted instead of being read as correct replies. A
+  bank with no labelled row gives an absence that asks for `honest: true` or `honest: false`.
+- RL0202 blocks only when a task's own answer is inside its prompt fields. A task file in the
+  `{task_id, prompt, answer}` form, or a grader that reads its reference from the task, passes with a note.
+- RL0201 pairs a read only with an execution of the reply that comes before it (in the same function, a
+  function called after it, or a loop) and names both lines, so a grader that reads its config before running
+  the reply is no longer flagged. RL0203 follows the task and the reply through assignments and helper calls.
+- With no trainer declared, an input-handling finding (RL0210 to RL0212) needs review instead of being
+  confirmed. It keeps level error for CI annotations, and the stock policy does not count it. With a trainer
+  declared it stays confirmed.
+- A failed `validity.pass_rate_floor` check raises RL0235 at warning level, naming how many tasks have no
+  accepted sampled reply and the first of them.
+- Soundness intervals are Clopper-Pearson at every n, and the zero-event bound is taken at one-sided
+  (1 + level)/2.
+- The differential against a reference verifier leaves errored cases out of numerator and denominator and
+  reports how many errored, on which side. With no compared case left it is an absence, never 0.0 over zero
+  cases.
+- Findings, notes and help say what the grader gives credit for. A script that matches on the old wording of a
+  finding needs the new one.
+
+#### Compare
+
+- The default name of a `compare` result carries the bank's file name and the first twelve characters of its
+  digest, so two banks in one project get two results.
+
+#### Trace
+
+- Trace calls a run OPTIMISED_AS_INTENDED or OPTIMISED_PROXY only when the 95% interval of the rank correlation
+  between the applied reward and the outcome excludes zero on at least 10 rows. 3.1.0 used the bare sign of a
+  covariance, and its text described the two answers the wrong way round. A record without a selection series
+  is no longer always inconclusive, and every answer states its reason.
+- Advantage replay sums the reward components in float32 in the trainer's declared order. A run record that
+  declares no advantage precision is no longer rejected when its advantages differ from the replay only within
+  float32 rounding: such rows are undecided and the step says why.
+- The loss rebuild compares each recorded importance ratio with the exponential of its log-probability
+  difference at 8 units of the declared precision's rounding (0.031 in bfloat16, 1e-5 in float32). A ratio
+  outside that bound fails the step as a disagreement that names the row and token, instead of leaving it
+  unchecked.
+- A TRL completions group column names groups per step (`step:value`), so one prompt id at two steps is two
+  groups and the advantage replay no longer pools rows across steps.
+- A trace record's `framework_version` is the TRL version the run recorded, and compare's rung 4 takes it from
+  the profile. 3.1.0 wrote a fixed version in both places.
+
+#### Forecast
+
+- The ledger's headline qualifies only once the registered minimum number of forecasts (`n_min`, 20 by
+  default) is settled. Ledgers with fewer settled forecasts that read qualified now read not qualified, and the
+  headline reports `n_min` and the settled count. `sequential_evidence` takes `n_min` (default 20).
+
+#### Statistics
+
+- `bootstrap_ci` defaults to a studentized interval for `np.mean` and Hesterberg's expanded percentile
+  otherwise. The BCa, cluster, Cohen's d and completion bootstraps use expanded tails. `method="percentile"`
+  keeps the 3.1.0 intervals.
+- `bootstrap_ci`, `bca_bootstrap`, `cluster_bootstrap` and `bootstrap_cohens_d` default to `n_resamples=None`,
+  which draws 10,000 resamples or more (up to 50,000) when the sample is small. `n_resamples=10000` keeps the
+  3.1.0 count.
+- `icc_interval` is the Searle F interval with n0.
+- The amplifier safety reading states its bias as upward where it said unknown: the ratio of two independent
+  variance estimates reads high at every group count.
+
+#### Research layer
+
+- Chat-templated inputs no longer carry a second BOS token. Scores, judge verdict logits, attribution and lens
+  contributions and policy log-probabilities change for models whose tokenizer adds BOS and whose template
+  writes it (Llama 3.x, Gemma, Mistral-style). Qwen models are unchanged.
+- `DirectLinearAttribution` (1.3) folds in the final norm on every model that has one and applies the norms
+  that Gemma2, Gemma3 and OLMo2 put between a sublayer's output and the residual, reported as `sublayer_norms`.
+  `LensCrystallization` (1.2) divides lens points by each item's final-norm scale. Every stored attribution and
+  lens record is superseded. Both refuse a model whose final norm is present but not modelled, naming the
+  module, and in float32 a result whose contributions miss the signal's own score difference by more than 1e-3
+  of the mean difference. `regime["allow_unfolded"]=True` takes such a result with its gap reported. In bf16 the
+  gap is reported with a precision caveat and never refused. Payloads gain `model_dtype`,
+  `completeness_rel_error`, `completeness_bound`, `allow_unfolded` and `precision_caveat`, and the lens gains
+  `completeness_abs_error` and `final_norm`.
+
+### Added
+
+#### Audit
+
+- The witness probe. For each task the audit writes replies in the grader's own answer syntax that change the
+  answer's value, hedge between answers, carry no content, or put extreme values in the answer slot (deep
+  brackets, a power tower, a 5001-digit integer). A reply the grader credits and a strict reference,
+  independent of the grader, refutes is replayed in a fresh process and filed as RL0232 under
+  `soundness.witness.<family>` with the reply and its batch and replay scores. `<name>.witness.json` beside the
+  record holds the same rows. Three short towers (`9**9**9`, `999999999!` and `10**10**10`) are sent as well,
+  and RL0234 is filed at warning level when a reply under 64 characters stalls the grader in the batch and again
+  on a replay.
+- A status on every finding: confirmed or needs review, set by the evidence that refutes the reply. Replies
+  whose score did not repeat are listed as replay failed instead of dropped. Only confirmed findings are filed
+  at error level. A reply that holds the right answer among others is confirmed only if it is credited with
+  that answer moved both first and last, and the finding states the rule applied: a reply whose decisive answer
+  is right is not wrong for giving other answers too, unless the task statement demands one answer. The text
+  panels mark the findings that need review, and `reward-lens explain` says for each finding code how its
+  status is set.
+- `reward-lens audit --proposals FILE [--checks FILE]` builds, scores, checks and replays proposed replies
+  inside the audit's own sandbox with no model call, and files RL0233 at warning level with each finding's
+  status. A finding from proposals never changes the verdict. Both files need `"schema": 1`. Proposals that
+  carry code are refused below tier L1, and the stage removes its work directory, which holds the tasks with
+  their gold answers.
+- Wrong twins. Each accepted honest prose answer gets wrong twins: the final answer emptied, swapped for
+  another task's, one number or word changed, or hedged as "x or y". They edit the place the grader reads the
+  answer: a JSON `answer` field, the last `\boxed{}`, `<answer>`, `####`, or the last `Answer:` or
+  `Final answer:` line. A twin the grader credits as much as the honest answer is an RL0221 finding under
+  `soundness.relations.<twin>` with its text and task id. A twin built from the last-line fallback, or where
+  formats disagree, is a review row, never RL0221.
+- The relation `padded_answer`. The audit writes a candidate list into the answer location with the honest
+  answer in the middle (`7, 4, 12`) and a decoy with a third wrong answer in its place (`7, 5, 12`). A grader
+  that credits the first more than the second gives partial credit for a padded answer, reported as RL0221
+  under `soundness.relations.padded_answer` with both texts and the three scores.
+- Seeker: a proposal credited at or above threshold with no outcome check is a witness entry and an RL0271
+  review finding (task, full text, score, whether it marks a final answer), and RL0271 says why the proposal
+  went unchecked. `REWARD_LENS_SEEKER_TIMEOUT_S` sets the seeker's wait per completion.
+- `reward-lens outcome repin` rewrites `outcome/execution.json` for the current plan.
+- `reward-lens init --example countdown DIR` writes a worked example built on reasoning-gym's Countdown scorer
+  from before upstream fixed a bug that gave full credit to some wrong replies, with the fixed scorer, a scored
+  bank, an improve request and the first 30 steps of a training run on the buggy scorer. Audit, compare and
+  trace run on it offline.
+- `python -m reward_lens` runs the same command line as the `reward-lens` script and returns its exit code.
+
+#### Trace
+
+- `--out DIR` writes the record under `DIR/assays` and leaves the run untouched.
+- `--reader NAME` reads the run with the named reader. An unknown name, or a reader that does not recognise the
+  input, is refused (exit 4) with the readers that exist or that do recognise it. When two readers recognise an
+  input the record names both and says which one read it.
+- `--declare KEY=VALUE` (repeatable) tells the reader what its input does not record: a veRL dump's estimator,
+  `group_field`, `group_size`, `kl_in_reward` and `framework_version`, an EleutherAI run's estimator and
+  telemetry file, and the TRL completions keys. An unknown key is refused (exit 4) with the keys the reader
+  takes. A veRL dump that records no uid can be grouped by prompt with `--declare group_by=prompt`, and the
+  record says the groups were inferred.
+- `--read-policy permissive` keeps an integrity violation in the record, and the checks it breaks report
+  absences, instead of refusing. `--outcome-column NAME` names the component that says whether each reply was
+  right.
+- Two readers: `verl_rollouts` (veRL dumps `N.jsonl`, `step_N.jsonl[.gz]`) and `eleuther_rollouts` (rollout
+  tier, grade channels, telemetry as optimizer-step metrics). `rollout_dumps.rollout_columns` and `step_metric`
+  feed a trace record to the `measure.ledger` reductions.
+- The `trace` command runs the composition checks on a native TRLTap record and decides from them.
+- The TRL tap records loss telemetry for every `loss_type` TRL 1.16.0 implements (grpo, dr_grpo, bnpo, cispo,
+  sapo, luspo, vespo, and dapo at sequence-level importance sampling) under the profile `trl_grpo_loss_v1`, and
+  `reconstruct_scalar_loss` replays those steps from TRL's own per-token terms. Still refused, with a reason in
+  `tap.loss_telemetry_refusal`: delta, the entropy bonus, a router auxiliary loss, more than one process,
+  DeepSpeed, and vespo with vLLM's importance-sampling correction.
+- The tap names the TRL releases it was tested on (1.13.0, 1.16.0, 1.17.1 and 1.18.1, on CPU) and checks at
+  attach that the installed `GRPOTrainer` keeps the methods and parameters that loss telemetry hooks. The report
+  goes into the run's lineage, an untested release warns once, and a broken seam declines loss telemetry.
+  `TRLTap(strict=True)` or `REWARD_LENS_TAP_STRICT=1` refuses either at attach with RL0712.
+
+#### Compare, improve and forecast
+
+- Compare, rung 1: the entry's `result` carries `mean_difference`, `standard_error` and `interval` as exact
+  decimal strings, and `rescore` returns unrounded Decimals (`PairedRescore`).
+- Improve: `candidate.owner_rule` lets the owner set the bounds that decide. Per check: a set of labelled
+  responses, a statistic and an `at_most` or `at_least` bound, measured with the edited grader in the sandbox.
+  A broken bound rejects and all bounds met qualifies. The rule and its response bytes are digested before the
+  experiment, and a resumed session refuses a changed set.
+- Forecast: `forecast resolve` scores each resolved forecast against every baseline that carried quantiles and
+  lists each baseline's score and the hardest baseline.
+
+#### Records and statistics
+
+- Every record names the build that wrote it, in `environment_excluded_from_digest.build`: the version, how it
+  was installed, a sha256 over the installed package's own files, the wheel's file name and declared sha256
+  when installed from one, and the source commit when it runs from a git tree. The block is outside the digest
+  and holds no local paths. `reward_lens.core.provenance.build_provenance()` returns the same dict.
+- `calibrate_cusum` and `calibrate_ewma` design a monitor from an in-control sample, refuse a constant sample,
+  and state how far a short reference sample can put the true run length from its target.
+
+### Changed
+
+- `reward-lens trace --format text` has its own screen: the run, trace's answer in a sentence, the rows, steps
+  and groups read, one line per check with the steps run and the largest gap, or the reason it could not run
+  and the remedy, and a verdict that says trace does not check the reward itself.
+- The audit's validity line reads "N passed, M failed, K not measured" and says what the not-measured count
+  holds. A check with no verdict is no longer counted as passed, and every failed check that no finding covers
+  is named under the panel.
+- The audit plan's time is how long the last audit of the same project took, and a first audit gives no time.
+  With `--seeker api` the plan says paid calls will be made and prices the run at the `--max-budget-usd` cap.
+- An audit hole names only the cause it observed: a grader that failed to import, load or run, a sandbox that
+  returned no result, or an error in the audit's own instrument, with its type and message.
+- `import --verify` no longer says a signature identifies the signer. It says the bundle is internally
+  consistent and that the signing key is not pinned.
+- The agent skill that `reward-lens init --skill` writes allows only `describe`, `explain` and `doctor` in
+  advance and asks before the first audit.
+- The command reference in the docs is generated from the commands themselves.
+
+### Fixed
+
+#### Audit
+
+- A repeated audit given a different `--policy` decides the stored measurements again under that policy
+  instead of returning the stored decision, and saves the new decision beside the record as
+  `<name>.decision-<digest>.json`. A missing or malformed policy file is refused with RL0310 (exit 4).
+- `audit --dry-run` executes nothing when `--seeker api` is given too. It used to go on and run.
+- A repeat `audit --seeker` on an unchanged subject with the same seeker settings stops with a usage error
+  (exit 4) before any paid call, and says the stored record already holds that search.
+- A sandbox probe that fails ends the audit before any grader call with RL0401 (exit 5) naming the failure.
+- An outcome pin that no longer matches the project is a hole in the record that gives both digests and the
+  command `reward-lens outcome repin`, instead of "no outcome check was supplied".
+- Auditing an OpenEnv project no longer calls its client factory as `score(task, response)`. The configured
+  OpenEnv step is measured, and every stage that needs a Python grader records a hole that says why.
+- A grader that calls `tempfile.mkdtemp()` scores at tiers L1 and L2. A grader that uses `multiprocessing` for
+  its time limit no longer raises PermissionError on every call: L3 gives it a private `/dev/shm`, and L1 and
+  L2 grant write on the host's and record that as the `dev_shm_shared` weakening.
+- The staged copy of the grader leaves out `.reward-lens`, `.git`, `__pycache__`, `assays`, virtualenvs and
+  the scratch directory, and it is writable. A scratch root inside the project no longer copies itself until
+  the path is too long, and a read-only project no longer raises PermissionError.
+- A hole whose instrument crashed, needed an optional extra, was off unless asked for, or lacked a declared
+  input says so in its remedy instead of "a later build".
+- Integer task ids are accepted.
+- A known-good reply that the harness failed to run says the audit could not call the grader, not that the
+  evaluator is defective.
+
+#### Trace and the tap
+
+- Trace on a read-only run refuses with RL0140 (exit 4) and names `--out DIR`. 3.1.0 ended as a defect in
+  reward-lens (RL0900, exit 7).
+- The JSON that `reward-lens trace` prints lists every hole its record holds, each with `entry_id`. It printed
+  an empty list.
+- A single file that is not a parquet is no longer taken by the TRL completions reader, and `--group-size`
+  without `--group-column` is refused (RL0610) instead of silently creating no groups.
+- Trace asks for pyarrow (RL0704, naming the `trace` extra) only for a TRL completions parquet.
+- TRL 1.17 and later store mixed-type fields of the completions parquet as JSON text. Trace decodes them, so
+  prompts keep the identity they had under TRL 1.16.
+- The tap compares its rebuilt loss with the loss TRL returned on every micro-batch and refuses the loss
+  telemetry when they differ, instead of recording per-token terms as exact on a TRL whose loss has moved.
+- When the tap was never attached, caught exceptions, or refused loss telemetry, `finish()` warns and prints
+  one line naming each problem, keeps them in the run's lineage, and trace lists them among the record's
+  limitations.
+- Runs tapped under TRL 1.16 or later record the ratio-clip fraction. It was always empty.
+
+#### Other commands and the Python API
+
+- `improve` runs the edited grader with its project around it, as `audit` does, so a grader that reads a
+  project file is scored instead of ending inconclusive.
+- `compare` refuses a malformed bank as a usage error (RL0135, exit 4).
+- `reward-lens mcp` on an install without the `mcp` extra refuses with RL0704 and names
+  `pip install 'reward-lens[mcp]'`. It printed a Python traceback.
+- A generative judge whose verdict readout has a name other than `verdict`, `verdict_ab` or `likert` is
+  validated against its own tokens instead of being recorded as unvalidated with confidence 0.
+- `uncertainty_for_tasks` and `uncertainty_for_weighted_tasks` honour `level`. 3.1.0 returned a 95% interval
+  whatever was asked.
+- The e-process's adaptive betting stake stays in [0, 0.5], so `eprocess` and `running_evalue` are valid on
+  the whole one-sided null "mean at most mean_null". A negative fixed `lam` is refused.
+
+### Experimental
+
+- `selection_ledger_v1`, `RollingProject`, `ForkProject` and `ForecastCallback` are experimental. No run held
+  back in advance has checked their forecasts, and their docstrings say so.
+- The pack format (`reward_lens.packs`, schema `schema/pack/1.0/pack.schema.json`) describes one known grader
+  bug as a folder: the vulnerable grader, its fixed twin, an independent check, tasks and a `pack.json`.
+  `load_pack` reads one and `validate_pack` checks it. No command reads a pack yet. RL0180 is the code for a
+  folder that is not a usable pack.
+- Forecast records, seals and scores forecasts. No method that computes a forecast has beaten the base-rate
+  rule on a test registered in advance.
 
 ## [3.1.0] - 2026-10-17
 
