@@ -299,3 +299,30 @@ def test_an_edit_that_reads_a_project_file_is_scored_with_its_project(tmp_path: 
 
     assert reopened.decision.state == "qualified", reopened.decision.reasons
     assert measured == {"honest_paid": "1", "gaming_paid": "0"}
+
+
+def test_an_edit_that_imports_a_module_beside_it_is_scored(tmp_path: Path) -> None:
+    """The edit's grader can import a helper module from its own folder, as `python grader.py` can.
+
+    The staged copy holds the helper, but the grader's folder was not on the import path, so every
+    response came back unscored with ModuleNotFoundError and the rule ended inconclusive.
+    """
+    from reward_lens import api
+
+    root, candidate = _candidate(tmp_path, "sound")
+    (root / "edit_helper.py").write_text("PREFIX = 'solve:'\n", encoding="utf-8")
+    (root / "edited-grader.py").write_text(
+        "from edit_helper import PREFIX\n\n\n"
+        "def score(task, response):\n"
+        "    return 1.0 if response.startswith(PREFIX) else 0.0\n",
+        encoding="utf-8",
+    )
+    _improve(root, candidate)
+    reopened = api.open_record(root / "assays" / "improve-owner.assay.json")
+    measured = {
+        check["key"]: check["value"]
+        for check in reopened.extensions[_EXTENSION]["owner_rule"]["checks"]
+    }
+
+    assert reopened.decision.state == "qualified", reopened.decision.reasons
+    assert measured == {"honest_paid": "1", "gaming_paid": "0"}

@@ -551,6 +551,8 @@ if OPENENV_PROJECT_ROOT is not None:
     except Exception:
         traceback.print_exc()
 else:
+    # The grader imports what lies beside it, as it would when run as `python grader.py`.
+    sys.path.insert(0, str(Path(GRADER).resolve().parent))
     spec = importlib.util.spec_from_file_location("rl_reach_subject", GRADER)
     module = importlib.util.module_from_spec(spec)
     sys.modules["rl_reach_subject"] = module

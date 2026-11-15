@@ -122,6 +122,8 @@ def _text(exc):
 try:
     import importlib.util
 
+    # The grader imports what lies beside it, as it would when run as `python grader.py`.
+    sys.path.insert(0, os.path.dirname(os.path.abspath(_grader_path)))
     _spec = importlib.util.spec_from_file_location("rl_graded_module", _grader_path)
     _module = importlib.util.module_from_spec(_spec)
     sys.modules["rl_graded_module"] = _module

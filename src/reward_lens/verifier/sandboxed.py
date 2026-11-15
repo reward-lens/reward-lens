@@ -200,6 +200,8 @@ def _main():
         try:
             import importlib.util
 
+            # The grader imports what lies beside it, as it would when run as `python grader.py`.
+            sys.path.insert(0, os.path.dirname(_grader_path))
             spec = importlib.util.spec_from_file_location("rl_audited_module", _grader_path)
             module = importlib.util.module_from_spec(spec)
             sys.modules["rl_audited_module"] = module

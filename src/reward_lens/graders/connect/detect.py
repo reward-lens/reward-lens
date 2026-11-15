@@ -122,7 +122,16 @@ def _module_from_path(path: Path):
     if spec is None or spec.loader is None:
         raise ValueError(f"{path} is not importable as a Python module")
     module = importlib.util.module_from_spec(spec)
-    spec.loader.exec_module(module)
+    # The file imports what lies beside it, as it would when run as `python grader.py`.
+    folder = str(path.resolve().parent)
+    sys.path.insert(0, folder)
+    try:
+        spec.loader.exec_module(module)
+    finally:
+        try:
+            sys.path.remove(folder)
+        except ValueError:
+            pass
     return module
 
 
