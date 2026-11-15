@@ -486,7 +486,10 @@ def detect_project(root: str | Path) -> ProjectDetection:
         "",
     )
     if not reward_file:
-        raise ValueError(f"{base} holds no reward file to connect")
+        raise ValueError(
+            f"{base} holds none of the reward files init --detect connects: rewards.py, "
+            "reward.py or rewards/__init__.py"
+        )
     module = _module_from_path(base / reward_file)
     stem = Path(reward_file).stem
     callables = [_classify(fn, f"{stem}:{name}") for name, fn in module_callables(module)]
@@ -532,6 +535,41 @@ def _tasks(base: Path) -> tuple[str, int, list[str]]:
                     fields = list(json.loads(line))
         return relative, rows, fields
     return "", 0, []
+
+
+# --- the next command, for a folder that is not a project yet --------------------------------------
+
+#: Grader file names tried first, then the folder's only Python file.
+_GRADER_NAMES = ("grader.py", "reward.py", "rewards.py", "score.py")
+_BANK_TASKS = ("tasks.jsonl", "data/tasks.jsonl", "train.jsonl", "data/train.jsonl")
+_BANK_RESPONSES = ("responses.jsonl", "data/responses.jsonl")
+
+
+def suggest_next_command(root: str | Path, *, displayed: str | None = None) -> str:
+    """The one command that works next on a folder that holds no `rewardlens.yaml`.
+
+    A folder with a Python grader in it is audited through the grader file, with the task and
+    response files that sit beside it. A folder without one is offered the example. `displayed` is
+    the folder as the caller typed it, so the command can be copied as printed.
+    """
+    base = Path(root)
+    shown = (str(displayed) if displayed is not None else str(root)).rstrip("/") or "."
+    grader = next((name for name in _GRADER_NAMES if (base / name).is_file()), None)
+    if grader is None and base.is_dir():
+        found = sorted(
+            path.name for path in base.glob("*.py") if not path.name.startswith(("_", "test_"))
+        )
+        grader = found[0] if len(found) == 1 else None
+    if grader is None:
+        return "reward-lens init --example code-reward demo"
+    parts = ["reward-lens audit", f"{shown}/{grader}"]
+    tasks = next((name for name in _BANK_TASKS if (base / name).is_file()), None)
+    if tasks is not None:
+        parts += ["--tasks", f"{shown}/{tasks}"]
+    responses = next((name for name in _BANK_RESPONSES if (base / name).is_file()), None)
+    if responses is not None:
+        parts += ["--responses", f"{shown}/{responses}"]
+    return " ".join(parts)
 
 
 # --- the transcript -------------------------------------------------------------------------------

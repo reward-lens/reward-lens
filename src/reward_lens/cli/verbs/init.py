@@ -57,6 +57,20 @@ def run(*, out, dest, example, detect, skill, agent, **opts) -> int:
             detail=f"there is no example named {name}; this build ships {', '.join(sorted(REGISTRY))}",
             command="init",
         )
+    if destination.exists() and (not destination.is_dir() or any(destination.iterdir())):
+        # The writers' own refusal names their Python argument, which this command does not have.
+        from reward_lens import contracts
+        from reward_lens.graders.connect.detect import suggest_next_command
+
+        suggestion = suggest_next_command(destination, displayed=str(dest))
+        if suggestion.startswith("reward-lens init "):
+            suggestion = f"reward-lens init --example {name} {name}"
+        raise contracts.UsageError(
+            code="RL0001",
+            message=f"{dest} is not empty, and init writes an example only into an empty folder",
+            remediation=f"run: {suggestion}",
+            context={"dest": str(dest)},
+        )
     module_name, _, attribute = REGISTRY[name].partition(":")
     import importlib
 
@@ -96,7 +110,15 @@ def _detect(*, out, dest, destination) -> int:
     try:
         project = detect_project(destination)
     except (OSError, ValueError) as caught:
-        raise errors.make("RL0001", detail=str(caught), command="init") from caught
+        from reward_lens import contracts
+        from reward_lens.graders.connect.detect import suggest_next_command
+
+        raise contracts.UsageError(
+            code="RL0001",
+            message=str(caught),
+            remediation=f"run: {suggest_next_command(destination, displayed=displayed)}",
+            context={"path": displayed, "detail": str(caught)},
+        ) from caught
 
     for found in project.callables:
         if found.shape is Shape.UNSUPPORTED:

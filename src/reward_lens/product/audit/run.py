@@ -1147,13 +1147,12 @@ def resolve(req: Any, project: Any) -> AuditSubject:
         project_dir: Path | None = root
         name = _ident(_resolved_name(root))
     elif path.is_dir():
+        from reward_lens.graders.connect.detect import suggest_next_command
+
         raise contracts.UsageError(
             code="RL0001",
             message=f"{path} is not a reward-lens project: it holds no rewardlens.yaml",
-            remediation=(
-                "run `reward-lens init --example code-reward <dir>` to make one, or point the "
-                "audit straight at a grader file"
-            ),
+            remediation=f"run: {suggest_next_command(path, displayed=str(path))}",
             context={"path": str(path)},
         )
     else:

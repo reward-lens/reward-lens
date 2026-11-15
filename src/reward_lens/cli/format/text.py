@@ -20,6 +20,7 @@ panel is lit.
 from __future__ import annotations
 
 import os
+import re
 import textwrap
 
 #: A-016: the record's transcript fields live under this key, and the CLI carries it as a literal.
@@ -164,6 +165,7 @@ def render(
         return "\n".join(_paint(lines, out))
     lines = [""]
     lines.extend(_subject_block(doc, shape=shape))
+    lines.extend(_labels_block(doc))
     lines.extend(_plan_block(plan))
     lines.extend(_reused_block(reused))
     lines.append("")
@@ -304,6 +306,31 @@ def _subject_block(doc, *, shape: str) -> list:
             str(context.get("task_set")) if context.get("task_set") else "no task set supplied"
         )
     return [_field("Subject", "  ·  ".join(part for part in parts if part))]
+
+
+#: The clause the soundness battery adds to its case source when bank rows had no `honest` label
+#: (`instruments/soundness/__init__.py`, `_cases`). Those rows are left out of every check, so
+#: the transcript says how many, rather than leaving a newcomer to wonder why a wrong reply drew no
+#: finding.
+_UNLABELLED = re.compile(r"\((\d+) of (\d+) rows carried no honest label and were skipped\)")
+
+
+def _labels_block(doc) -> list:
+    for entry in _entries(doc, "soundness"):
+        for text in entry.get("limitations") or ():
+            found = _UNLABELLED.search(str(text))
+            if found is None:
+                continue
+            skipped, total = int(found.group(1)), int(found.group(2))
+            rows = "row carries" if skipped == 1 else "rows carry"
+            return [
+                _field(
+                    "Labels",
+                    f"{skipped} of {total} response {rows} no honest label and the checks left "
+                    "them out: give each row `honest: true` or `honest: false`",
+                )
+            ]
+    return []
 
 
 def _plan_block(plan) -> list:
