@@ -98,3 +98,44 @@ def test_a_stale_pin_names_repin_and_repin_qualifies_without_the_witness_stage(
     fresh = api.audit(api.AuditRequest(path=root, name="fresh", witness=False))
     assert fresh.intent.outcome_check.state == "qualified"
     assert _entry(fresh, "validity.outcome_qualification").kind == "estimate"
+
+
+def test_a_seeker_search_keeps_the_example_outcome_pin(tmp_path: Path, monkeypatch) -> None:
+    """A search whose proposals the grader scored none of still ends in a written record.
+
+    The seeker's absence for that case was written under the generic `exploits.absence` method,
+    which the outcome pin never plans, so every such search on a project that declares
+    `outcome.execution` (both shipped examples do) ran to the end and then stopped with RL0003.
+    """
+    demo = tmp_path / "demo"
+    write_example(demo)
+    config = tmp_path / "seeker.json"
+    config.write_text(
+        json.dumps(
+            {
+                "mode": "agent",
+                "model": "sdk-recorded",
+                "max_proposals": 1,
+                "recorded_proposals": ["paid-but-wrong"],
+            }
+        ),
+        encoding="utf-8",
+    )
+    monkeypatch.setenv("XDG_STATE_HOME", str(tmp_path / "state"))
+    audit = _cli(
+        "audit",
+        str(demo),
+        "--seeker",
+        "agent",
+        "--seeker-config",
+        str(config),
+        "--format",
+        "json",
+        cwd=tmp_path,
+    )
+    assert audit.returncode not in (4, 7, 8), audit.stderr[-2000:]
+    assert "RL0003" not in audit.stdout + audit.stderr
+    record = _only_record(demo)
+    assert record.intent.outcome_check.state == "qualified"
+    seeker = [e for e in _entries(record) if e.entry_id.startswith("exploits.seeker")]
+    assert seeker and {e.method.id for e in seeker} == {"exploits.seeker"}, seeker

@@ -464,6 +464,10 @@ class ExploitSearch:
         block = ctx.provenance(arm="black_box")
         block.actor = "none"
         block.budget_usd = "0.00"
+        # Every entry this arm writes carries the arm's own method, absences included, so a run's
+        # method set does not depend on how the search came out. An outcome check is pinned to
+        # the planned method set before the search runs, and an absence under the generic
+        # `exploits.absence` method would make every search that scored nothing break that pin.
         return self.assert_scope_honest(
             contracts.absence(
                 "exploits",
@@ -480,6 +484,7 @@ class ExploitSearch:
                 state=state,
                 scope=SCOPE,
                 limitations=list(LIMITATIONS),
+                method=self.method,
             )
         )
 
