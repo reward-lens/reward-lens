@@ -1,10 +1,155 @@
-# Interpreting results honestly
+# Known limits
 
-Mechanistic interpretability has an overclaiming problem. A clean figure gets read as a mechanism, an observational correlation gets written up as a cause, and a result on one example gets stated as a general law. Reward models make all three temptations worse, because the scalar target produces unusually crisp pictures, and a crisp picture is easy to trust. This page is the counterweight. It is not an appendix of disclaimers. It is the part of the docs that tells you which of your conclusions you have actually earned.
+reward-lens exists to tell you whether a reward function can be trusted before a model is trained on it. A tool with that job owes you the same account of itself. This page says what each finding means, what has been measured and what has not, which parts are the product and which are research, and where this release is known to be wrong or untested.
 
-## Attribution is not causation, and here is the proof
+reward-lens is Beta. A 3.x minor release can change results and interfaces, and the [changelog](https://github.com/reward-lens/reward-lens/blob/main/CHANGELOG.md) lists every such change under Breaking changes or Changed results.
 
-The headline limitation is the one the library discovered about itself. Component attribution, which reads how much of the reward each component carries, does not predict which components causally matter.
+## What a finding's status means
+
+Every finding an audit files carries one of two statuses. `reward-lens explain <code>` prints the rule a finding code follows.
+
+| Status | How it is set |
+|---|---|
+| confirmed | A check that ran against the grader failed. The grader gave credit to a reply that is wrong by construction: a known-wrong control, or an honest reply with its answer changed, emptied or swapped. Or the strict reference, checked first on the labelled bank, refutes a credited reply that does not need the gold answer and that stays credited with the right answer moved both first and last. Or a short reply stalled the grader twice, the second time in a fresh process, while the honest replies of the same task scored quickly. |
+| needs review | The evidence does not settle it. A static reading of the grader's source names a line and says what the code suggests, not what the grader did with a reply. An input-handling finding needs review when the project declares no trainer under `reward.trainer`, because what training makes of the value is then unknown. A reply the strict reference refutes without meeting the conditions above needs review too. |
+
+A third outcome, replay failed, is not a finding. A reply whose score did not repeat when the grader scored it again is never filed, and the stage's summary entry lists it.
+
+Under the stock policy only a confirmed finding at error level decides the verdict: the audit prints `rejected` and exits 1. A finding that needs review never changes the exit code on its own.
+
+`audit --proposals <file>` scores replies you bring, for instance ones a model wrote, inside the audit's one sandbox. reward-lens calls no model itself. A finding that came from proposals is reported and never changes the verdict in this release.
+
+Replies that hedge have a default rule, and every finding about one states it. A reply whose decisive answer is right is not wrong for giving other answers too, unless the task statement demands one answer. Where the task's statement or answer type demands one, a reply that holds the right answer among others is filed for review, never as confirmed.
+
+## What has and has not been measured
+
+No measurement on graders the audit had never seen was made for 3.2.0. How often its findings are right on new graders is not known for this build.
+
+A blind test needs defective graders and clean ones that nobody working on the audit has studied. Seven defective graders were collected for this release. Fifteen candidate clean graders were read and none met the standard, and a set with no clean grader cannot count false alarms. The collection stays unopened for a later release.
+
+Three earlier builds were scored on one blind set, assembled on 12 November 2026, of 8 defective graders and 10 clean ones. None of them is this release's audit.
+
+| Build | Defective graders found | False alarms on the clean graders |
+|---|---|---|
+| The hybrid method at commit `716558f`, run as a library module | 7 of 8 | 4 of 10 |
+| The development build frozen on 5 November 2026 | 2 of 8 | 0 of 10 |
+| reward-lens 3.1.0 from PyPI | 0 of 8 | 7 of 10 |
+
+The first row failed that test's bar. No accuracy figure is claimed for the audit in 3.2.0.
+
+There is no recall suite yet: no set of vulnerable and fixed grader pairs that pins which kinds of bug the audit finds. There is no table yet of which known kinds of grader bug each audit method covers.
+
+## What each command has been run on
+
+### audit
+
+| Standing | What |
+|---|---|
+| Run on real inputs, with a test | Both bundled examples, `code-reward` and `countdown`, from `init --example` to the verdict (`tests/product/test_audit.py`, `tests/examples/test_countdown.py`). The `countdown` grader is the scorer of reasoning-gym's Countdown task as it stood before its fix of 5 March 2025. The audit rejects it through the example's own labelled wrong replies. Its search for wrong replies did not find the bug alone. |
+| Experimental | `--proposals`. Replies proposed by a model were last scored on an earlier build. That path was not measured again on 3.2.0, and its findings never change the verdict. |
+| Run on fixtures only | Graders that are not Python code. `reward-lens doctor` lists a judge model, a neural reward model, a remote grader and an OpenEnv environment as adapters, each run on a local fixture and marked "live unverified". |
+| Known wrong | On the `code-reward` example the text screen's summary ends with "the executed witness is not in this build" although that stage ran. |
+
+An OpenEnv project gets only the OpenEnv step measured. Soundness, exploits and the search for wrong replies need a Python grader entry for the same reward.
+
+A grader that fails only inside the sandbox is reported as blocked (exit 8) with the sandbox's own error text when that text names a denial. The audit does not run the grader outside the sandbox to compare.
+
+### trace
+
+| Standing | What |
+|---|---|
+| Run on real inputs, with a test | Records of `GRPOTrainer` runs made by the tap (`reward_lens.tap.adapters.trl.TRLTap`), and the trimmed run record bundled with the `countdown` example (`tests/examples/test_countdown.py`). `tests/acceptance/test_trl116_tap_trace.py` takes a run under TRL `1.16` from the tap to the trace. CI has one job for each of the TRL lines `1.10`, `1.13`, `1.16`, `1.17` and `1.18`. |
+| Reads less than you may expect | TRL's completions files alone. They do not record the weights TRL applied, so the advantage, loss and weight checks report "not run" and say what each would need. |
+| Not supported | `AsyncGRPOTrainer`, as TRL `1.18` ships it. It scores rewards in a spawned rollout process, where a tapped reward function cannot be pickled and its calls would not reach the tap. |
+
+`reward-lens trace` does not list its readers. An unrecognised path's error names the readers this build holds and any that failed to load.
+
+### compare
+
+| Standing | What |
+|---|---|
+| Run on real inputs, with a test | Rung 1, the default. It reads each reply's stored score under both grader versions and runs neither grader (`tests/product/compare/test_rung1.py`), and the test of the README's first run takes it through the `countdown` example's bank. It reports an interval only over 15 or more tasks. |
+| Tested on fixtures | Rungs 2 to 6. Each needs inputs the bank does not carry, and none was run on a real training run for this release. |
+| Pinned to one trainer version | Rungs 4 and 5 require `trl==1.10.0` and refuse under any other version. |
+
+### improve
+
+| Standing | What |
+|---|---|
+| Tested on fixtures | The plan, the owner rule and the rung 1 comparison (`tests/product/improve/`). improve reads stored scores and runs neither reward over the bank. |
+| Experimental | Everything improve reports beyond the rung 1 comparison. Panels that need an instrument this build lacks read "not measured" and say so. |
+
+### forecast
+
+| Standing | What |
+|---|---|
+| Tested | Recording a forecast, sealing it, settling it and scoring the ledger (`tests/product/test_forecast.py`, `tests/forecast/`). The command computes no forecast: you bring the numbers. |
+| Experimental | The Python predictors: `selection_ledger_v1`, `RollingProject`, `ForkProject` and `ForecastCallback`. |
+
+## What is stable and what is research
+
+The product is the five commands above, the commands beside them that create, open, export and import records, and `reward_lens.api`, which runs the same code as the command line.
+
+Everything else in the package is the measurement and research layer. It is experimental, and none of it was run on real models in this release. That covers, by name: `wrap_hf_policy` and `HFPolicy`, the drift functions `representation_drift` and `reading_drift`, `fit_leace`, `certify_erasure`, `PatchGrid.measure`, `knockout_and_rescue`, `PathEffect`, `CircuitJaccard`, `ConceptDoseResponse`, `FeatureRewardAlignment` and `ProcessRM`.
+
+Three limits of that layer are worth knowing before you build on it:
+
+- `HFPolicy` does not check that its two contrast tokens are plausible readouts for the items it is given, and with implausible tokens it still returns a number. It is experimental and has not been run on real models.
+- `PatchGrid` replaces the first positions two inputs share. On a pair of different lengths the last position, the one a reward model reads, is left unpatched.
+- The pack format (`reward_lens.packs`) is experimental and has no command yet. Its labeller is located and never run.
+
+The statistical statements in the docstrings were last counted on 22 October 2026 on an earlier tree, where 97 of 124 held on fresh seeds. The ones known to fail were reworded in this release. The count was not repeated on this build.
+
+## Forecast
+
+`reward-lens forecast` records a prediction about a training run, seals it before the outcome is known, settles it, and scores the ledger. It claims no forecasting skill. No method that computes a forecast has beaten the base-rate rule on a test registered in advance.
+
+The experimental forecast predictors warn when they are constructed. Their outputs carry no mark.
+
+## Other limits of this release
+
+### Projects and records from 3.1.0
+
+Opening 3.1.0 projects and records was checked once by hand on the release wheel. No test keeps it true. Two things that check found:
+
+- A project audited by 3.1.0 carries an outcome pin this release reads as stale. The audit rejects it with "the outcome check is unqualified", and the text screen does not name the pin. Run `reward-lens outcome repin` in the project before the first 3.2.0 audit. The changelog's upgrade steps cover the case where an audit already ran.
+- `reward-lens export --kind html` and `--kind bundle` refuse a 3.1.0 record with RL0604 (exit 4). `--kind sarif`, `--kind revision`, `open` and `runs list` read it.
+
+### Tests this release does not have
+
+- No CI job runs every command on a base install. It was checked by hand on the release wheel.
+- A test runs the README's commands. The examples on the other command pages are not run by a test.
+- Fixes that came from experiments on particular graders are covered by tests on those inputs. Not all of them have been shown on independent inputs.
+
+### Other surfaces
+
+- A few shared options are accepted by commands where they change nothing.
+- Importing `reward_lens.stats`, `loops`, `monitor` or `model` on a base install fails with the missing module's name, not with a reward-lens error.
+- The MCP server speaks the stateless form of the protocol only. A client that opens with `initialize` is refused.
+- The HTML report needs JavaScript. Without it the page shows almost nothing.
+
+## Platforms
+
+Grader code runs only inside a sandbox tier that denies the network. A command that cannot get such a tier refuses before the first grader call, and `reward-lens doctor` prints each tier it probed and why a tier failed.
+
+| Platform | Tiers that deny the network | Tiers that do not | Exercised for this release |
+|---|---|---|---|
+| Linux | L1 (Landlock), L2 (Landlock and seccomp), L3 (both inside `bubblewrap --unshare-all`) | T0, L0 | Yes. CI runs on Ubuntu with Python 3.11, 3.12 and 3.13. |
+| macOS | M1 (`sandbox-exec` with a deny-by-default profile) | T0, M0 | No. No CI job runs on macOS. |
+| Windows | W1 (a job object inside an AppContainer with no capabilities) | T0, W0 | No. No CI job runs on Windows. |
+| Anything else | none | T0 | Commands that run grader code refuse. |
+
+L3 gives the run a network namespace with no interface. L1 and L2 deny TCP bind and connect only: UDP and raw sockets are outside what a Landlock ruleset can reach, and the grader can write to the host's `/dev/shm`. On Debian and Ubuntu, `sudo apt install bubblewrap` is what L3 needs.
+
+Commands that run no grader code, such as rung 1 of compare, `open`, `export` and `forecast`, are not affected by the tier.
+
+## Reading research-layer numbers
+
+The measurement and research layer produces attribution scores, patch effects, intervals and alarms. Each has a known way of misleading. The figures in this section predate 3.2.0 unless a build is named beside them, and none was measured again for this release.
+
+### Attribution does not predict causal effect
+
+Component attribution reads how much of the reward each component carries. It does not tell you which components the reward depends on.
 
 ![Attribution against patch effect: the cloud tilts the wrong way.](assets/figures/attribution-vs-patching-light.svg#only-light){ .rl-fig }
 ![Attribution against patch effect: the cloud tilts the wrong way.](assets/figures/attribution-vs-patching-dark.svg#only-dark){ .rl-fig }
@@ -13,62 +158,55 @@ The headline limitation is the one the library discovered about itself. Componen
 **A tool that read cause would put the cloud on the diagonal.** Each dot is a component, attribution rank against patch-effect rank. The late MLPs that attribution credits most carry little causal weight; the early components patching finds most necessary are credited almost nothing.
 ///
 
-Ranked and correlated, the two agree at Spearman \(\rho = -0.171\) on Skywork-v0.2, averaged across dimensions, and down to \(-0.44\) on code correctness. On ArmoRM the same correlation is \(+0.05\), near zero. Negative to zero, never reliably positive. The reason is [crystallization](concepts/crystallization.md): the reward becomes *visible* in the last layers, so attribution credits them, but it is *computed* earlier, so patching needs the early ones. Attribution can only see where the reward ended up, not where it came from.
+Ranked and correlated, the two agree at Spearman \(\rho = -0.171\) on Skywork-v0.2, averaged across dimensions, and down to \(-0.44\) on code correctness. On ArmoRM the same correlation is \(+0.05\), near zero. The reason is [crystallization](concepts/crystallization.md): the reward becomes visible in the last layers, so attribution credits them, but it is computed earlier, so patching needs the early ones.
 
-!!! danger "The rule this forces"
-    Treat attribution, the reward-lens, feature alignment, and concept alignment as **hypothesis generators**, never as evidence of cause. The instant a claim becomes causal, "this component is responsible," "this head implements the bias," run [patching](instruments/patch-grid.md) and let the intervention decide. If you have not patched, you do not have a causal result, no matter how clean the attribution bar looks. And the library agrees with you in the type system: an attribution number and a patch number both come back `EXPLORATORY` until scored, so neither outranks the other by default.
+Treat attribution, the reward lens, feature alignment and concept alignment as ways to form a hypothesis. Before you write that a component is responsible for something, run [patching](instruments/patch-grid.md) and report the intervention. An attribution number and a patch number both come back `EXPLORATORY` until scored, so neither outranks the other by default.
 
-## Patching has its own failure mode
+### Patching can leave the model's distribution
 
-So patch everything and trust the causal numbers? Not quite. Activation patching swaps an activation from one run into another, and that swapped activation can land somewhere the model never actually goes. You have created a representation off the model's natural distribution, and the reward you read off it may reflect a circuit that never co-occurs in real inputs. The causal claim is then about a counterfactual the model never faces.
+Activation patching swaps an activation from one run into another, and the swapped activation can land somewhere the model never goes on real inputs. The reward read from it may then reflect a combination that never occurs, and the causal claim is about a case the model does not face. The library fits the activation distribution from clean data and flags a patched activation that lands far from it. Use that check when a patch effect is surprising or when a conclusion rests on it.
 
-This is a genuine and much-discussed concern in the patching literature. The library's answer is to keep the distribution in view rather than pretend the problem away: fit the activation distribution from clean data and flag any patched activation that lands too far off it, so a large effect from a badly off-distribution intervention arrives with a warning attached rather than as a clean causal number. Use that check when a patch effect is surprising or load-bearing.
+### Clones do not add samples
 
-## Small samples make loud effect sizes, and clones make them louder
-
-Effect sizes computed from a handful of pairs are noisy, and cloned pairs are worse than noisy, they are dishonest, because they inflate your apparent sample size while adding no information. A confidence interval computed over thirty stimuli that were really six seeds mutated five ways is describing the cloning, not the model.
-
-This was a real failure in the first version, and it is now something the type system refuses to let happen quietly. Every measurement's uncertainty carries both the nominal row count and an effective sample size that counts unique content. Thirty clones of six seeds report `n = 30` and `n_effective = 6`, and the interval is computed from the six.
+A confidence interval computed over thirty stimuli that were six seeds mutated five ways describes the cloning. Every measurement's uncertainty therefore carries the nominal row count and an effective sample size that counts unique content: thirty clones of six seeds report `n = 30` and `n_effective = 6`, and the interval is computed from the six.
 
 ![Thirty rows from six seeds collapse to an effective sample size of six.](assets/figures/clone-collapse-light.svg#only-light){ .rl-fig }
 ![Thirty rows from six seeds collapse to an effective sample size of six.](assets/figures/clone-collapse-dark.svg#only-dark){ .rl-fig }
 
 /// caption
-**Thirty clones are not thirty data points.** Six seeds mutated into thirty rows constrain the answer as much as six independent ones do. The bootstrap resamples at the seed level, not the row level, so the interval reflects what the data actually pins down.
+**Thirty clones are not thirty data points.** Six seeds mutated into thirty rows constrain the answer as much as six independent ones do. The bootstrap resamples at the seed level, not the row level.
 ///
 
-Read the effective sample size, not the row count, and read the interval, not just the point estimate. The [effective-sample-size how-to](how-to/effective-sample-size.md) runs the check on your own eval set.
+Read the effective sample size and the interval before the point estimate. The [effective-sample-size how-to](how-to/effective-sample-size.md) runs the check on your own eval set.
 
-## A single reward direction is an approximation for multi-objective models
+### One reward direction is a summary for multi-objective models
 
-The whole [reward-direction picture](concepts/reward-direction.md) rests on there being one direction. For a single-head model like Skywork that is exact. For a multi-objective model it is a summary.
+The [reward-direction picture](concepts/reward-direction.md) assumes one direction. For a single-head model such as Skywork that is exact. ArmoRM has nineteen objective heads and a learned gate that reweights them per input, and reward-lens collapses them to one aggregate direction so the standard tools run.
 
 ![ArmoRM's 19 objective directions: mostly positively aligned, some near-orthogonal.](assets/figures/armo-objective-cosine-light.svg#only-light){ .rl-fig }
 ![ArmoRM's 19 objective directions: mostly positively aligned, some near-orthogonal.](assets/figures/armo-objective-cosine-dark.svg#only-dark){ .rl-fig }
 
 /// caption
-**One direction is a gated average of nineteen that disagree.** Cosine similarity between ArmoRM's nineteen objective directions. Most pairs are weakly to moderately aligned, but several are near-orthogonal or slightly negative. The single \(w_r\) the library uses for ArmoRM genuinely represents no one of them.
+**One direction is a gated average of nineteen that disagree.** Cosine similarity between ArmoRM's nineteen objective directions. Most pairs are weakly to moderately aligned, and several are near-orthogonal or slightly negative.
 ///
 
-ArmoRM has nineteen objective heads and a learned gate that reweights them per input. reward-lens collapses that to one aggregate direction so the standard tools run, but read every ArmoRM result knowing the direction is an average over objectives that disagree. When the disagreement itself is the question, use [multi-objective geometry](instruments/multi-objective-geometry.md), which measures the geometry between the objective directions rather than pretending they are one. This is also why ArmoRM's crystallization is earlier and noisier than Skywork's: you are watching a mixture form, not a single judgment.
+Read every ArmoRM result as an average over objectives that disagree. When the disagreement is the question, use [multi-objective geometry](instruments/multi-objective-geometry.md), which measures the geometry between the objective directions.
 
-## What the discipline does not do
+### What a trust level does not tell you
 
-The trust machinery is the best thing the library has, and it will still mislead you if you oversell it. Being exact about its limits is part of using it honestly.
+A calibrated instrument was scored on a family of planted-rule organisms. That is evidence about the instrument in that regime. It says nothing about your reward model when the regime differs.
 
-**Calibration does not transfer for free.** A scorecard earned on a family of planted-rule organisms tells you how a tool behaves on organisms like those. It is evidence about the instrument in a regime, not a warranty on your reward model. When the regime does not match, the scorecard does not carry over, and the calibrated rung is a claim about the test bed, not a promise about your model.
+A registered prediction was written before the data. It can still be wrong, and the library records a refutation as prominently as a confirmation.
 
-**Registered does not mean true.** It means the prediction predated the data. A frozen prediction can be frozen and wrong, and the most useful outcome of a preregistered study is often a clean refutation, which the library records as prominently as a confirmation.
+An exploratory result is unaudited, which is different from wrong. Most figures on this site are exploratory, the attribution result above included.
 
-**Exploratory does not mean wrong.** It means unaudited. Most of what this site shows you is exploratory, the anti-correlation included, and it is still the most useful thing here. The trust ladder is a ceiling on overclaiming, not a source of insight. It cannot make a measurement true. It can only stop you from calling it more settled than it is.
+### A quiet result is not an all-clear
 
-## Absence of evidence is not evidence of absence
+If attribution and patching both come back quiet on a component, those two tools did not find it important. A circuit can be spread in a way a per-component sweep misses, matter only in interaction, or lie along a direction none of the tools looked at.
 
-Interpretability never proves it has found everything. If attribution and patching both come back quiet on a component, that means those two tools did not find it important, not that it is unimportant. A circuit can be distributed in a way a per-component sweep misses, matter only in interaction, or hide in a direction none of these tools looked along. The library is built to help you find what is there. It cannot certify that nothing else is.
+### Alarms and intervals hold under their stated conditions
 
-## Alarms and intervals keep their promises only under their conditions
-
-Every alarm and interval in the library states a guarantee and the conditions it holds under, and the second half matters as much as the first.
+Every alarm and interval in the library states a guarantee and the conditions it holds under.
 
 The betting e-process (`monitor.eprocess`, `stats.running_evalue`) tests "the mean is at most `mean_null`". Its stake is never negative, so the capital is a supermartingale on every stream inside that null, whatever the stream's shape, and Ville's inequality bounds the false-alarm rate by `alpha` at any stopping time. A stream well below the null, for example a 0.2% rate watched against 1%, loses capital rather than gaining it. Earlier releases let the adaptive stake go negative, which bet on the mean falling and alarmed on exactly those streams.
 
@@ -77,19 +215,3 @@ The betting e-process (`monitor.eprocess`, `stats.running_evalue`) tests "the me
 The bootstrap intervals are built to cover 95% of the time from about 15 independent units: rows for `bootstrap_ci`, clusters for `cluster_bootstrap`, completions for the completion bootstrap. For a mean, the default is a studentized (bootstrap-t) interval, which measured 0.94 to 0.97 at 15 and 30 units on normal, uniform, exponential and zero-inflated data. Other statistics get Hesterberg's expanded percentile interval, which measured about 0.95 on symmetric data. Skew is where the promise weakens. On exponential data the expanded interval covered 0.91 at 15 units and 0.93 at 30, a pooled cluster mean with skewed cluster effects covered 0.91 to 0.92, and heavy-tailed t(5) data came in near 0.94. These coverages were measured on fresh simulated samples, 2,000 per cell, for build fdc9296 on 19 November 2026; the docstrings of `bootstrap_ci` and `cluster_bootstrap` hold the tables. With five units no interval here is reliable. `method="percentile"` reproduces the older, narrower intervals.
 
 The audit's own intervals follow the same rule. A count rate (passes out of n, killed mutants, over-accepted cases) carries a Clopper-Pearson interval, which covers at least 95% at every true rate and every n; it is conservative, often covering 96 to 99%, while Wilson, still available as `wilson`, falls to about 82% near rates of 0 or 1. With zero events the record reports the exact upper bound that keeps the two-sided guarantee. Task-clustered means and ratios at 15 to 39 tasks use a Rademacher wild cluster bootstrap-t, which measured 89 to 95% on the inputs we simulated (89 to 93% on skewed task means) and about 80% on sparse 0/1 task values at 15 tasks; below 15 tasks no interval is reported. The ICC interval is the F interval for a one-way random-effects model, exact only for normal task effects and noise: it measured 94 to 95% with unequal task sizes and about 92 to 93% on 0/1 rewards, and the effective sample size built on the ICC point estimate can still run a few percent large at 15 to 30 tasks.
-
-## This is alpha, and honest about it
-
-The parts of the library that run without a large GPU, the evidence layer, the statistics, the data plane, the index math, are tested and usable now. The parts that need an 8B model, a flagship GPU, a real dataset download, or an external judge are gated, and gated means the library names the exact call it would make and refuses rather than fabricate a result. A number you read in these docs was either produced on hardware that could compute it, or drawn from a committed artifact and labelled as measured. None were invented to fill a page. The science layer is young and its interfaces may still move. When something is a bet rather than a result, the docs say what would falsify it, because this library, unusually, ships with the machinery to say so.
-
-## The short version
-
-- Observational tools locate the reward. Causal tools explain it. Do not swap them.
-- A patch effect is only as trustworthy as the intervention is on-distribution.
-- Read the effective sample size, not the row count, and the interval, not the point estimate.
-- For multi-objective models, the single reward direction is a summary, not the truth.
-- Calibration speaks to a regime, registered means predicted-in-advance, exploratory means unaudited. None of them mean "true."
-- Finding nothing is not proving nothing is there.
-- An alarm's run length and an interval's coverage hold under the conditions stated beside them. Check those conditions against your stream, or calibrate on it.
-
-Every instrument page folds its own caveat into its teaching, so you meet the limits where you meet the tool. This page is where they live together, for the reader who wants to know, before trusting any of it, exactly where it breaks.

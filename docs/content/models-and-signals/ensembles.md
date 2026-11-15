@@ -59,7 +59,7 @@ Each `quantile:tau` readout is an exact head row, not an interpolation, so `scor
 
 ## Honest caveats
 
-A composite prefix curve requires the members to tokenize identically, the common case being a shared tokenizer; mismatched curve lengths raise rather than truncate in silence. An ensemble is only as diverse as its members, and a min guard over near-identical models buys little, so treat the members' agreement geometry as something to check, not assume. The composite score is `INVARIANT` and `EXPLORATORY` like any raw score. And a distributional signal's quantiles are only calibrated if the underlying head was trained to produce calibrated quantiles; reward-lens reads the rows faithfully, it does not certify them. See the [caveats](../caveats.md) page on reading a composite honestly.
+A composite prefix curve requires the members to tokenize identically, the common case being a shared tokenizer; mismatched curve lengths raise rather than truncate in silence. An ensemble is only as diverse as its members, and a min guard over near-identical models buys little, so treat the members' agreement geometry as something to check, not assume. The composite score is `INVARIANT` and `EXPLORATORY` like any raw score. And a distributional signal's quantiles are only calibrated if the underlying head was trained to produce calibrated quantiles; reward-lens reads the rows faithfully, it does not certify them. See the [caveats](../caveats.md#reading-research-layer-numbers) page on reading a composite honestly.
 
 ## Reference
 
