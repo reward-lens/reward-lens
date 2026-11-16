@@ -109,11 +109,48 @@ def measuring(function):
             click.option(
                 "--seed", type=int, default=None, help="the seed this run records and reuses"
             ),
-            click.option("--only", multiple=True, help="restrict the run to these instruments"),
+            click.option(
+                "--only",
+                multiple=True,
+                help="refused in this release: no command can narrow its run to chosen instruments",
+            ),
         ]
     ):
         function = decorator(function)
     return function
+
+
+#: The measuring options a command can carry without acting on them, and how each one reads as
+#: given on the command line. Defaults that come from the environment are not the caller's flag.
+_MEASURING_FLAGS = {
+    "dry_run": ("--dry-run", bool),
+    "seeker": ("--seeker", lambda value: value not in (None, "off")),
+    "only": ("--only", bool),
+    "resume": ("--resume", lambda value: value is not None),
+    "continue_run": ("--continue", bool),
+    "max_budget_usd": ("--max-budget-usd", lambda value: value is not None),
+}
+
+#: The one reason every command gives for --only.
+ONLY_REASON = "no command can narrow its run to chosen instruments in this release"
+
+
+def refuse_unused(opts: dict, *, command: str, reasons: dict[str, str]) -> None:
+    """Refuse a measuring option this command carries but does not act on, before any work.
+
+    A flag that is accepted and then ignored tells the caller something false, and `--dry-run`
+    worst of all, so each one named in `reasons` is a usage error (exit 4) that says why.
+    """
+    from reward_lens import errors
+
+    for name, reason in reasons.items():
+        flag, given = _MEASURING_FLAGS[name]
+        if given(opts.get(name)):
+            raise errors.make(
+                "RL0001",
+                detail=f"{command} does not take {flag}, because {reason}; run it without {flag}",
+                command=command,
+            )
 
 
 def make_output(opts: dict) -> output.Output:

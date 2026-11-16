@@ -14,6 +14,16 @@ from . import _shared
 def run(*, out, **opts) -> int:
     from reward_lens import api
 
+    _shared.refuse_unused(
+        opts,
+        command="improve",
+        reasons={
+            "dry_run": "it writes its session state before it plans",
+            "seeker": "it runs no exploit search",
+            "only": _shared.ONLY_REASON,
+            "continue_run": "it resumes a session only by name, with --resume",
+        },
+    )
     _shared.budget_guard(
         out,
         seeker=opts.get("seeker", "off"),
@@ -81,6 +91,7 @@ def run(*, out, **opts) -> int:
     "--candidate-source",
     type=click.Choice(["owner_edit", "agent_draft", "generator_output", "supported_intervention"]),
     default=None,
+    help="who wrote the candidate: its owner, an agent, a generator, or a supported intervention",
 )
 @click.option(
     "--candidate", type=click.Path(path_type=str), default=None, help="candidate payload file"
@@ -92,7 +103,12 @@ def run(*, out, **opts) -> int:
     help="closed prospective forecast declaration JSON",
 )
 @click.option(
-    "--mark-pair", nargs=2, type=click.Path(path_type=str), default=None, metavar="LEFT RIGHT"
+    "--mark-pair",
+    nargs=2,
+    type=click.Path(path_type=str),
+    default=None,
+    metavar="LEFT RIGHT",
+    help="record two versions as a pair that behave differently; give --why with it",
 )
 @click.option(
     "--why", type=str, default=None, help="why the two candidate versions are non-equivalent"

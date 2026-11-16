@@ -13,6 +13,18 @@ from . import _shared
 def run(*, out, **opts) -> int:
     from reward_lens import api
 
+    _shared.refuse_unused(
+        opts,
+        command="compare",
+        reasons={
+            "dry_run": "it has no plan to print short of running the comparison",
+            "seeker": "it scores two versions and searches for no exploits",
+            "only": _shared.ONLY_REASON,
+            "resume": "it starts every comparison afresh",
+            "continue_run": "it starts every comparison afresh",
+            "max_budget_usd": "it makes no paid calls",
+        },
+    )
     bank_path = opts.get("bank")
     version_a = opts.get("version_a") or opts.get("baseline")
     version_b = opts.get("version_b") or opts.get("candidate")
@@ -75,26 +87,90 @@ def run(*, out, **opts) -> int:
     )
 
 
+_PATH = click.Path(path_type=Path)
+
+
 @click.command("compare", short_help=registry.SUMMARIES["compare"], epilog=_shared.EPILOG)
 @click.argument("baseline", required=False)
 @click.argument("candidate", required=False)
-@click.option("--rung", "rungs", type=click.IntRange(1, 6), multiple=True)
-@click.option("--bank", type=click.Path(path_type=Path), default=None, metavar="JSONL")
-@click.option("--run-dir", type=click.Path(path_type=Path), default=None, metavar="DIR")
-@click.option("--project", type=click.Path(path_type=Path), default=None, metavar="DIR")
-@click.option("--version-a", default=None, metavar="VERSION")
-@click.option("--version-b", default=None, metavar="VERSION")
-@click.option("--baseline-config", type=click.Path(path_type=Path), default=None, metavar="JSON")
-@click.option("--candidate-config", type=click.Path(path_type=Path), default=None, metavar="JSON")
-@click.option("--selection-config", type=click.Path(path_type=Path), default=None, metavar="JSON")
 @click.option(
-    "--controlled-update-config", type=click.Path(path_type=Path), default=None, metavar="JSON"
+    "--rung",
+    "rungs",
+    type=click.IntRange(1, 6),
+    multiple=True,
+    help="the rung to run, 1 to 6; repeat it for several; rung 1 when none is given",
 )
-@click.option("--short-fork-config", type=click.Path(path_type=Path), default=None, metavar="JSON")
-@click.option("--transfer-config", type=click.Path(path_type=Path), default=None, metavar="JSON")
+@click.option(
+    "--bank",
+    type=_PATH,
+    default=None,
+    metavar="JSONL",
+    help="the response bank whose rows carry a score for each version",
+)
+@click.option(
+    "--run-dir",
+    type=_PATH,
+    default=None,
+    metavar="DIR",
+    help="rung 3: the closed training run whose advantages are replayed",
+)
+@click.option(
+    "--project",
+    type=_PATH,
+    default=None,
+    metavar="DIR",
+    help="the project folder; rung 2 needs it",
+)
+@click.option("--version-a", default=None, metavar="VERSION", help="the same as BASELINE")
+@click.option("--version-b", default=None, metavar="VERSION", help="the same as CANDIDATE")
+@click.option(
+    "--baseline-config",
+    type=_PATH,
+    default=None,
+    metavar="JSON",
+    help="rung 3: how to score the run with the baseline version",
+)
+@click.option(
+    "--candidate-config",
+    type=_PATH,
+    default=None,
+    metavar="JSON",
+    help="rung 3: how to score the run with the candidate version",
+)
+@click.option(
+    "--selection-config",
+    type=_PATH,
+    default=None,
+    metavar="JSON",
+    help="rung 2: the selection settings, read from the project",
+)
+@click.option(
+    "--controlled-update-config",
+    type=_PATH,
+    default=None,
+    metavar="JSON",
+    help="rung 4: the controlled update to train under each version",
+)
+@click.option(
+    "--short-fork-config",
+    type=_PATH,
+    default=None,
+    metavar="JSON",
+    help="rung 5: the short training fork to run under each version",
+)
+@click.option(
+    "--transfer-config",
+    type=_PATH,
+    default=None,
+    metavar="JSON",
+    help="rung 6: the supervised transfer to run under each version",
+)
 @_shared.common
 @_shared.measuring
 @_shared.verb("compare")
 def compare(**opts) -> int:
-    """what changes if the reward changes."""
+    """what changes if the reward changes.
+
+    BASELINE and CANDIDATE are the version names keyed in the bank's scores, not files.
+    """
     return run(**opts)

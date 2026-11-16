@@ -57,9 +57,14 @@ def run(*, transport: str, host: str, port: int, **opts) -> int:
     type=click.Choice(["stdio", "streamable-http"]),
     default="stdio",
     show_default=True,
+    help="how the server talks to its client",
 )
-@click.option("--host", default="127.0.0.1", show_default=True)
-@click.option("--port", type=int, default=8000, show_default=True)
+@click.option(
+    "--host", default="127.0.0.1", show_default=True, help="the address to listen on, over HTTP"
+)
+@click.option(
+    "--port", type=int, default=8000, show_default=True, help="the port to listen on, over HTTP"
+)
 def mcp(**opts) -> int:
     """Run the agent server on stdio."""
     return run(**opts)

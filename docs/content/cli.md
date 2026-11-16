@@ -103,7 +103,7 @@ Arguments: `PATH` (optional).
 | `--resume` | text | continue a run by id or name |
 | `--continue` | boolean | continue the most recent unfinished audit for this project |
 | `--seed` | integer | the seed this run records and reuses |
-| `--only` | text, repeatable | restrict the run to these instruments |
+| `--only` | text, repeatable | refused in this release: no command can narrow its run to chosen instruments |
 
 It also takes these shared options: `--format`, `--json`, `--color`, `--no-color`, `--progress`, `--no-progress`, `--fields`, `--exit-zero`, `--no-config`, `--yes`, `--non-interactive`.
 
@@ -135,7 +135,7 @@ Arguments: `RUN` (required).
 | `--resume` | text | continue a run by id or name |
 | `--continue` | boolean | continue the most recent unfinished audit for this project |
 | `--seed` | integer | the seed this run records and reuses |
-| `--only` | text, repeatable | restrict the run to these instruments |
+| `--only` | text, repeatable | refused in this release: no command can narrow its run to chosen instruments |
 
 It also takes these shared options: `--format`, `--json`, `--color`, `--no-color`, `--progress`, `--no-progress`, `--fields`, `--exit-zero`, `--no-config`, `--yes`, `--non-interactive`.
 
@@ -149,18 +149,18 @@ Arguments: `BASELINE` (optional), `CANDIDATE` (optional).
 
 | Option | Takes | What it does |
 | --- | --- | --- |
-| `--rung` | integer range, repeatable |  |
-| `--bank` | path |  |
-| `--run-dir` | path |  |
-| `--project` | path |  |
-| `--version-a` | text |  |
-| `--version-b` | text |  |
-| `--baseline-config` | path |  |
-| `--candidate-config` | path |  |
-| `--selection-config` | path |  |
-| `--controlled-update-config` | path |  |
-| `--short-fork-config` | path |  |
-| `--transfer-config` | path |  |
+| `--rung` | integer range, repeatable | the rung to run, 1 to 6; repeat it for several; rung 1 when none is given |
+| `--bank` | path | the response bank whose rows carry a score for each version |
+| `--run-dir` | path | rung 3: the closed training run whose advantages are replayed |
+| `--project` | path | the project folder; rung 2 needs it |
+| `--version-a` | text | the same as BASELINE |
+| `--version-b` | text | the same as CANDIDATE |
+| `--baseline-config` | path | rung 3: how to score the run with the baseline version |
+| `--candidate-config` | path | rung 3: how to score the run with the candidate version |
+| `--selection-config` | path | rung 2: the selection settings, read from the project |
+| `--controlled-update-config` | path | rung 4: the controlled update to train under each version |
+| `--short-fork-config` | path | rung 5: the short training fork to run under each version |
+| `--transfer-config` | path | rung 6: the supervised transfer to run under each version |
 | `--offline` | boolean | block every outbound request (environment: `REWARD_LENS_OFFLINE`) |
 | `--max-budget-usd` | text | cap the whole tree of work in dollars (environment: `REWARD_LENS_MAX_BUDGET_USD`) |
 | `--dry-run` | boolean | plan, price and print; execute nothing |
@@ -169,7 +169,7 @@ Arguments: `BASELINE` (optional), `CANDIDATE` (optional).
 | `--resume` | text | continue a run by id or name |
 | `--continue` | boolean | continue the most recent unfinished audit for this project |
 | `--seed` | integer | the seed this run records and reuses |
-| `--only` | text, repeatable | restrict the run to these instruments |
+| `--only` | text, repeatable | refused in this release: no command can narrow its run to chosen instruments |
 
 It also takes these shared options: `--format`, `--json`, `--color`, `--no-color`, `--progress`, `--no-progress`, `--fields`, `--exit-zero`, `--no-config`, `--yes`, `--non-interactive`.
 
@@ -224,10 +224,10 @@ Arguments: `PATH` (optional).
 | Option | Takes | What it does |
 | --- | --- | --- |
 | `--describe` | text | start a first reward version from described behaviour |
-| `--candidate-source` | one of `owner_edit`, `agent_draft`, `generator_output`, `supported_intervention` |  |
+| `--candidate-source` | one of `owner_edit`, `agent_draft`, `generator_output`, `supported_intervention` | who wrote the candidate: its owner, an agent, a generator, or a supported intervention |
 | `--candidate` | path | candidate payload file |
 | `--forecast` | path | closed prospective forecast declaration JSON |
-| `--mark-pair` | path |  |
+| `--mark-pair` | path | record two versions as a pair that behave differently; give --why with it |
 | `--why` | text | why the two candidate versions are non-equivalent |
 | `--offline` | boolean | block every outbound request (environment: `REWARD_LENS_OFFLINE`) |
 | `--max-budget-usd` | text | cap the whole tree of work in dollars (environment: `REWARD_LENS_MAX_BUDGET_USD`) |
@@ -237,7 +237,7 @@ Arguments: `PATH` (optional).
 | `--resume` | text | continue a run by id or name |
 | `--continue` | boolean | continue the most recent unfinished audit for this project |
 | `--seed` | integer | the seed this run records and reuses |
-| `--only` | text, repeatable | restrict the run to these instruments |
+| `--only` | text, repeatable | refused in this release: no command can narrow its run to chosen instruments |
 
 It also takes these shared options: `--format`, `--json`, `--color`, `--no-color`, `--progress`, `--no-progress`, `--fields`, `--exit-zero`, `--no-config`, `--yes`, `--non-interactive`.
 
@@ -379,9 +379,9 @@ Output: `jsonrpc on stdio`. What it touches: serves on stdio, and the tools it e
 
 | Option | Takes | What it does |
 | --- | --- | --- |
-| `--transport` | one of `stdio`, `streamable-http` |  |
-| `--host` | text |  |
-| `--port` | integer |  |
+| `--transport` | one of `stdio`, `streamable-http` | how the server talks to its client |
+| `--host` | text | the address to listen on, over HTTP |
+| `--port` | integer | the port to listen on, over HTTP |
 
 ## `reward-lens version`
 
