@@ -366,6 +366,10 @@ The same inputs can give different numbers, findings or names than under 3.1.0. 
 - Integer task ids are accepted.
 - A known-good reply that the harness failed to run says the audit could not call the grader, not that the
   evaluator is defective.
+- A grader that imports a module from its own folder now runs under audit, compare, improve and
+  `init --detect`. Before, every call failed with `ModuleNotFoundError`.
+- An audit with `--seeker` on a project that declares an outcome check, both bundled examples included, no
+  longer runs the whole search and then stops with RL0003 when the grader scored none of the proposals.
 
 #### Trace and the tap
 
