@@ -101,6 +101,7 @@ PIN_PLACES: tuple[Place, ...] = (
 KEEP: dict[str, dict[str, str]] = {
     "3.1.0": {
         "CHANGELOG.md": "the changelog's own history",
+        "docs/content/caveats.md": "the known-limits page cites 3.1.0 on purpose",
         "uv.lock": "third-party packages that sit at this version",
         "schema/assay/1.0/fixtures/": "schema fixtures with frozen digests",
         "fleet/gates/fixtures/controls/g39/positive/sdk.assay.json": "a frozen control record",
