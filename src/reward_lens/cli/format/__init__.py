@@ -1,8 +1,8 @@
-"""The five serialisations of D-23. Each is imported only when it is chosen."""
+"""The three serialisations of D-23. Each is imported only when it is chosen."""
 
 from __future__ import annotations
 
-NAMES = ("text", "json", "jsonl", "sarif", "github")
+NAMES = ("text", "json", "jsonl")
 
 
 def get(name: str):

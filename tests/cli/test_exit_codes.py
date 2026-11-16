@@ -90,8 +90,27 @@ def test_exit_4_on_an_unknown_format(cli, grader):
     assert "xml" in run.stderr
 
 
-def test_exit_5_when_a_needed_extra_is_unavailable(cli, grader):
-    run = cli("audit", str(grader), "--format", "sarif")
+@pytest.mark.parametrize("name", ["sarif", "github"])
+def test_sarif_and_github_are_not_output_formats_and_the_refusal_names_the_export(
+    cli, grader, name
+):
+    """Both were offered on every command and always failed. A SARIF file comes from export."""
+    run = cli("audit", str(grader), "--format", name)
+    assert run.exit_code == 4
+    assert "RL0004" in run.stderr
+    assert "reward-lens export --kind sarif" in run.stderr
+    help_text = cli("audit", "--help").stdout
+    assert "sarif" not in help_text and "github" not in help_text
+
+
+def test_exit_5_when_a_needed_extra_is_unavailable(invoke, monkeypatch, grader):
+    from reward_lens import api, errors
+
+    def missing(request):
+        raise errors.make("RL0701", extra="trace")
+
+    monkeypatch.setattr(api, "audit", missing)
+    run = invoke("audit", str(grader))
     assert run.exit_code == 5
     assert "RL0701" in run.stderr
 

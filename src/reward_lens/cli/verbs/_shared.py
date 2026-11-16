@@ -26,9 +26,7 @@ REPORT_SUFFIX = ".assay.html"
 SELFTEST_FLAG = "REWARD_LENS_SELFTEST"
 SELFTEST_RAISE = "REWARD_LENS_SELFTEST_RAISE"
 
-FORMAT_HELP = "text, json, jsonl, sarif or github; text on a TTY and json off it" + config.env_note(
-    "format"
-)
+FORMAT_HELP = "text, json or jsonl; text on a TTY and json off it" + config.env_note("format")
 EPILOG = config.PRECEDENCE_LINE
 
 

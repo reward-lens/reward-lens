@@ -23,9 +23,9 @@ KINDS = ("html", "sarif", "badge", "revision", "bundle")
 def read_kind(opts: dict) -> None:
     """Accept `--format <kind>` for `--kind <kind>`, and only where the two cannot collide.
 
-    An output format stays an output format, so `--format sarif` is the SARIF envelope and not the
-    SARIF artefact; a word that is neither is left alone, for `make_output` to refuse as the bad
-    format it is.
+    An output format stays an output format, so `--format json` is the JSON envelope and not a
+    kind; `--format sarif` is the SARIF artefact, since no output format has that name. A word
+    that is neither is left alone, for `make_output` to refuse as the bad format it is.
     """
     asked = (opts.get("format_") or "").strip().lower()
     if not asked or asked in output.FORMATS or asked not in KINDS:

@@ -13,8 +13,8 @@ import os
 import sys
 from typing import Any
 
-FORMATS = ("text", "json", "jsonl", "sarif", "github")
-STRUCTURED = ("json", "jsonl", "sarif", "github")
+FORMATS = ("text", "json", "jsonl")
+STRUCTURED = ("json", "jsonl")
 EVENT_SCHEMA = "assay-event/1.0"
 
 _GLYPH_COLOUR = {"✔": "\x1b[32m", "✘": "\x1b[31m", "!": "\x1b[33m", "○": "\x1b[2m"}
@@ -122,8 +122,6 @@ class Output:
 
     def deliver(self, *, document: dict, text: str, exit_code: int) -> int:
         """Write the result in the chosen format and hand back the code the process should use."""
-        if self.format in ("sarif", "github"):
-            raise _export_unavailable(self.format)
         if self.format == "text":
             self.result(text)
         elif self.format == "jsonl":
@@ -168,8 +166,6 @@ class Output:
         else:
             payload = envelope(command=context.get("command", ""), error=error)
         if self.format == "text":
-            pass
-        elif self.format in ("sarif", "github"):
             pass
         elif self.format == "jsonl":
             self.event("error", error=error_json(error))
@@ -242,19 +238,6 @@ def _unknown_field(path: str):
         detail=f"--fields names {path}, which is not a field of this result",
         command="--fields",
     )
-
-
-def _export_unavailable(name: str):
-    from reward_lens import errors
-
-    error = errors.make(
-        "RL0701",
-        extra="export",
-        capability=f"the {name} writer",
-        detail=f"--format {name} is written by the export engine, which is not in this build",
-    )
-    error.context.update({"format": name})
-    return error
 
 
 def exit_code_for(decision: dict | None) -> int:

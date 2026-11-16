@@ -226,7 +226,7 @@ def test_export_names_its_artefact_with_kind_and_leaves_format_alone(cli):
     assert verb.KINDS == ("html", "sarif", "badge", "revision", "bundle")
 
 
-@pytest.mark.parametrize("kind", ["html", "badge", "revision", "bundle"])
+@pytest.mark.parametrize("kind", ["html", "sarif", "badge", "revision", "bundle"])
 def test_export_format_is_an_alias_for_kind_only_where_the_two_cannot_collide(kind):
     """The commission writes `export --format html` once; that line still means `--kind html`."""
     from reward_lens.cli.verbs.export import read_kind
@@ -235,7 +235,7 @@ def test_export_format_is_an_alias_for_kind_only_where_the_two_cannot_collide(ki
     read_kind(aliased)
     assert aliased == {"format_": None, "kind": kind}
 
-    for shared in ("text", "json", "jsonl", "sarif", "github"):
+    for shared in ("text", "json", "jsonl"):
         opts = {"format_": shared, "kind": "bundle"}
         read_kind(opts)
         assert opts == {"format_": shared, "kind": "bundle"}, shared

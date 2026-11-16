@@ -231,7 +231,8 @@ _SPECS: tuple[ErrorSpec, ...] = (
         "the output format asked for is not one this build writes",
         "{format} is not an output format reward-lens writes",
         [
-            "the formats are text, json, jsonl, sarif and github: run: reward-lens audit . "
+            "the formats are text, json and jsonl, and a SARIF file comes from `reward-lens "
+            "export --kind sarif --record <the run> --dest <a file>`: run: reward-lens audit . "
             "--format json",
             "to fix it for a whole session rather than per command, set REWARD_LENS_FORMAT in the "
             "environment",

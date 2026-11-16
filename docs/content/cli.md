@@ -60,7 +60,7 @@ ones it takes.
 | `--color` | one of `auto`, `always`, `never` | when to colour the output (environment: `REWARD_LENS_COLOR`) |
 | `--exit-zero` | boolean | exit 0 even when the decision is rejected or unresolved |
 | `--fields` | text | bound the result to these dotted fields |
-| `--format` | text | text, json, jsonl, sarif or github; text on a TTY and json off it (environment: `REWARD_LENS_FORMAT`) |
+| `--format` | text | text, json or jsonl; text on a TTY and json off it (environment: `REWARD_LENS_FORMAT`) |
 | `--json` | boolean | shorthand for --format json |
 | `--no-color` | boolean | alias for --color never |
 | `--no-config` | boolean | ignore every configuration file |
