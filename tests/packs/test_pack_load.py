@@ -46,7 +46,14 @@ def test_the_schema_is_a_valid_draft_2020_12_schema_and_ships_with_the_assay_sch
     schema = pack_schema()
     jsonschema.Draft202012Validator.check_schema(schema)
     assert schema["$id"].endswith("/schema/pack/1.0/pack.schema.json")
-    assert SCHEMA_PATH == REPO / "schema" / "pack" / "1.0" / "pack.schema.json"
+    # SCHEMA_PATH is the copy this install reads: the root one in a checkout, the one under the
+    # import package in a wheel. Either way it is the repository's file, byte for byte.
+    assert SCHEMA_PATH.is_file()
+    assert SCHEMA_PATH.parts[-4:] == ("schema", "pack", "1.0", "pack.schema.json")
+    assert (
+        SCHEMA_PATH.read_bytes()
+        == (REPO / "schema" / "pack" / "1.0" / "pack.schema.json").read_bytes()
+    )
     assert sorted(schema["required"]) == sorted(REQUIRED)
     # The wheel carries the root `schema/` tree under the import package, so the pack schema is
     # shipped by the same force-include that ships the assay schema.

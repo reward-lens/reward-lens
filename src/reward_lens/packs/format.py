@@ -52,7 +52,8 @@ _CANDIDATES = (
     Path(__file__).resolve().parents[1] / "schema" / "pack" / "1.0" / "pack.schema.json",
     Path(__file__).resolve().parents[3] / "schema" / "pack" / "1.0" / "pack.schema.json",
 )
-SCHEMA_PATH = _CANDIDATES[1]
+#: The copy this install reads: the one beside the package in a wheel, the root one in a checkout.
+SCHEMA_PATH = next((c for c in _CANDIDATES if c.exists()), _CANDIDATES[0])
 
 
 @lru_cache(maxsize=1)
