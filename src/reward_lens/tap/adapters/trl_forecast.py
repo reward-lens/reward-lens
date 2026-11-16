@@ -555,6 +555,12 @@ def _build_callback_class() -> type:
         """
 
         def __init__(self, rolling: Any, **kwargs: Any) -> None:
+            from reward_lens._experimental import warn_once
+
+            warn_once(
+                "ForecastCallback",
+                "no held-out training run has checked its rolling forecasts or its monitor",
+            )
             _ForecastMonitor.__init__(self, rolling, **kwargs)
 
         def on_step_end(self, args: Any, state: Any, control: Any, **kwargs: Any) -> Any:

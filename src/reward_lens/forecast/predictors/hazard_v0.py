@@ -838,6 +838,9 @@ class HazardV0:
 
     @staticmethod
     def fit(reference_runs: Iterable[Mapping[str, Any]], spec: ForecastSpec) -> FittedPredictor:
+        from reward_lens._experimental import warn_once
+
+        warn_once("hazard_v0", "no held-out run has checked its forecasts")
         raw = tuple(reference_runs)
         if not raw:
             raise PredictorRefusal("PREDICTOR_REFERENCE_ABSENT reference_runs is empty")

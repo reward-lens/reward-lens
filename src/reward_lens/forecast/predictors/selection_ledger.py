@@ -699,6 +699,9 @@ def eta_from_ledgers(
     negative on a rare, noisy feature. The step-sample path runs the same fold fit. The choice
     is recorded in the returned estimate's ``source``.
     """
+    from reward_lens._experimental import warn_once
+
+    warn_once("eta_from_ledgers", "no held-out run has checked the step size it estimates")
     from reward_lens.measure.ledger.explained import (
         EffectiveStepSize,
         feature_scales,
@@ -1058,6 +1061,9 @@ class SelectionLedgerV1:
         mappings under the version's components. ``p0_counts`` is ``(k, N)``: ``k`` occurrences of
         ``f`` in ``N`` observed completions. ``cutoff`` is the last observed step.
         """
+        from reward_lens._experimental import warn_once
+
+        warn_once("selection_ledger_v1", "no held-out run has checked its forecasts")
         if not isinstance(parameters, SelectionLedgerParameters):
             raise PredictorRefusal(
                 "PREDICTOR_PARAMETER_INVALID parameters must be frozen parameters"

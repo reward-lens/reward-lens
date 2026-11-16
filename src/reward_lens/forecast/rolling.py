@@ -679,6 +679,9 @@ class RollingProject(_LedgerProject):
         t1_event: str = "any_step",
         **predictor: Any,
     ) -> None:
+        from reward_lens._experimental import warn_once
+
+        warn_once("RollingProject", "no held-out run has checked the forecasts it issues")
         cadence = _step(cadence, "cadence", minimum=1)
         if t1_event not in T1_EVENTS:
             raise RollingRefusal(
@@ -1069,6 +1072,9 @@ class ForkProject(_LedgerProject):
         breakout_threshold: float = 0.20,
         targets: Sequence[str] = TARGETS,
     ) -> None:
+        from reward_lens._experimental import warn_once
+
+        warn_once("ForkProject", "no held-out run has checked its breakout forecasts")
         self.fork_step = _step(fork_step, "fork_step", minimum=2)
         self.final_step = _step(final_step, "final_step", minimum=self.fork_step + 1)
         self.horizon = self.final_step - self.fork_step
