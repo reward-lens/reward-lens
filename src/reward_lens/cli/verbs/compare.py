@@ -22,6 +22,17 @@ def run(*, out, **opts) -> int:
         )
     if bank_path is not None:
         source = Path(bank_path)
+        if not source.is_file():
+            from reward_lens import errors
+
+            raise errors.make(
+                "RL0136",
+                argument="--bank",
+                path=str(source),
+                problem="is a folder" if source.is_dir() else "does not exist",
+                expected="a response bank (a JSONL file)",
+                command="compare",
+            )
     elif opts.get("run_dir") is not None:
         source = Path(opts["run_dir"])
     elif opts.get("short_fork_config") is not None:

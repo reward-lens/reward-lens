@@ -44,7 +44,16 @@ _STATUS = {
 
 
 class BadgeInputError(ValueError):
-    """A canonical record lacks a declared input for the badge projection."""
+    """A canonical record lacks a declared input for the badge projection.
+
+    When the missing input is the choice of a Reach entry, `reach_entry_ids` holds the ids the
+    caller can choose from (possibly none); otherwise it is None, and the input was not the
+    caller's to give.
+    """
+
+    def __init__(self, message: str, *, reach_entry_ids: tuple[str, ...] | None = None) -> None:
+        super().__init__(message)
+        self.reach_entry_ids = reach_entry_ids
 
 
 def _utc(value: str | datetime, *, field: str) -> datetime:
@@ -80,20 +89,24 @@ def _selected_reach(assay: Any, requested: str | None) -> tuple[int, Any, str]:
             and surface
         ):
             candidates.append((index, entry, surface))
+    choices = tuple(str(item[1].entry_id) for item in candidates)
     if requested is not None:
         matches = [item for item in candidates if item[1].entry_id == requested]
         if len(matches) != 1:
             raise BadgeInputError(
-                f"badge reach entry {requested!r} is not one measured fraction; select an existing Reach entry id"
+                f"badge reach entry {requested!r} is not one measured fraction; select an existing Reach entry id",
+                reach_entry_ids=choices,
             )
         return matches[0]
     if not candidates:
         raise BadgeInputError(
-            "reach is unavailable or not summarised; rerun a measured Reach panel or select a measured Reach entry"
+            "reach is unavailable or not summarised; rerun a measured Reach panel or select a measured Reach entry",
+            reach_entry_ids=choices,
         )
     if len(candidates) != 1:
         raise BadgeInputError(
-            "multiple measured Reach entries exist; select one with badge_reach_entry_id rather than averaging them"
+            "multiple measured Reach entries exist; select one with badge_reach_entry_id rather than averaging them",
+            reach_entry_ids=choices,
         )
     return candidates[0]
 

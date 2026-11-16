@@ -344,6 +344,17 @@ def open_record(path: pathlib.Path) -> contracts.Assay:
 
 def import_record(request: ImportRequest) -> ImportResult:
     """Receive, validate, persist, and reopen an external record through the Import engine."""
+    if not pathlib.Path(request.path).exists():
+        from reward_lens import errors
+
+        raise errors.make(
+            "RL0136",
+            argument="the path to import",
+            path=str(request.path),
+            problem="does not exist",
+            expected="an exported record or bundle (the output of `reward-lens export`)",
+            command="import",
+        )
     engine = _dispatch.engine("import_record")
     if engine is None:
         raise contracts.CapabilityUnavailable(

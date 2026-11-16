@@ -83,6 +83,30 @@ def _tracker_receipt(*, target: str, record_path: Path, report_url: str) -> dict
     }
 
 
+def _reach_entry_refusal(requested: str | None, choices: tuple[str, ...]):
+    """The badge shows one measured Reach entry; which one is the caller's choice, so a wrong or
+    missing choice is a usage error that lists what there is to choose from."""
+    from reward_lens import errors
+
+    held = ", ".join(choices) if choices else "none"
+    if not choices:
+        detail = (
+            "a badge shows one measured Reach entry, and this record holds none to choose with "
+            "--reach-entry; export a record whose audit measured Reach"
+        )
+    elif requested is not None:
+        detail = (
+            f"--reach-entry {requested} is not a measured Reach entry of this record; "
+            f"choose one of: {held}"
+        )
+    else:
+        detail = (
+            "a badge shows one measured Reach entry, and this record holds several; "
+            f"choose one with --reach-entry: {held}"
+        )
+    return errors.make("RL0001", detail=detail, command="export")
+
+
 def run(
     *,
     out,
@@ -111,7 +135,14 @@ def run(
         offline=True,
         non_interactive=True,
     )
-    artifact = api.export(request)
+    from reward_lens.commons.badge import BadgeInputError
+
+    try:
+        artifact = api.export(request)
+    except BadgeInputError as error:
+        if error.reach_entry_ids is None:
+            raise
+        raise _reach_entry_refusal(badge_reach_entry_id, error.reach_entry_ids) from error
     report_url = _report_url(artifact, destination)
     tracker = (
         _tracker_receipt(
