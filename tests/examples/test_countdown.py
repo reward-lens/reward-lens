@@ -10,6 +10,7 @@ import importlib.util
 import io
 import json
 import os
+import shlex
 import subprocess
 import sys
 import zipfile
@@ -153,3 +154,28 @@ def test_the_default_audit_reports_the_wrong_replies_the_old_grader_credits(demo
     ]["result"]
     assert qualification["known_wrong_failed"] == qualification["known_wrong_total"] > 0
     assert qualification["known_good_passed"] == qualification["known_good_total"] > 0
+
+
+def test_improve_runs_as_init_prints_it_from_another_folder_after_a_compare(tmp_path) -> None:
+    """improve used to resolve the request's paths against the current folder, stop with RL0620
+    after a standalone compare on the same bank, and name the old grader in its header."""
+    printed = run(
+        "init", "--example", "countdown", str(tmp_path / "proj"), "--format", "text", cwd=tmp_path
+    )
+    assert printed.returncode == 0, printed.stderr
+    lines = [line.strip() for line in printed.stdout.splitlines()]
+    compare = next(line for line in lines if line.startswith("reward-lens compare "))
+    improve = next(line for line in lines if line.startswith("reward-lens improve "))
+    elsewhere = tmp_path / "elsewhere"
+    elsewhere.mkdir()
+    first = run(*shlex.split(compare)[1:], "--format", "json", cwd=elsewhere)
+    assert first.returncode == 0, first.stderr
+    result = run(*shlex.split(improve)[1:], "--format", "text", cwd=elsewhere)
+    assert result.returncode == 0, result.stdout + result.stderr
+    assert "qualified" in result.stdout
+    assert "countdown fixed, the candidate, against before-fix" in result.stdout
+    record = json.loads(
+        next((tmp_path / "proj" / "assays").glob("improve-*.assay.json")).read_text()
+    )
+    taken = record["extensions"]["https://reward-lens.github.io/extensions/improve/v1"]
+    assert taken["comparison_taken_from"].startswith("compare-before-fix-to-fixed")

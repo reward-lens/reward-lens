@@ -123,9 +123,14 @@ def _text(value: object, field: str) -> str:
 
 
 def _path_beneath(root: Path, value: object, field: str, *, directory: bool) -> Path:
+    """A path the candidate names, read against the project and required to stay inside it.
+
+    A relative path means the project's own file wherever the command runs from, so it is
+    joined to the project folder, never to the current folder.
+    """
     raw = Path(_text(value, field))
-    candidate = raw.resolve()
     root = root.resolve()
+    candidate = (raw if raw.is_absolute() else root / raw).resolve()
     if root not in candidate.parents and candidate != root:
         raise ImproveRefusal(f"IMPROVE_RESUME_REQUIRED: candidate.{field} must stay beneath path")
     if directory and not candidate.is_dir():
@@ -1293,6 +1298,34 @@ def _register_forecast_measurement(root: Path, session: ImproveSession) -> Impro
     return ImproveSession(session.state_path, payload)
 
 
+def _compare_or_reuse(root: Path, session: ImproveSession, compare_request: Any):
+    """Run the comparison, or take the project's own record of it when one already exists.
+
+    The store keeps one record per measurement of a subject version, so a compare run on its own
+    before improve has already measured what improve would measure, and running it again is
+    refused. That record is read back instead and named in the session, so the improve record
+    says its comparison was taken from the project rather than run by this session. A forecast's
+    measurement never comes here: it has to be taken after the forecast is issued.
+    """
+    from reward_lens import api
+    from reward_lens.store.project import RECORD_SUFFIX
+
+    try:
+        return api.compare(compare_request), session
+    except contracts.UsageError as error:
+        context = getattr(error, "context", None) or {}
+        if error.code != "RL0620" or context.get("digest") != "subject.version":
+            raise
+        path = root / "assays" / f"{context['existing']}{RECORD_SUFFIX}"
+        comparison = api.open_record(path)
+    payload = {
+        **session.payload,
+        "reused_comparison": {"name": context["existing"], "assay": str(path)},
+    }
+    state.write(session.state_path, payload)
+    return comparison, ImproveSession(session.state_path, payload)
+
+
 def _compare_with_measurement(
     root: Path, session: ImproveSession, request: Any, compare_request: Any
 ):
@@ -1300,7 +1333,7 @@ def _compare_with_measurement(
 
     plan = session.payload.get("forecast_plan")
     if plan is None or "measurement_source" not in plan:
-        return api.compare(compare_request), session
+        return _compare_or_reuse(root, session, compare_request)
     import hashlib
 
     from reward_lens.bank import load_bank
@@ -1876,8 +1909,11 @@ def run(request: Any, *, project: Any = None, sandbox: Any = None) -> contracts.
                 + str(choice.rung)
                 + "; candidate.compare.rungs must execute the registered discriminator"
             )
+        reused = session.payload.get("reused_comparison")
         comparison_path = (
-            root / "assays" / f"{compare_payload.get('name', _COMPARE_NAME)}.assay.json"
+            Path(reused["assay"])
+            if isinstance(reused, Mapping)
+            else root / "assays" / f"{compare_payload.get('name', _COMPARE_NAME)}.assay.json"
         )
         if not isinstance(saved_comparison, Mapping):
             payload = {
@@ -1956,6 +1992,11 @@ def run(request: Any, *, project: Any = None, sandbox: Any = None) -> contracts.
         "non_equivalent_pairs": list(session.payload.get("pairs", ())),
         "acceptance_boundary": boundary,
         "comparison_assay_id": comparison.assay_id,
+        **(
+            {"comparison_taken_from": session.payload["reused_comparison"]["name"]}
+            if isinstance(session.payload.get("reused_comparison"), Mapping)
+            else {}
+        ),
         "planner_result": planner_result,
         "request_metadata": metadata,
         "forecast": forecast_receipt,

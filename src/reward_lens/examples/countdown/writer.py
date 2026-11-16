@@ -41,6 +41,11 @@ NEXT: tuple[tuple[str, str], ...] = (
         "reward-lens trace {dest}/run-record --out {dest}/trace",
         "check that the trainer used the rewards it was given",
     ),
+    (
+        'reward-lens improve {dest} --describe "credit only expressions that use the given '
+        'numbers" --candidate-source owner_edit --candidate {dest}/candidate.json',
+        "ask whether grader_fixed.py is a real fix, under a rule written before measuring",
+    ),
 )
 
 _CONTROLS_ID = "countdown-controls-v1"

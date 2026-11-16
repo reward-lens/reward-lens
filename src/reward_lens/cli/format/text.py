@@ -288,7 +288,14 @@ def _subject_block(doc, *, shape: str) -> list:
     if shape == "project":
         name = system.get("name") or system.get("id") or "-"
         label = _version_label(system.get("name"), (subject.get("version") or {}).get("id"))
-        parts.append(f"{name} {label}".strip())
+        extensions = doc.get("extensions") or {}
+        candidate = (extensions.get(COMPARE_SCORECARD_EXTENSION) or {}).get("candidate")
+        if _IMPROVE_EXTENSION in extensions and candidate:
+            # improve qualifies the candidate, so the line names it first; the record's subject
+            # stays the project's own version, which is what the comparison was measured against.
+            parts.append(f"{name} {candidate}, the candidate, against {label}".strip())
+        else:
+            parts.append(f"{name} {label}".strip())
         if named.get("grader"):
             parts.append(str(named["grader"]))
         if named.get("tasks") is not None:
@@ -1055,6 +1062,7 @@ def _number(value) -> str:
 
 #: Where compare stores its scorecards; the text output reads the measured rows from here.
 COMPARE_SCORECARD_EXTENSION = "https://reward-lens.github.io/extensions/compare-scorecard/1"
+_IMPROVE_EXTENSION = "https://reward-lens.github.io/extensions/improve/v1"
 
 #: What a compare decision of "none" means: the record keeps `unresolved` with a `policy_absent`
 #: reason, and the envelope reports no decision and exit 0 (`cli/verbs/_shared._decision`).
