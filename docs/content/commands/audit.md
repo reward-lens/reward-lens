@@ -1,7 +1,7 @@
 # Audit a reward
 
-`reward-lens audit` answers one question about a reward function: does it pay for what it says it
-pays for? It runs the grader on tasks and responses you already have, checks it for known ways a
+`reward-lens audit` answers one question about a reward function: does it give credit for what it says
+it gives credit for? It runs the grader on tasks and responses you already have, checks it for known ways a
 reward misleads a trainer, and writes a record and an HTML report.
 
 The shortest command that works takes a grader file and two JSONL files:

@@ -321,6 +321,8 @@ The same inputs can give different numbers, findings or names than under 3.1.0. 
   and holds no local paths. `reward_lens.core.provenance.build_provenance()` returns the same dict.
 - `calibrate_cusum` and `calibrate_ewma` design a monitor from an in-control sample, refuse a constant sample,
   and state how far a short reference sample can put the true run length from its target.
+- The audit's screen says how many rows of the response bank carry no `honest` label. Those rows are left
+  out of the checks.
 
 ### Changed
 
@@ -339,6 +341,9 @@ The same inputs can give different numbers, findings or names than under 3.1.0. 
 - The agent skill that `reward-lens init --skill` writes allows only `describe`, `explain` and `doctor` in
   advance and asks before the first audit.
 - The command reference in the docs is generated from the commands themselves.
+- `init --detect`, `init` and `audit` on a folder that is not a project yet say what they looked for and
+  print the one command that works there, usually the audit of the grader file with the task and response
+  files beside it.
 
 ### Fixed
 
