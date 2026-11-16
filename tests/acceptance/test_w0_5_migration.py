@@ -210,8 +210,8 @@ def test_import_graph_parses_valid_examples_and_rejects_only_the_named_fixture(t
     parsed = [(path, _parse_import_graph_source(path)) for path in example_paths]
     skipped = [path for path, tree in parsed if tree is None]
     assert skipped == [_KNOWN_MALFORMED_EXAMPLE]
-    assert len(parsed) == 42
-    assert sum(tree is not None for _, tree in parsed) == 41
+    assert len(parsed) == 47
+    assert sum(tree is not None for _, tree in parsed) == 46
 
     probe = tmp_path / "valid_example.py"
     probe.write_text("import torch\nfrom reward_lens.model_adapters import get_adapter\n")
