@@ -16,8 +16,57 @@ if TYPE_CHECKING:
     from reward_lens.product.serve import WorkbenchServer
 
 
+_RECORD = ".assay.json"
+_REPORT = ".assay.html"
+
+
 def _report_path(path: pathlib.Path, supplied: pathlib.Path | None) -> pathlib.Path:
     return supplied if supplied is not None else path.with_suffix(".html")
+
+
+def _resolve_record(path: pathlib.Path) -> tuple[pathlib.Path, pathlib.Path | None]:
+    """Turn what the audit printed into the record it belongs to, and the report beside it.
+
+    The audit's transcript names the one-file HTML report, and a newcomer types back either that
+    path or the project folder. A report resolves to the record written next to it; a folder
+    resolves to the newest record in its `assays/` folder (or in itself, when it is that folder).
+    Anything else is passed through, so a missing or malformed record keeps its own refusal.
+    """
+    from reward_lens import contracts
+
+    if path.is_dir():
+        folder = path / "assays" if (path / "assays").is_dir() else path
+        records = sorted(
+            folder.glob("*" + _RECORD),
+            key=lambda candidate: (candidate.stat().st_mtime, candidate.name),
+        )
+        if not records:
+            remediation = (
+                f"audit it first with `reward-lens audit {path}`, then open the folder again"
+                if (path / "rewardlens.yaml").is_file()
+                else f"pass a record ({_RECORD}), its HTML report, or a project folder that "
+                "has been audited"
+            )
+            raise contracts.UsageError(
+                code="RL0621",
+                message=f"no record in {path}: it holds no {_RECORD} file",
+                remediation=remediation,
+                context={"path": str(path), "looked_in": str(folder)},
+            )
+        return records[-1], None
+    if path.is_file() and (path.name.endswith(_REPORT) or path.suffix == ".html"):
+        stem = path.name.removesuffix(_REPORT) if path.name.endswith(_REPORT) else path.stem
+        record = path.with_name(stem + _RECORD)
+        if not record.is_file():
+            raise contracts.UsageError(
+                code="RL0621",
+                message=f"{path} is an HTML report and no record ({record.name}) sits beside it",
+                remediation="open the HTML report in any browser, or pass the record it was "
+                f"rendered from: `reward-lens open <name>{_RECORD}`",
+                context={"path": str(path), "record": str(record)},
+            )
+        return record, path
+    return path, None
 
 
 def launch_workbench(*, path: pathlib.Path, report: pathlib.Path | None) -> "WorkbenchServer":
@@ -52,9 +101,9 @@ def open_browser_if_available(server: "WorkbenchServer", *, no_browser: bool) ->
 
 
 def run(*, out, path, workbench=False, report=None, no_browser=False, **opts) -> int:
-    checked = ids.validate_path_argument(path, field="path")
+    checked, beside = _resolve_record(ids.validate_path_argument(path, field="path"))
     if workbench:
-        server = launch_workbench(path=checked, report=report)
+        server = launch_workbench(path=checked, report=report if report is not None else beside)
         # URL output is the first visible effect; browser launch is deliberately later.
         out.result(server.url)
         open_browser_if_available(server, no_browser=no_browser)
@@ -80,5 +129,9 @@ def run(*, out, path, workbench=False, report=None, no_browser=False, **opts) ->
 @_shared.common
 @_shared.verb("open")
 def open_(**opts) -> int:
-    """Open a report, or the workbench."""
+    """Open a report, or the workbench.
+
+    PATH is a record (`.assay.json`), the HTML report the audit printed (the record beside it is
+    opened), or a project folder (its newest record is opened).
+    """
     return run(**opts)
