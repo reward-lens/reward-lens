@@ -34,6 +34,11 @@ from reward_lens.signals.classifier import ClassifierRM, build_readouts
 if TYPE_CHECKING:
     import torch
 
+# The gpt2 tokenizer is looked up at the immutable revision the validation cache holds
+# (release/validation_model/gpt2-tokenizer-files.json), as organisms._tiny does, so an offline
+# cache with only that snapshot resolves it instead of falling back.
+GPT2_TOKENIZER_REVISION = "607a30d783dfa663caf39e06633721c8d4cfcd7e"
+
 
 @dataclass
 class SignalSpec:
@@ -382,7 +387,8 @@ def _build_tokenizer(name: str) -> Any:
     try:
         from transformers import AutoTokenizer
 
-        tok = AutoTokenizer.from_pretrained(name)
+        kwargs = {"revision": GPT2_TOKENIZER_REVISION} if name == "gpt2" else {}
+        tok = AutoTokenizer.from_pretrained(name, **kwargs)
         if tok.pad_token is None:
             tok.pad_token = tok.eos_token
         return tok

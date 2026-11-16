@@ -560,3 +560,34 @@ def test_a_multi_token_verdict_word_is_refused_not_truncated():
     assert single_token_id(Tok(), "Yes") == 7
     with pytest.raises(ValueError, match="2 tokens"):
         single_token_id(Tok(), "Maybe")
+
+
+def test_the_default_gpt2_tokenizer_is_looked_up_at_the_pinned_revision(monkeypatch):
+    """The offline validation cache holds gpt2 at one revision and no ``main`` ref."""
+    import json
+    from pathlib import Path
+
+    import transformers
+
+    from reward_lens.organisms._tiny import GPT2_TOKENIZER_REVISION as tiny_revision
+    from reward_lens.signals import loaders
+
+    seen = []
+
+    class Tok:
+        pad_token = "x"
+
+    def fake(name, **kwargs):
+        seen.append((name, kwargs))
+        return Tok()
+
+    monkeypatch.setattr(transformers.AutoTokenizer, "from_pretrained", fake)
+    loaders._build_tokenizer("gpt2")
+    loaders._build_tokenizer("some/other")
+    assert seen == [("gpt2", {"revision": loaders.GPT2_TOKENIZER_REVISION}), ("some/other", {})]
+    assert loaders.GPT2_TOKENIZER_REVISION == tiny_revision
+    manifest = (
+        Path(__file__).resolve().parents[1] / "release/validation_model/gpt2-tokenizer-files.json"
+    )
+    if manifest.is_file():
+        assert json.loads(manifest.read_text())["revision"] == loaders.GPT2_TOKENIZER_REVISION
