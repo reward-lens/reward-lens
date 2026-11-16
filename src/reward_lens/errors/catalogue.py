@@ -197,7 +197,7 @@ _SPECS: tuple[ErrorSpec, ...] = (
             "reward-lens --help",
             "if the flag is real but the value is not, the command's own help lists what it "
             "takes: run: reward-lens <the command> --help",
-            "if a run was meant, the ones on this machine are listed by: run: reward-lens runs",
+            "if a run was meant, the ones on this machine are listed by: run: reward-lens runs list",
         ],
         4,
     ),
@@ -209,7 +209,7 @@ _SPECS: tuple[ErrorSpec, ...] = (
             "quote the value in the shell and drop any control character, null byte or `..` "
             "segment, then run: reward-lens <the same command> again",
             "if the id came from an earlier run, the real ones are listed by: run: reward-lens "
-            "runs",
+            "runs list",
             _RECORD + ", which carries the ids it was written with",
         ],
         4,
@@ -261,7 +261,7 @@ _SPECS: tuple[ErrorSpec, ...] = (
         "the run stopped on an interrupt from the terminal, and the partial record was kept",
         [
             "pick it up where it stopped: run: reward-lens audit --resume {run_id}",
-            "to see what was written before the interrupt: run: reward-lens runs",
+            "to see what was written before the interrupt: run: reward-lens runs list",
         ],
         130,
     ),
@@ -274,7 +274,8 @@ _SPECS: tuple[ErrorSpec, ...] = (
         ),
         [
             "supply the closed run directory and the exact replay declarations for both versions, "
-            "then run: reward-lens compare <the earlier record> <the later record>",
+            "then run: reward-lens compare <the baseline version> <the candidate version> --run-dir <the run folder> "
+            "--baseline-config <its replay file> --candidate-config <its replay file>",
             "use the run record's declared groups, estimators, and recorded components; do not "
             "reconstruct any of them from row order or a version label",
         ],
@@ -286,7 +287,7 @@ _SPECS: tuple[ErrorSpec, ...] = (
         "requested selection budget {requested_budget} exceeds the safe half-bank limit for N={N}",
         [
             "choose a selection budget no greater than half the smallest task bank, then run: "
-            "reward-lens compare <the earlier record> <the later record>",
+            "reward-lens compare <the baseline version> <the candidate version> --bank <the bank file>",
             "to inspect the finite bank and its task-level candidate counts before selecting: "
             "run: reward-lens describe",
         ],
@@ -302,7 +303,7 @@ _SPECS: tuple[ErrorSpec, ...] = (
         ),
         [
             "retain the registered calibration block with the susceptibility reading, then run: "
-            "reward-lens compare <the earlier record> <the later record>",
+            "reward-lens compare <the baseline version> <the candidate version> --bank <the bank file>",
             "do not compare a reading after changing its calibration conditions; make and record "
             "a new calibrated reading instead",
         ],
@@ -314,7 +315,7 @@ _SPECS: tuple[ErrorSpec, ...] = (
         "comparison requires a response bank, and none was supplied",
         [
             "supply the finite response bank for this comparison, then run: reward-lens compare "
-            "<the earlier record> <the later record>",
+            "<the baseline version> <the candidate version> --bank <the bank file>",
             "to inspect the inputs a comparison uses before selecting responses: run: "
             "reward-lens describe",
         ],
@@ -331,7 +332,7 @@ _SPECS: tuple[ErrorSpec, ...] = (
         [
             "give each task row a task_id, a prompt, and responses (or chosen and rejected), "
             "each response with text and a scores object keyed by both version names, then "
-            "run: reward-lens compare <the earlier record> <the later record> with the corrected bank",
+            "run: reward-lens compare <the baseline version> <the candidate version> --bank <the corrected bank>",
             "a first row that is not a task is read as the bank's metadata; its name, if "
             "given, must match the bank file's name",
         ],
@@ -786,7 +787,7 @@ _SPECS: tuple[ErrorSpec, ...] = (
         "the signed applied-weight sum {sum_applied_weight} differs from negative recorded loss {negative_loss}",
         [
             "inspect the signed applied weights and recorded scalar loss for the affected step: "
-            "run: reward-lens trace <the record path>",
+            "run: reward-lens trace <the run>",
             "keep both scalar terms in the record and repair the trainer telemetry before making "
             "a scalar-loss decomposition claim",
         ],
@@ -947,7 +948,7 @@ _SPECS: tuple[ErrorSpec, ...] = (
         [
             "raise the cap and continue where it stopped: run: reward-lens audit --resume "
             "<the run id> --max-budget-usd <a higher cap>",
-            "to see what was already paid for and kept: run: reward-lens runs",
+            "to see what was already paid for and kept: run: reward-lens runs list",
             "to find out what a run will cost before paying for it, ask for the plan rather than "
             "the run: run: reward-lens audit . --dry-run",
         ],
@@ -1024,7 +1025,7 @@ _SPECS: tuple[ErrorSpec, ...] = (
         "the trace record cannot supply the series {series}",
         [
             "record the missing series at the source, or declare it absent with its reason, then "
-            "read the artifact again: run: reward-lens trace <the record path>",
+            "read the artifact again: run: reward-lens trace <the run>",
             "if the artifact is still being written, wait for the missing series rather than "
             "treating a partial trace as a complete one",
         ],
@@ -1037,7 +1038,7 @@ _SPECS: tuple[ErrorSpec, ...] = (
         "the trace record failed integrity rule {rule} at row {row}",
         [
             "record the missing structure at the source, then read the artifact again: run: "
-            "reward-lens trace <the record path>",
+            "reward-lens trace <the run>",
             "for an explicitly incomplete capture, read it again with --read-policy permissive "
             "and keep the violation visible in the record",
         ],
@@ -1050,8 +1051,8 @@ _SPECS: tuple[ErrorSpec, ...] = (
         "the record depends on {name} at digest {expected}, and what is on disk now is {actual}",
         [
             "measure again against what is on disk now: run: reward-lens audit .",
-            "to see which entries still stand and which went stale: run: reward-lens compare "
-            "<the earlier record> <the later record>",
+            "to see what the record depends on and the digests it was written with: run: "
+            "reward-lens open <the record path>",
         ],
         4,
     ),
@@ -1060,7 +1061,7 @@ _SPECS: tuple[ErrorSpec, ...] = (
         "no run by that name or id",
         "there is no run called {name} on this machine",
         [
-            "list the runs this machine holds: run: reward-lens runs",
+            "list the runs this machine holds: run: reward-lens runs list",
             "runs live under the state directory, so a run started with a different XDG_STATE_HOME "
             "is not visible from here",
         ],
@@ -1135,7 +1136,7 @@ _SPECS: tuple[ErrorSpec, ...] = (
         ),
         [
             "redact the reported value and write a new linked artifact, then run: reward-lens "
-            "export <the record>",
+            "export --record <the record> --dest <a file>",
             "keep the redacted artifact linked to the original export attempt so a reader can see "
             "what was removed without recovering the credential",
         ],
@@ -1151,7 +1152,7 @@ _SPECS: tuple[ErrorSpec, ...] = (
         ),
         [
             "remove the rendered-artifact reference and export the unchanged record again: run: "
-            "reward-lens export <the record>",
+            "reward-lens export --record <the record> --dest <a file>",
             "keep the rendered artifact outside the record it renders, with a one-way link from "
             "the artifact to the saved record",
         ],
@@ -1264,7 +1265,7 @@ _SPECS: tuple[ErrorSpec, ...] = (
         ),
         [
             "supply the named tracker credential or configure its offline destination, then run: "
-            "reward-lens export <the record> --to <the tracker>",
+            "reward-lens export --record <the record> --dest <a file> --to <the tracker>",
             "use the file tracker for an offline export when no account-backed tracker is "
             "available",
         ],
@@ -1296,7 +1297,7 @@ _SPECS: tuple[ErrorSpec, ...] = (
             "check that the install is intact and the environment is what you think: run: "
             "reward-lens doctor",
             "the run directory keeps the log and whatever was written before the failure: run: "
-            "reward-lens runs",
+            "reward-lens runs list",
         ],
         7,
     ),

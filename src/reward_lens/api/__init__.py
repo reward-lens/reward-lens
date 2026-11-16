@@ -309,7 +309,7 @@ def open_record(path: pathlib.Path) -> contracts.Assay:
         raise contracts.UsageError(
             code="RL0621",
             message=f"no record at {path}",
-            remediation="check the path, or list what the store holds with `reward-lens runs`",
+            remediation="check the path, or list what the store holds with `reward-lens runs list`",
             context={"path": str(path), "detail": str(why)},
         ) from why
     try:
