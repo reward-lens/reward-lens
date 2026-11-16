@@ -90,10 +90,9 @@ LOCKFILE = "frontend/package-lock.json"
 #: The newest published release.
 PIN_PLACES: tuple[Place, ...] = (
     Place("action.yml", 'uvx "reward-lens=={version}"', 1),
-    Place("README.md", "{version}", 10),
+    Place("README.md", "{version}", 9),
     Place("docs/content/getting-started/install.md", "{version}", 3),
     Place("docs/compatibility.md", "{version}", 8),
-    Place("tests/packaging/test_readme_route.py", "{version}", 25),
 )
 
 #: Earlier versions that stay where they are, by literal. A path that ends in "/" covers a

@@ -92,6 +92,6 @@ def test_no_place_is_listed_twice_and_every_place_exists() -> None:
 
 def test_readme_names_the_published_release_in_its_route() -> None:
     readme = (ROOT / "README.md").read_text(encoding="utf-8")
-    assert f"<!-- {PINS}-route -->" in readme
-    assert f"<!-- /{PINS}-route -->" in readme
+    assert "<!-- release-route -->" in readme
+    assert "<!-- /release-route -->" in readme
     assert f"reward-lens {PINS} audits" in readme
