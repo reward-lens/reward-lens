@@ -104,7 +104,7 @@ def measuring(function):
                 "--continue",
                 "continue_run",
                 is_flag=True,
-                help="continue the most recent unfinished audit for this project",
+                help="continue the most recent unfinished audit for this project; only audit takes it",
             ),
             click.option(
                 "--seed", type=int, default=None, help="the seed this run records and reuses"

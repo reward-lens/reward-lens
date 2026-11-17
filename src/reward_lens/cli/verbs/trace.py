@@ -192,6 +192,16 @@ def run(*, out, **opts) -> int:
             ),
             command="trace",
         )
+    _shared.refuse_unused(
+        opts,
+        command="trace",
+        reasons={
+            "seeker": "it runs no exploit search",
+            "only": _shared.ONLY_REASON,
+            "resume": "it reads the whole run afresh every time",
+            "continue_run": "it reads the whole run afresh every time",
+        },
+    )
     _shared.budget_guard(
         out,
         seeker=opts.get("seeker", "off"),

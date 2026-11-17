@@ -23,6 +23,10 @@ _REFUSED = [
     ("improve", ("--seeker", "api"), "--seeker"),
     ("improve", ("--only", "relations"), "--only"),
     ("improve", ("--continue",), "--continue"),
+    ("trace", ("--seeker", "api"), "--seeker"),
+    ("trace", ("--only", "relations"), "--only"),
+    ("trace", ("--resume", "r1"), "--resume"),
+    ("trace", ("--continue",), "--continue"),
 ]
 
 

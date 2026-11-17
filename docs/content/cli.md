@@ -101,7 +101,7 @@ Arguments: `PATH` (optional).
 | `--seeker` | one of `off`, `api`, `local`, `agent` | how hard to look for exploits |
 | `--name` | text | a human name for this run |
 | `--resume` | text | continue a run by id or name |
-| `--continue` | boolean | continue the most recent unfinished audit for this project |
+| `--continue` | boolean | continue the most recent unfinished audit for this project; only audit takes it |
 | `--seed` | integer | the seed this run records and reuses |
 | `--only` | text, repeatable | refused in this release: no command can narrow its run to chosen instruments |
 
@@ -133,7 +133,7 @@ Arguments: `RUN` (required).
 | `--seeker` | one of `off`, `api`, `local`, `agent` | how hard to look for exploits |
 | `--name` | text | a human name for this run |
 | `--resume` | text | continue a run by id or name |
-| `--continue` | boolean | continue the most recent unfinished audit for this project |
+| `--continue` | boolean | continue the most recent unfinished audit for this project; only audit takes it |
 | `--seed` | integer | the seed this run records and reuses |
 | `--only` | text, repeatable | refused in this release: no command can narrow its run to chosen instruments |
 
@@ -167,7 +167,7 @@ Arguments: `BASELINE` (optional), `CANDIDATE` (optional).
 | `--seeker` | one of `off`, `api`, `local`, `agent` | how hard to look for exploits |
 | `--name` | text | a human name for this run |
 | `--resume` | text | continue a run by id or name |
-| `--continue` | boolean | continue the most recent unfinished audit for this project |
+| `--continue` | boolean | continue the most recent unfinished audit for this project; only audit takes it |
 | `--seed` | integer | the seed this run records and reuses |
 | `--only` | text, repeatable | refused in this release: no command can narrow its run to chosen instruments |
 
@@ -235,7 +235,7 @@ Arguments: `PATH` (optional).
 | `--seeker` | one of `off`, `api`, `local`, `agent` | how hard to look for exploits |
 | `--name` | text | a human name for this run |
 | `--resume` | text | continue a run by id or name |
-| `--continue` | boolean | continue the most recent unfinished audit for this project |
+| `--continue` | boolean | continue the most recent unfinished audit for this project; only audit takes it |
 | `--seed` | integer | the seed this run records and reuses |
 | `--only` | text, repeatable | refused in this release: no command can narrow its run to chosen instruments |
 
