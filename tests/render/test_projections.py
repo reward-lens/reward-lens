@@ -48,7 +48,7 @@ def _persisted_assay(tmp_path: Path, monkeypatch: pytest.MonkeyPatch):
         )
     )
     policy = load_policy(
-        Path(__file__).parents[2] / "src/reward_lens/acceptance/policies/default-evaluator-v1.json"
+        Path(__file__).parents[2] / "src/reward_lens/acceptance/policies/stock-audit-v1.json"
     )
     saved = apply_and_persist(
         assembled,
