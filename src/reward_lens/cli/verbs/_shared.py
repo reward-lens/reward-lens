@@ -67,7 +67,7 @@ def common(function):
             click.option(
                 "--exit-zero",
                 is_flag=True,
-                help="exit 0 even when the decision is rejected or unresolved",
+                help="exit 0 even when the decision is rejected or unresolved; a blocked run still exits 8",
             ),
             click.option("--no-config", is_flag=True, help="ignore every configuration file"),
             click.option(

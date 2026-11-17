@@ -104,7 +104,7 @@ EXIT_MEANINGS: dict[int, str] = {
         "scored grader calls, or the grader could not be staged or loaded for a reason of the "
         "audit's own, so nothing about the grader was measured. The record was written; "
         "`execution.blocked` names the code (staging_failed, sandbox_denied or no_scored_calls) "
-        "and the first error."
+        "and the first error. `--exit-zero` leaves it 8, because nothing was measured."
     ),
     130: "reward-lens exits 130: the run was interrupted.",
 }

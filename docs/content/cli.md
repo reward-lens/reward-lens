@@ -58,7 +58,7 @@ ones it takes.
 | Option | Takes | What it does |
 | --- | --- | --- |
 | `--color` | one of `auto`, `always`, `never` | when to colour the output (environment: `REWARD_LENS_COLOR`) |
-| `--exit-zero` | boolean | exit 0 even when the decision is rejected or unresolved |
+| `--exit-zero` | boolean | exit 0 even when the decision is rejected or unresolved; a blocked run still exits 8 |
 | `--fields` | text | bound the result to these dotted fields |
 | `--format` | text | text, json or jsonl; text on a TTY and json off it (environment: `REWARD_LENS_FORMAT`) |
 | `--json` | boolean | shorthand for --format json |

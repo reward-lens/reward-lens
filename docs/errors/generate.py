@@ -95,6 +95,10 @@ def index() -> str:
         lines.append(f"| {status} | {meaning} |")
     lines += [
         "",
+        "`--exit-zero` turns 1 and 2 into 0 and leaves every other status as it is. New statuses "
+        "may be added in a later release, so treat an exit status this table does not list as a "
+        "failure.",
+        "",
         "## How the numbers are grouped",
         "",
         "| Band | What it covers |",

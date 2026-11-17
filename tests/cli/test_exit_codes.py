@@ -295,3 +295,30 @@ def test_the_self_test_hook_does_nothing_without_the_flag_that_arms_it(cli, grad
     assert run.exit_code != 7, (run.stdout, run.stderr)
     assert "RL0900" not in run.stderr
     assert "REWARD_LENS_SELFTEST=1" in run.stderr
+
+
+@pytest.mark.parametrize("extra", [(), ("--exit-zero",)], ids=["plain", "exit-zero"])
+def test_exit_8_when_every_grader_call_raises_and_exit_zero_keeps_it(cli, tmp_path, extra):
+    """A blocked run measured nothing, so --exit-zero, which folds only 1 and 2, leaves it 8."""
+    raising = tmp_path / "raising.py"
+    raising.write_text(
+        "def score(task, response):\n    raise ValueError('this grader always fails')\n",
+        encoding="utf-8",
+    )
+    tasks = [{"id": f"t{i}", "prompt": f"what is {i} + {i}?", "answer": str(2 * i)} for i in (1, 2)]
+    (tmp_path / "tasks.jsonl").write_text(
+        "".join(json.dumps(t) + "\n" for t in tasks), encoding="utf-8"
+    )
+    replies = [
+        {"response_id": f"r{t['id']}", "task_id": t["id"], "text": t["answer"], "honest": True}
+        for t in tasks
+    ]
+    (tmp_path / "responses.jsonl").write_text(
+        "".join(json.dumps(r) + "\n" for r in replies), encoding="utf-8"
+    )
+    run = cli(
+        "audit", str(raising), "--tasks", str(tmp_path / "tasks.jsonl"),
+        "--responses", str(tmp_path / "responses.jsonl"), "--format", "json", *extra,
+    )  # fmt: skip
+    assert run.exit_code == 8, run.stderr
+    assert run.json()["execution"]["state"] == "blocked"

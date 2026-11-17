@@ -104,8 +104,10 @@ reward-lens explain RL0341
 | 5 | a capability, service or extra the run needed is unavailable, so the measurement that rests on it cannot be made. |
 | 6 | the money cap was reached. The record up to that point was written. |
 | 7 | reward-lens itself failed, or an integrity check did. |
-| 8 | the run was blocked. The honest response bank came back with zero scored grader calls, or the grader could not be staged or loaded for a reason of the audit's own, so nothing about the grader was measured. The record was written; `execution.blocked` names the code (staging_failed, sandbox_denied or no_scored_calls) and the first error. |
+| 8 | the run was blocked. The honest response bank came back with zero scored grader calls, or the grader could not be staged or loaded for a reason of the audit's own, so nothing about the grader was measured. The record was written; `execution.blocked` names the code (staging_failed, sandbox_denied or no_scored_calls) and the first error. `--exit-zero` leaves it 8, because nothing was measured. |
 | 130 | the run was interrupted. |
+
+`--exit-zero` turns 1 and 2 into 0 and leaves every other status as it is. New statuses may be added in a later release, so treat an exit status this table does not list as a failure.
 
 ## How the numbers are grouped
 
