@@ -14,7 +14,7 @@ Records
   open        open a report, or the workbench
   export      write a revision, a bundle, a badge, or a SARIF file
   import      validate a report and attach it to a project
-  runs        list, show, continue or remove the runs on this machine
+  runs        list, show or remove the runs on this machine
 
 Set up
   init        connect a reward system, or start from an example
