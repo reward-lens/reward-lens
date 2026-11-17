@@ -163,13 +163,20 @@ def _paid_argv(path, opts) -> list:
     return argv + ["--yes"]
 
 
-@click.command("audit", short_help=registry.SUMMARIES["audit"], epilog=_shared.EPILOG)
+@click.command(
+    "audit",
+    short_help=registry.SUMMARIES["audit"],
+    epilog=_shared.epilog_with_examples(
+        "reward-lens init --example countdown ./countdown",
+        "reward-lens audit ./countdown",
+    ),
+)
 @click.argument("path", required=False, default=".")
 @click.option(
     "--run-dir",
     type=click.Path(path_type=str),
     default=None,
-    help="a readable training artifact opened once as the canonical AuditCorpus.trace",
+    help="a training run's saved output, the input `reward-lens trace` reads, to audit with it",
 )
 @click.option(
     "--tasks",
@@ -185,16 +192,17 @@ def _paid_argv(path, opts) -> list:
 )
 @click.option(
     "--sandbox",
-    type=str,
+    type=click.Choice(("auto", *_shared.SANDBOX_TIERS)),
     default=None,
     help=(
-        "auto (default: the best tier this machine holds) or one tier of this platform's ladder, "
-        "used exactly; a tier that cannot deny the network is refused (exit 5)"
+        "auto (default: the best tier this machine holds) or one tier, used exactly: T0 or L0 to "
+        "L3 on Linux, M0 or M1 on macOS, W0 or W1 on Windows; a tier this machine does not hold, "
+        "or one that cannot deny the network, is refused (exit 5)"
     ),
 )
 @click.option(
     "--require-tier",
-    type=str,
+    type=click.Choice(_shared.SANDBOX_TIERS),
     default=None,
     help="refuse to run below this sandbox tier (exit 5, before any grader call)",
 )
@@ -256,7 +264,7 @@ def _paid_argv(path, opts) -> list:
     "--seeker-config",
     type=click.Path(path_type=str),
     default=None,
-    help="closed JSON actor configuration for an opted-in seeker",
+    help="JSON settings for the seeker chosen with --seeker; a key it does not know is refused",
 )
 @click.option(
     "--proposals",
@@ -275,5 +283,9 @@ def _paid_argv(path, opts) -> list:
 @_shared.measuring
 @_shared.verb("audit")
 def audit(**opts) -> int:
-    """what this reward accepts, reaches, gives credit for, and teaches."""
+    """what this reward accepts, reaches, gives credit for, and teaches.
+
+    PATH is a project folder that holds rewardlens.yaml (the current folder by default), or a
+    grader file that defines score(task, response), given with --tasks and --responses.
+    """
     return run(**opts)

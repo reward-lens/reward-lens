@@ -29,6 +29,16 @@ SELFTEST_RAISE = "REWARD_LENS_SELFTEST_RAISE"
 FORMAT_HELP = "text, json or jsonl; text on a TTY and json off it" + config.env_note("format")
 EPILOG = config.PRECEDENCE_LINE
 
+#: Every sandbox tier a platform can hold. Linux climbs T0 then L0 to L3, macOS T0, M0, M1, and
+#: Windows T0, W0, W1 (`reward_lens.execution`); a tier this machine cannot hold is refused at run time.
+SANDBOX_TIERS = ("T0", "L0", "L1", "L2", "L3", "M0", "M1", "W0", "W1")
+
+
+def epilog_with_examples(*examples: str) -> str:
+    """The shared epilog under an Examples block, each line kept as written (click's \\b)."""
+    lines = "\n".join(f"  {example}" for example in examples)
+    return f"\b\nExamples:\n{lines}\n\n{EPILOG}"
+
 
 def common(function):
     """Format, colour, progress, --fields, --exit-zero, --no-config, --yes, --non-interactive."""

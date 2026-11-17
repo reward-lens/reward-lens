@@ -71,7 +71,7 @@ SUMMARIES: dict[str, str] = {
     "open": "open a report, or the workbench",
     "export": "write a revision, a bundle, a badge, or a SARIF file",
     "import": "validate a report and attach it to a project",
-    "runs": "list, show, continue or remove the runs on this machine",
+    "runs": "list, show or remove the runs on this machine",
     "init": "connect a reward system, or start from an example",
     "outcome": "re-pin a project's outcome check after its grader changes",
     "doctor": "what can be measured here, and what it would cost",

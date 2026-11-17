@@ -255,7 +255,14 @@ def run(*, out, **opts) -> int:
     )
 
 
-@click.command("trace", short_help=registry.SUMMARIES["trace"], epilog=_shared.EPILOG)
+@click.command(
+    "trace",
+    short_help=registry.SUMMARIES["trace"],
+    epilog=_shared.epilog_with_examples(
+        "reward-lens init --example countdown ./countdown",
+        "reward-lens trace ./countdown/run-record --out ./countdown/trace",
+    ),
+)
 @click.argument("run")
 @click.option(
     "--reward-function",

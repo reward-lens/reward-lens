@@ -68,7 +68,11 @@ def _deliver_issue(out, record, *, artifacts, project) -> int:
     return code
 
 
-@click.group("forecast", short_help=registry.SUMMARIES["forecast"], epilog=_shared.EPILOG)
+@click.group(
+    "forecast",
+    short_help=registry.SUMMARIES["forecast"],
+    epilog=_shared.epilog_with_examples("reward-lens forecast ledger"),
+)
 def forecast() -> None:
     """Freeze a prediction, resolve it, score the ledger."""
 
@@ -99,7 +103,7 @@ def resolve(**opts) -> int:
     return run(action="resolve", **opts)
 
 
-@forecast.command("ledger", epilog=_shared.EPILOG)
+@forecast.command("ledger", epilog=_shared.epilog_with_examples("reward-lens forecast ledger"))
 @_shared.common
 @_shared.verb("forecast")
 def ledger(**opts) -> int:

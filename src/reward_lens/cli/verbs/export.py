@@ -165,7 +165,18 @@ def run(
     )
 
 
-@click.command("export", short_help=registry.SUMMARIES["export"], epilog=_shared.EPILOG)
+@click.command(
+    "export",
+    short_help=registry.SUMMARIES["export"],
+    epilog=_shared.epilog_with_examples(
+        "reward-lens init --example countdown ./countdown",
+        "reward-lens compare before-fix fixed --rung 1 --bank ./countdown/bank.jsonl "
+        "--project ./countdown",
+        "reward-lens export --kind html --record "
+        "./countdown/assays/compare-before-fix-to-fixed-bank-322fbc37b687-rungs-1.assay.json "
+        "--dest ./compare.html",
+    ),
+)
 @click.option(
     "--kind",
     "-t",
@@ -177,8 +188,8 @@ def run(
     "--record",
     type=click.Path(path_type=Path),
     required=True,
-    metavar="ASSAY_JSON",
-    help="saved canonical Assay JSON to reopen and export",
+    metavar="RECORD",
+    help="the saved record to export: the .assay.json file a command wrote",
 )
 @click.option(
     "--dest",
@@ -191,7 +202,10 @@ def run(
     "--tier",
     type=click.Choice(["A", "B", "C"]),
     default="A",
-    help="expected sealed embedding tier; the saved record remains authoritative",
+    help=(
+        "the report size you expect: A (the record inside the page), B (its tables inside too) "
+        "or C (the tables stay in the bundle); the size the saved record declares is used"
+    ),
 )
 @click.option(
     "--backend",
@@ -210,7 +224,7 @@ def run(
     "--to",
     default=None,
     metavar="TRACKER",
-    help="publish the completed export through a configured tracker",
+    help="also send the finished export to a tracker (file, mlflow or wandb) set up on this machine",
 )
 @_shared.common
 @_shared.verb("export", normalise=read_kind)

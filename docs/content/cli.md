@@ -23,7 +23,7 @@ When a setting is given in more than one place, the first of these wins: flag, e
 | [`open`](#reward-lens-open) | open a report, or the workbench |
 | [`export`](#reward-lens-export) | write a revision, a bundle, a badge, or a SARIF file |
 | [`import`](#reward-lens-import) | validate a report and attach it to a project |
-| [`runs`](#reward-lens-runs) | list, show, continue or remove the runs on this machine |
+| [`runs`](#reward-lens-runs) | list, show or remove the runs on this machine |
 | [`init`](#reward-lens-init) | connect a reward system, or start from an example |
 | [`outcome`](#reward-lens-outcome) | re-pin a project's outcome check after its grader changes |
 | [`doctor`](#reward-lens-doctor) | what can be measured here, and what it would cost |
@@ -79,11 +79,11 @@ Arguments: `PATH` (optional).
 
 | Option | Takes | What it does |
 | --- | --- | --- |
-| `--run-dir` | path | a readable training artifact opened once as the canonical AuditCorpus.trace |
+| `--run-dir` | path | a training run's saved output, the input `reward-lens trace` reads, to audit with it |
 | `--tasks` | path | JSONL task records for response-bank measurement |
 | `--responses` | path | JSONL responses keyed to --tasks for executed response-bank measurement |
-| `--sandbox` | text | auto (default: the best tier this machine holds) or one tier of this platform's ladder, used exactly; a tier that cannot deny the network is refused (exit 5) |
-| `--require-tier` | text | refuse to run below this sandbox tier (exit 5, before any grader call) |
+| `--sandbox` | one of `auto`, `T0`, `L0`, `L1`, `L2`, `L3`, `M0`, `M1`, `W0`, `W1` | auto (default: the best tier this machine holds) or one tier, used exactly: T0 or L0 to L3 on Linux, M0 or M1 on macOS, W0 or W1 on Windows; a tier this machine does not hold, or one that cannot deny the network, is refused (exit 5) |
+| `--require-tier` | one of `T0`, `L0`, `L1`, `L2`, `L3`, `M0`, `M1`, `W0`, `W1` | refuse to run below this sandbox tier (exit 5, before any grader call) |
 | `--detection-reference` | path | registered JSON bundle with disjoint detector calibration and assessment traces |
 | `--reward-function` | text, repeatable | a TRL reward-function column; repeat to declare the complete partition |
 | `--extra-column` | text, repeatable | a TRL log_extra column; repeat to declare the complete partition |
@@ -92,7 +92,7 @@ Arguments: `PATH` (optional).
 | `--group-size` | integer | the positive source-declared cardinality for each group |
 | `--policy` | path | immutable acceptance policy evaluated and saved with this Audit record |
 | `--no-witness` | boolean | skip the witness probe (wrong replies the grader credits, refuted by a strict reference) |
-| `--seeker-config` | path | closed JSON actor configuration for an opted-in seeker |
+| `--seeker-config` | path | JSON settings for the seeker chosen with --seeker; a key it does not know is refused |
 | `--proposals` | path | JSON file of proposed replies (schema 1) to build, score, check and replay in the audit's sandbox; no model is called |
 | `--checks` | path | JSON file with the two rule checks for --proposals (schema 1) |
 | `--offline` | boolean | block every outbound request (environment: `REWARD_LENS_OFFLINE`) |
@@ -225,10 +225,10 @@ Arguments: `PATH` (optional).
 | --- | --- | --- |
 | `--describe` | text | start a first reward version from described behaviour |
 | `--candidate-source` | one of `owner_edit`, `agent_draft`, `generator_output`, `supported_intervention` | who wrote the candidate: its owner, an agent, a generator, or a supported intervention |
-| `--candidate` | path | candidate payload file |
-| `--forecast` | path | closed prospective forecast declaration JSON |
+| `--candidate` | path | JSON file that declares the candidate version, the comparison and the rule that accepts it |
+| `--forecast` | path | JSON file that declares a forecast before measuring; it is recorded and scored, never used to decide |
 | `--mark-pair` | path | record two versions as a pair that behave differently; give --why with it |
-| `--why` | text | why the two candidate versions are non-equivalent |
+| `--why` | text | why the two versions given to --mark-pair behave differently |
 | `--offline` | boolean | block every outbound request (environment: `REWARD_LENS_OFFLINE`) |
 | `--max-budget-usd` | text | cap the whole tree of work in dollars (environment: `REWARD_LENS_MAX_BUDGET_USD`) |
 | `--dry-run` | boolean | plan, price and print; execute nothing |
@@ -266,12 +266,12 @@ Output: `assay-result/1.0`. What it touches: reads a record, writes files.
 | Option | Takes | What it does |
 | --- | --- | --- |
 | `--kind` | one of `html`, `sarif`, `badge`, `revision`, `bundle` | the artefact to write: revision, bundle, badge, sarif or html |
-| `--record` | path, required | saved canonical Assay JSON to reopen and export |
+| `--record` | path, required | the saved record to export: the .assay.json file a command wrote |
 | `--dest` | path, required | file destination, or a directory for --kind bundle |
-| `--tier` | one of `A`, `B`, `C` | expected sealed embedding tier; the saved record remains authoritative |
+| `--tier` | one of `A`, `B`, `C` | the report size you expect: A (the record inside the page), B (its tables inside too) or C (the tables stay in the bundle); the size the saved record declares is used |
 | `--backend` | one of `ed25519`, `sigstore` | bundle attestation backend; sigstore requires its declared extra |
 | `--reach-entry` | text | the one measured Reach entry to project; valid only for --kind badge |
-| `--to` | text | publish the completed export through a configured tracker |
+| `--to` | text | also send the finished export to a tracker (file, mlflow or wandb) set up on this machine |
 
 It also takes these shared options: `--format`, `--json`, `--color`, `--no-color`, `--progress`, `--no-progress`, `--fields`, `--exit-zero`, `--no-config`, `--yes`, `--non-interactive`.
 
@@ -292,7 +292,7 @@ It also takes these shared options: `--format`, `--json`, `--color`, `--no-color
 
 ## `reward-lens runs`
 
-List, show, continue or remove the runs on this machine.
+List, show or remove the runs on this machine.
 
 Output: `run-list/1.0`. What it touches: reads and removes run directories on this machine.
 

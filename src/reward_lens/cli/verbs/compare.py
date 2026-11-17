@@ -90,7 +90,15 @@ def run(*, out, **opts) -> int:
 _PATH = click.Path(path_type=Path)
 
 
-@click.command("compare", short_help=registry.SUMMARIES["compare"], epilog=_shared.EPILOG)
+@click.command(
+    "compare",
+    short_help=registry.SUMMARIES["compare"],
+    epilog=_shared.epilog_with_examples(
+        "reward-lens init --example countdown ./countdown",
+        "reward-lens compare before-fix fixed --rung 1 --bank ./countdown/bank.jsonl "
+        "--project ./countdown",
+    ),
+)
 @click.argument("baseline", required=False)
 @click.argument("candidate", required=False)
 @click.option(

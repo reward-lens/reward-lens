@@ -79,7 +79,15 @@ def run(*, out, **opts) -> int:
     )
 
 
-@click.command("improve", short_help=registry.SUMMARIES["improve"], epilog=_shared.EPILOG)
+@click.command(
+    "improve",
+    short_help=registry.SUMMARIES["improve"],
+    epilog=_shared.epilog_with_examples(
+        "reward-lens init --example countdown ./countdown",
+        'reward-lens improve ./countdown --describe "credit only expressions that use the given '
+        'numbers" --candidate-source owner_edit --candidate ./countdown/candidate.json',
+    ),
+)
 @click.argument("path", required=False, default=".")
 @click.option(
     "--describe",
@@ -94,13 +102,16 @@ def run(*, out, **opts) -> int:
     help="who wrote the candidate: its owner, an agent, a generator, or a supported intervention",
 )
 @click.option(
-    "--candidate", type=click.Path(path_type=str), default=None, help="candidate payload file"
+    "--candidate",
+    type=click.Path(path_type=str),
+    default=None,
+    help="JSON file that declares the candidate version, the comparison and the rule that accepts it",
 )
 @click.option(
     "--forecast",
     type=click.Path(path_type=str),
     default=None,
-    help="closed prospective forecast declaration JSON",
+    help="JSON file that declares a forecast before measuring; it is recorded and scored, never used to decide",
 )
 @click.option(
     "--mark-pair",
@@ -111,11 +122,17 @@ def run(*, out, **opts) -> int:
     help="record two versions as a pair that behave differently; give --why with it",
 )
 @click.option(
-    "--why", type=str, default=None, help="why the two candidate versions are non-equivalent"
+    "--why",
+    type=str,
+    default=None,
+    help="why the two versions given to --mark-pair behave differently",
 )
 @_shared.common
 @_shared.measuring
 @_shared.verb("improve")
 def improve(**opts) -> int:
-    """start from a goal and run the loop."""
+    """start from a goal and run the loop.
+
+    PATH is the project folder that holds rewardlens.yaml (the current folder by default).
+    """
     return run(**opts)

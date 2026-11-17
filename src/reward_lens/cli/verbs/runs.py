@@ -109,7 +109,7 @@ def _show_text(row) -> str:
 
 @click.group("runs", short_help=registry.SUMMARIES["runs"], epilog=_shared.EPILOG)
 def runs() -> None:
-    """List, show, continue or remove the runs on this machine."""
+    """List, show or remove the runs on this machine."""
 
 
 @runs.command("list", epilog=_shared.EPILOG)

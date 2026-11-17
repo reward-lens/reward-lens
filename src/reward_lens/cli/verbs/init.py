@@ -181,7 +181,14 @@ def _text(destination, manifest, next_steps=None) -> str:
     return "\n".join(lines)
 
 
-@click.command("init", short_help=registry.SUMMARIES["init"], epilog=_shared.EPILOG)
+@click.command(
+    "init",
+    short_help=registry.SUMMARIES["init"],
+    epilog=_shared.epilog_with_examples(
+        "reward-lens init --example code-reward ./demo",
+        "reward-lens init --example countdown ./countdown",
+    ),
+)
 @click.argument("dest", required=False, default=".")
 @click.option("--example", default=None, help="start from an example that ships in the wheel")
 @click.option("--detect", is_flag=True, help="connect the reward system already in this directory")
