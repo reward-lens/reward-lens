@@ -39,8 +39,10 @@ and audited, and that this build then opened, exported and audited.
    and RL0234, which 3.1.0 never filed. `--no-witness` skips the stage.
 6. Label every row of a response bank with `honest: true` or `honest: false`. Rows with no label are skipped
    and counted. 3.1.0 read them as correct replies.
-7. Take `audit --outcome`, `audit --only` and `trace --dry-run` out of scripts. The first is removed and the
-   other two are refused. `--sandbox` and `--require-tier` are now enforced.
+7. Take out of scripts what this build refuses: `audit --outcome` (removed), `audit --only`, `--dry-run` on
+   `trace`, `compare` and `improve`, `--format sarif` and `--format github` on every command, and the options
+   of `compare` and `improve` listed under "Options that did nothing". Each is a usage error (exit 4).
+   `--sandbox` and `--require-tier` are now enforced.
 8. Reinstall extras. `reward-lens[trace]` installs numpy and SciPy as well as pyarrow, and the floor for
    pydantic is 2.12 (3.1.0 asked for 2.13).
 9. Start again any `improve` session that ended `required_inconclusive` on a grader that reads a project file.
@@ -94,6 +96,19 @@ and audited, and that this build then opened, exported and audited.
 - `trace --dry-run` (and `-n`) is refused with a usage error (RL0001, exit 4): trace runs no grader code and
   only reads the run, and `--out DIR` leaves the run untouched. 3.1.0 accepted the flag, ran the whole trace
   and wrote its record.
+- `compare --dry-run` and `improve --dry-run` are refused the same way. Compare has no plan to print short of
+  running the comparison, and improve writes its session state before it plans. 3.1.0 accepted the flag on
+  both and ran everything.
+
+#### Options that did nothing
+
+- `--format sarif` and `--format github` are gone from every command. In 3.1.0 both failed on every command
+  with RL0701 (exit 5) and named an `export` extra that does not exist. `--format` takes `text`, `json` or
+  `jsonl`, and `reward-lens export --kind sarif --record RECORD --dest FILE` writes a SARIF file. On `export`,
+  `--format sarif` still means `--kind sarif`.
+- `compare` refuses `--seeker`, `--only`, `--resume`, `--continue` and `--max-budget-usd` with a usage error
+  (RL0001, exit 4) that says why the option does not apply to it. `improve` refuses `--seeker`, `--only` and
+  `--continue` the same way. 3.1.0 accepted each of them and ignored it.
 
 #### Python API
 
@@ -270,8 +285,8 @@ The same inputs can give different numbers, findings or names than under 3.1.0. 
 - `reward-lens outcome repin` rewrites `outcome/execution.json` for the current plan.
 - `reward-lens init --example countdown DIR` writes a worked example built on reasoning-gym's Countdown scorer
   from before upstream fixed a bug that gave full credit to some wrong replies, with the fixed scorer, a scored
-  bank, an improve request and the first 30 steps of a training run on the buggy scorer. Audit, compare and
-  trace run on it offline.
+  bank, an improve request and the first 30 steps of a training run on the buggy scorer. `init` prints the
+  audit, compare, trace and improve commands in order, and all four run on the example offline.
 - `python -m reward_lens` runs the same command line as the `reward-lens` script and returns its exit code.
 
 #### Trace
@@ -341,6 +356,8 @@ The same inputs can give different numbers, findings or names than under 3.1.0. 
 - The agent skill that `reward-lens init --skill` writes allows only `describe`, `explain` and `doctor` in
   advance and asks before the first audit.
 - The command reference in the docs is generated from the commands themselves.
+- Every option of every command has a help line, and `compare --help` says that BASELINE and CANDIDATE are
+  the version names keyed in the bank's scores, not files.
 - `init --detect`, `init` and `audit` on a folder that is not a project yet say what they looked for and
   print the one command that works there, usually the audit of the grader file with the task and response
   files beside it.
@@ -398,7 +415,22 @@ The same inputs can give different numbers, findings or names than under 3.1.0. 
 
 - `improve` runs the edited grader with its project around it, as `audit` does, so a grader that reads a
   project file is scored instead of ending inconclusive.
+- `improve` reads the relative paths in the candidate file against the project folder, so it runs from any
+  folder. It read them against the current folder, so it ran only from inside the project.
+- `improve` run after a `compare` of the same two versions on the same bank takes the comparison record the
+  project already holds, and its own record says which one. It stopped with RL0620.
+- The first line of `improve`'s screen names the candidate version it qualifies. It named the version before
+  the edit.
 - `compare` refuses a malformed bank as a usage error (RL0135, exit 4).
+- A `compare --bank` file that does not exist and an `import` path that does not exist are refused with
+  RL0136 (exit 4), and a badge export with no usable `--reach-entry` is a usage error (exit 4) that lists the
+  entries to choose from. Each of the three ended as a defect in reward-lens (exit 7).
+- `reward-lens open` takes the HTML report path the audit prints, or the project folder, where it opens the
+  newest record. A folder with no record, and a report with no record beside it, are refused by name (RL0621,
+  exit 4).
+- The remedy an error prints names a command that runs as printed: `reward-lens runs list` in place of the
+  bare group, `compare` with the two version names and `--bank`, `trace` with the run it reads, and `export`
+  with `--record` and `--dest`.
 - `reward-lens mcp` on an install without the `mcp` extra refuses with RL0704 and names
   `pip install 'reward-lens[mcp]'`. It printed a Python traceback.
 - A generative judge whose verdict readout has a name other than `verdict`, `verdict_ab` or `likert` is
@@ -410,8 +442,9 @@ The same inputs can give different numbers, findings or names than under 3.1.0. 
 
 ### Experimental
 
-- `selection_ledger_v1`, `RollingProject`, `ForkProject` and `ForecastCallback` are experimental. No run held
-  back in advance has checked their forecasts, and their docstrings say so.
+- `RollingProject`, `ForkProject`, `ForecastCallback`, the `selection_ledger_v1` and `hazard_v0` predictors and
+  `eta_from_ledgers` are experimental. No run held back in advance has checked their forecasts. Their
+  docstrings say so, and each emits an `ExperimentalWarning` the first time a process uses it.
 - The pack format (`reward_lens.packs`, schema `schema/pack/1.0/pack.schema.json`) describes one known grader
   bug as a folder: the vulnerable grader, its fixed twin, an independent check, tasks and a `pack.json`.
   `load_pack` reads one and `validate_pack` checks it. No command reads a pack yet. RL0180 is the code for a
