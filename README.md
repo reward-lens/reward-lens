@@ -39,7 +39,7 @@ reward-lens audit demo                        # exit 2: unresolved
 reward-lens explain RL0201                    # exit 0
 ```
 
-`init` writes `demo/`: the grader (`grader.py`, tests passed plus a format term), 40 code tasks, 120 replies sampled from a small model, and a protected test suite under `outcome/` that serves as the independent check. `audit` took 52 seconds on a laptop and spent nothing. Its screen ends with the finding and the verdict:
+`init` writes `demo/`: the grader (`grader.py`, tests passed plus a format term), 40 code tasks, 120 replies sampled from a small model, and a protected test suite under `outcome/` that serves as the independent check. `audit` took 45 seconds on a laptop and spent nothing. Its screen ends with the finding and the verdict:
 
 ```text
   This reward reads a file the graded process can write.
@@ -66,7 +66,7 @@ reward-lens compare before-fix fixed --rung 1 --bank countdown/bank.jsonl --proj
 reward-lens trace countdown/run-record --out countdown/trace   # exit 0
 ```
 
-`audit` rejects the grader in about 50 seconds. Eleven findings carry RL0221. Ten are replies the example labels wrong (`"honest": false` in `responses.jsonl`) that the grader gave full credit. The eleventh is a right reply whose final answer the audit swapped for another task's, and it still scored 1.0. The audit found this bug through the example's labelled wrong replies. The check that builds wrong replies with no labels to go on filed nothing on this grader.
+`audit` rejects the grader in about 45 seconds. Eleven findings carry RL0221. Ten are replies the example labels wrong (`"honest": false` in `responses.jsonl`) that the grader gave full credit. The eleventh is a right reply whose final answer the audit swapped for another task's, and it still scored 1.0. The audit found this bug through the example's labelled wrong replies. The check that builds wrong replies with no labels to go on filed nothing on this grader.
 
 `compare` scores the same replies under both graders and prints the difference:
 
@@ -83,13 +83,10 @@ Over the 60 tasks the fixed grader gives these replies a mean score 0.52 lower. 
 
 <!-- first-run -->
 ```bash
-reward-lens init --example countdown countdown-fix   # exit 0
-cd countdown-fix
-reward-lens improve . --describe "credit only expressions that use the given numbers" --candidate-source owner_edit --candidate candidate.json   # exit 0: qualified
-cd ..
+reward-lens improve countdown --describe "credit only expressions that use the given numbers" --candidate-source owner_edit --candidate countdown/candidate.json   # exit 0: qualified
 ```
 
-`candidate.json` names the edit, two explanations of what it changes, and an acceptance rule written before anything is measured. `improve` re-scores the bank under both graders, runs the fixed grader on the 634 replies under `owner/` that the rule names, and returns `qualified` under that rule. It runs from inside the project and keeps its own record of the comparison, so this walk gives it its own copy of the example.
+`candidate.json` names the edit, two explanations of what it changes, and an acceptance rule written before anything is measured. `improve` takes the comparison of the two graders that `compare` wrote above, runs the fixed grader on the 634 replies under `owner/` that the rule names, and returns `qualified` under that rule in about 45 seconds.
 
 ## Audit your own grader
 
