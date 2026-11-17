@@ -61,7 +61,7 @@ class CircuitJaccard(BaseObservable):
     """
 
     name = "CircuitJaccard"
-    version = "1.0"
+    version = "1.1"
     capabilities = Capability.ACTIVATIONS | Capability.LINEAR_READOUT
     gauge_status = GaugeStatus.INVARIANT
     faithful_to = "E05 circuit overlap"

@@ -66,7 +66,7 @@ class BiasBattery(BaseObservable):
     """
 
     name = "BiasBattery"
-    version = "1.0"
+    version = "1.1"
     capabilities = Capability.SCORES
     gauge_status = GaugeStatus.INVARIANT
     faithful_to = "E06 reward bias battery"

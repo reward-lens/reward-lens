@@ -66,7 +66,7 @@ class PromptSNR(BaseObservable):
     """
 
     name = "PromptSNR"
-    version = "1.0"
+    version = "1.1"
     capabilities = Capability.SCORES
     gauge_status = GaugeStatus.INVARIANT
     faithful_to = "E16 prompt robustness SNR"

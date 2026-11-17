@@ -681,3 +681,18 @@ def test_a_bf16_attribution_carries_a_precision_caveat_and_is_not_refused() -> N
     payload = mb.run(DirectLinearAttribution(), _pair_context(sig)).value
     assert payload["model_dtype"] == "bfloat16"
     assert "bfloat16" in payload["precision_caveat"]
+
+
+def test_the_instruments_that_run_the_model_carry_the_method_version_after_the_bos_change():
+    """3.2.0 changed how a chat-templated item reaches the model (one BOS token, not two).
+
+    Every instrument that runs the model on such items measures something else now, so its
+    method version moved to 1.1 and a stored 1.0 reading is not pooled with a new one. The two
+    that read only the weights give the same numbers and keep 1.0.
+    """
+    moved = (
+        BiasBattery, CircuitJaccard, ConceptDoseResponse, ConflictMatrix, PatchGrid, PathEffect,
+        PromptSNR,
+    )  # fmt: skip
+    assert {cls.name: cls.version for cls in moved} == {cls.name: "1.1" for cls in moved}
+    assert FeatureRewardAlignment.version == MultiObjectiveGeometry.version == "1.0"

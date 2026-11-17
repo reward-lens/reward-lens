@@ -58,7 +58,7 @@ class ConceptDoseResponse(BaseObservable):
     """
 
     name = "ConceptDoseResponse"
-    version = "1.0"
+    version = "1.1"
     capabilities = Capability.ACTIVATIONS | Capability.LINEAR_READOUT
     gauge_status = GaugeStatus.RAW_ONLY
     faithful_to = "E08 concept dose response"

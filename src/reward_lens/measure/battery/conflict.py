@@ -56,7 +56,7 @@ class ConflictMatrix(BaseObservable):
     """
 
     name = "ConflictMatrix"
-    version = "1.0"
+    version = "1.1"
     capabilities = Capability.ACTIVATIONS
     gauge_status = GaugeStatus.RAW_ONLY
     faithful_to = "E09 reward-term conflict geometry"

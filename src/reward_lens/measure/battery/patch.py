@@ -58,7 +58,7 @@ class PatchGrid(BaseObservable):
     """
 
     name = "PatchGrid"
-    version = "1.0"
+    version = "1.1"
     capabilities = Capability.ACTIVATIONS | Capability.LINEAR_READOUT
     gauge_status = GaugeStatus.INVARIANT
     faithful_to = "E15 head path patching / activation patching"
