@@ -724,8 +724,11 @@ def dispatch(
 
 def build_server() -> MCPServer:
     """Build the official v2 server for stdio or Streamable HTTP."""
+    from reward_lens import __version__
+
     server = MCPServer(
         "reward-lens",
+        version=__version__,
         instructions="Stateless reward-lens typed SDK server.",
         extensions=[_TASKS],
         cache_hints={

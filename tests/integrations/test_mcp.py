@@ -22,6 +22,14 @@ def test_server_is_the_v2_sdk_server_and_exposes_discovery() -> None:
     assert dispatch(server, "server/discover", {}).supported_versions == ["2026-07-28"]
 
 
+def test_server_reports_the_package_version() -> None:
+    from reward_lens import __version__
+
+    server = build_server()
+    assert server.version == __version__
+    assert server._lowlevel_server.server_info_stamp["version"] == __version__
+
+
 def test_sdk_stdio_subprocess_lists_tools_after_discovery(tmp_path: Path) -> None:
     """Exercise discovery, typed calls, task polling, and cancellation over real stdio."""
     fixture = tmp_path / "plain_grader.py"
