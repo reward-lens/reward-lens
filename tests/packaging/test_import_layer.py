@@ -50,6 +50,23 @@ def test_module_imports_on_the_base_closure(clean_python: Path, module: str) -> 
     )
 
 
+def test_the_package_docstring_claims_only_what_the_base_closure_imports(
+    clean_python: Path,
+) -> None:
+    """The root docstring says which imports work on a base install; hold it to the closure."""
+    import reward_lens
+
+    doc = " ".join((reward_lens.__doc__ or "").split())
+    assert "``import reward_lens`` and ``import reward_lens.core`` work on a base install" in doc
+    for module in ("reward_lens", "reward_lens.core"):
+        probe = import_probe(clean_python, module)
+        assert probe["returncode"] == 0, probe["stderr"]
+        assert probe["present"] == [], probe["present"]
+    stats = import_probe(clean_python, "reward_lens.stats")
+    assert stats["returncode"] != 0 and "numpy" in stats["stderr"], stats["stderr"]
+    assert "``import reward_lens.stats`` needs numpy and scipy" in doc
+
+
 @pytest.mark.parametrize("module", BASE_IMPORTS)
 def test_module_pulls_nothing_numeric(clean_python: Path, module: str) -> None:
     result = import_probe(clean_python, module)

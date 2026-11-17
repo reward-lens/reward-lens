@@ -13,9 +13,10 @@ The second layer is the measurement and research subpackages listed below. Most 
 optional extra.
 
 Import discipline: this top-level module imports nothing. ``import reward_lens`` and
-``import reward_lens.core`` and ``import reward_lens.stats`` pull nothing heavier than numpy, so
-that layer is usable without torch, and a test asserts that in a fresh subprocess rather than
-trusting it. Anything that touches models is imported directly from its subsystem
+``import reward_lens.core`` work on a base install and pull nothing numeric.
+``import reward_lens.stats`` needs numpy and scipy, which the ``trace`` and ``white-box`` extras
+bring, and it pulls no torch. Tests assert both in fresh subprocesses rather than trusting them.
+Anything that touches models is imported directly from its subsystem
 (``from reward_lens.signals import load_signal``), which is where the white-box extra is required.
 """
 
@@ -36,8 +37,9 @@ __version__ = "3.2.0"
 #: every subpackage named here, and nine of them call ``require_extra("white-box")`` at module
 #: scope while ``verifier`` calls ``require_extra("verifier")``. On a base install that star import
 #: raises ``ExtraRequiredError`` naming the extra, where before it bound three names and returned.
-#: The guarantee that matters is untouched: ``import reward_lens``, ``import reward_lens.core`` and
-#: ``import reward_lens.stats`` still work on a base install and still pull no torch.
+#: The guarantee that matters is untouched: ``import reward_lens`` and ``import reward_lens.core``
+#: still work on a base install, and ``import reward_lens.stats``, which needs numpy and scipy,
+#: still pulls no torch.
 #:
 #: Three subpackages are on disk and deliberately absent from this list.
 #:
