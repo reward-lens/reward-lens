@@ -48,7 +48,7 @@ There is no recall suite yet: no set of vulnerable and fixed grader pairs that p
 | Run on real inputs, with a test | Both bundled examples, `code-reward` and `countdown`, from `init --example` to the verdict (`tests/product/test_audit.py`, `tests/examples/test_countdown.py`). The `countdown` grader is the scorer of reasoning-gym's Countdown task as it stood before its fix of 5 March 2025. The audit rejects it through the example's own labelled wrong replies. Its search for wrong replies did not find the bug alone. |
 | Experimental | `--proposals`. Replies proposed by a model were last scored on an earlier build. That path was not measured again on 3.2.0, and its findings never change the verdict. |
 | Run on fixtures only | Graders that are not Python code. `reward-lens doctor` lists a judge model, a neural reward model, a remote grader and an OpenEnv environment as adapters, each run on a local fixture and marked "live unverified". |
-| Known wrong | On the `code-reward` example the text screen's summary ends with "the executed witness is not in this build" although that stage ran. |
+| Known wrong | On the `code-reward` example the text screen's summary ends with "the executed witness is not in this build" although that stage ran. `reward-lens init --detect` writes a `rewardlens.yaml` that `reward-lens audit .` refuses (`reward.entry is missing`), with the prompt and reference fields taken from the order of the task's keys. When no row of the response bank has an `honest` label, the screen prints no `Labels` line and the soundness panel shows a tick with nothing measured. |
 
 An OpenEnv project gets only the OpenEnv step measured. Soundness, exploits and the search for wrong replies need a Python grader entry for the same reward.
 
