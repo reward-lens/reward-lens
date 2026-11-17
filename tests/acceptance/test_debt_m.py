@@ -497,7 +497,11 @@ _BASELINE_AFTER = 166
 #: measurements, so labelling them illustrative would launder them; they sit in the baseline,
 #: keyed on their sentences, until one is bound and its line deleted.
 _BASELINE_COMMAND_PAGES = 10
-_BASELINE_NOW = _BASELINE_AFTER + _BASELINE_COMMAND_PAGES
+
+#: The getting-started page became the README's first run in 3.2.0. The GPU example it replaced
+#: was never run for that release, and the four baseline lines keyed on its sentences left with it.
+_BASELINE_GETTING_STARTED = 4
+_BASELINE_NOW = _BASELINE_AFTER + _BASELINE_COMMAND_PAGES - _BASELINE_GETTING_STARTED
 
 
 def test_the_baseline_shrank_by_twenty_and_every_line_it_lost_was_a_release_name():

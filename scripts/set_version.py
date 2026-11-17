@@ -91,6 +91,7 @@ LOCKFILE = "frontend/package-lock.json"
 PIN_PLACES: tuple[Place, ...] = (
     Place("action.yml", 'uvx "reward-lens=={version}"', 1),
     Place("README.md", "{version}", 9),
+    Place("docs/content/getting-started/index.md", "{version}", 1),
     Place("docs/content/getting-started/install.md", "{version}", 3),
     Place("docs/compatibility.md", "{version}", 8),
 )
