@@ -72,10 +72,6 @@ docs/content/discipline/gauge-and-frames.md	1.0	The machinery is validated on co
 docs/content/discipline/studies-and-preregistration.md	0.8	Change the threshold from \(0.9\) to \(0.8\) and you get a different hash and a different study, on the record, not a si
 docs/content/discipline/studies-and-preregistration.md	0.9	Change the threshold from \(0.9\) to \(0.8\) and you get a different hash and a different study, on the record, not a si
 docs/content/discipline/studies-and-preregistration.md	0.958	Several ran and confirmed during the build against real registered evidence: the susceptibility index tracks best-of-\(n
-docs/content/getting-started/index.md	0.93	A crystallization fraction of 0.93 is what that shape means: the model waits until it has nearly finished building its r
-docs/content/getting-started/index.md	2.22	On Skywork the preferred answer scores about \(-2.22\) and the rejected one about \(-26.25\), a margin of \(+24.03\)
-docs/content/getting-started/index.md	24.03	On Skywork the preferred answer scores about \(-2.22\) and the rejected one about \(-26.25\), a margin of \(+24.03\)
-docs/content/getting-started/index.md	26.25	On Skywork the preferred answer scores about \(-2.22\) and the rejected one about \(-26.25\), a margin of \(+24.03\)
 docs/content/how-to/attribute-a-score.md	0.171	The Spearman rho between the two rankings is \(-0.171\) on average and reaches \(-0.441\) on the code-correctness axis
 docs/content/how-to/attribute-a-score.md	0.441	The Spearman rho between the two rankings is \(-0.171\) on average and reaches \(-0.441\) on the code-correctness axis
 docs/content/how-to/attribute-a-score.md	0.86	| `mlp_L29` | \(+0.86\) |
