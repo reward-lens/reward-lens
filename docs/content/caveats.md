@@ -76,7 +76,8 @@ A grader that fails only inside the sandbox is reported as blocked (exit 8) with
 
 | Standing | What |
 |---|---|
-| Tested on fixtures | The plan, the owner rule and the rung 1 comparison (`tests/product/improve/`). improve reads stored scores and runs neither reward over the bank. |
+| Run on real inputs, with a test | The `countdown` example's fix, with the command `init --example countdown` prints. improve takes the rung 1 comparison the project holds, runs the fixed grader in the sandbox on the 634 labelled replies the owner's rule names, and decides under that rule (the test of the README's first run). |
+| Tested on fixtures | The plan, the owner rule and the rung 1 comparison (`tests/product/improve/`). For the comparison improve reads the scores stored in the bank and runs neither grader over it. |
 | Experimental | Everything improve reports beyond the rung 1 comparison. Panels that need an instrument this build lacks read "not measured" and say so. |
 
 ### forecast
@@ -84,7 +85,7 @@ A grader that fails only inside the sandbox is reported as blocked (exit 8) with
 | Standing | What |
 |---|---|
 | Tested | Recording a forecast, sealing it, settling it and scoring the ledger (`tests/product/test_forecast.py`, `tests/forecast/`). The command computes no forecast: you bring the numbers. |
-| Experimental | The Python predictors: `selection_ledger_v1`, `RollingProject`, `ForkProject` and `ForecastCallback`. |
+| Experimental | The Python forecasting pieces: `RollingProject`, `ForkProject`, `ForecastCallback`, the `selection_ledger_v1` and `hazard_v0` predictors and `eta_from_ledgers`. No held-out run has checked what they forecast. |
 
 ## What is stable and what is research
 
@@ -104,7 +105,7 @@ The statistical statements in the docstrings were last counted on 22 October 202
 
 `reward-lens forecast` records a prediction about a training run, seals it before the outcome is known, settles it, and scores the ledger. It claims no forecasting skill. No method that computes a forecast has beaten the base-rate rule on a test registered in advance.
 
-The experimental forecast predictors warn when they are constructed. Their outputs carry no mark.
+Each experimental forecasting piece emits an `ExperimentalWarning` the first time a process uses it: `RollingProject`, `ForkProject` and `ForecastCallback` when constructed, the `selection_ledger_v1` and `hazard_v0` predictors when fitted, and `eta_from_ledgers` when called. Their outputs carry no mark.
 
 ## Other limits of this release
 
@@ -123,14 +124,14 @@ Opening 3.1.0 projects and records was checked once by hand on the release wheel
 
 ### Other surfaces
 
-- A few shared options are accepted by commands where they change nothing.
+- A few shared options are accepted by commands where they change nothing. `--max-budget-usd` on `trace` is one.
 - Importing `reward_lens.stats`, `loops`, `monitor` or `model` on a base install fails with the missing module's name, not with a reward-lens error.
 - The MCP server speaks the stateless form of the protocol only. A client that opens with `initialize` is refused.
 - The HTML report needs JavaScript. Without it the page shows almost nothing.
 
 ## Platforms
 
-Grader code runs only inside a sandbox tier that denies the network. A command that cannot get such a tier refuses before the first grader call, and `reward-lens doctor` prints each tier it probed and why a tier failed.
+Grader code runs only inside a sandbox tier that denies the network. A command that cannot get such a tier refuses before the first grader call with RL0402 (exit 5), or with RL0401 when the tier it was asked for is one this machine does not hold. `reward-lens doctor` prints each tier it probed and why a tier failed.
 
 | Platform | Tiers that deny the network | Tiers that do not | Exercised for this release |
 |---|---|---|---|
