@@ -153,6 +153,7 @@ The same inputs can give different numbers, findings or names than under 3.1.0. 
 | `trace.composition` checks | new | 2.0.0 | advantage replay, loss rebuild, applied weights |
 | `DirectLinearAttribution` | 1.0 | 1.3 | final norm and sublayer norms applied, unsound results refused |
 | `LensCrystallization` | 1.0 | 1.2 | divided by the final norm's scale, unsound results refused |
+| `BiasBattery`, `CircuitJaccard`, `ConceptDoseResponse`, `ConflictMatrix`, `PatchGrid`, `PathEffect`, `PromptSNR` | 1.0 | 1.1 | one BOS token on chat-templated inputs |
 | signal and policy observations | 1 | 2 | one BOS token on chat-templated inputs |
 
 #### Audit
@@ -236,6 +237,9 @@ The same inputs can give different numbers, findings or names than under 3.1.0. 
 - Chat-templated inputs no longer carry a second BOS token. Scores, judge verdict logits, attribution and lens
   contributions and policy log-probabilities change for models whose tokenizer adds BOS and whose template
   writes it (Llama 3.x, Gemma, Mistral-style). Qwen models are unchanged.
+- `BiasBattery`, `CircuitJaccard`, `ConceptDoseResponse`, `ConflictMatrix`, `PatchGrid`, `PathEffect` and
+  `PromptSNR` run the model on chat-templated items, so they stamp method version 1.1. A 1.1 reading can
+  differ from a 1.0 reading of the same input, and the two are not to be pooled.
 - `DirectLinearAttribution` (1.3) folds in the final norm on every model that has one and applies the norms
   that Gemma2, Gemma3 and OLMo2 put between a sublayer's output and the residual, reported as `sublayer_norms`.
   `LensCrystallization` (1.2) divides lens points by each item's final-norm scale. Every stored attribution and
@@ -442,6 +446,8 @@ The same inputs can give different numbers, findings or names than under 3.1.0. 
   byte-level tokenizer.
 - `reward_lens.packs.format.SCHEMA_PATH` names the schema file the install reads. In an installed wheel it
   pointed at a path outside the package.
+- The package docstring no longer says that `import reward_lens.stats` works on a base install. It needs
+  numpy and SciPy, which the `trace` and `white-box` extras bring.
 - A generative judge whose verdict readout has a name other than `verdict`, `verdict_ab` or `likert` is
   validated against its own tokens instead of being recorded as unvalidated with confidence 0.
 - `uncertainty_for_tasks` and `uncertainty_for_weighted_tasks` honour `level`. 3.1.0 returned a 95% interval
