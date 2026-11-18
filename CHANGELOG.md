@@ -41,7 +41,7 @@ and audited, and that this build then opened, exported and audited.
    and counted. 3.1.0 read them as correct replies.
 7. Take out of scripts what this build refuses: `audit --outcome` (removed), `audit --only`, `--dry-run` on
    `trace`, `compare` and `improve`, `--format sarif` and `--format github` on every command, and the options
-   of `compare` and `improve` listed under "Options that did nothing". Each is a usage error (exit 4).
+   of `trace`, `compare` and `improve` listed under "Options that did nothing". Each is a usage error (exit 4).
    `--sandbox` and `--require-tier` are now enforced.
 8. Reinstall extras. `reward-lens[trace]` installs numpy and SciPy as well as pyarrow, and the floor for
    pydantic is 2.12 (3.1.0 asked for 2.13).
@@ -106,9 +106,10 @@ and audited, and that this build then opened, exported and audited.
   with RL0701 (exit 5) and named an `export` extra that does not exist. `--format` takes `text`, `json` or
   `jsonl`, and `reward-lens export --kind sarif --record RECORD --dest FILE` writes a SARIF file. On `export`,
   `--format sarif` still means `--kind sarif`.
-- `compare` refuses `--seeker`, `--only`, `--resume`, `--continue` and `--max-budget-usd` with a usage error
-  (RL0001, exit 4) that says why the option does not apply to it. `improve` refuses `--seeker`, `--only` and
-  `--continue` the same way. 3.1.0 accepted each of them and ignored it.
+- `trace` refuses `--seeker`, `--only`, `--resume` and `--continue`. `compare` refuses the same four and
+  `--max-budget-usd`, and `improve` refuses `--seeker`, `--only` and `--continue`. Each is a usage error
+  (RL0001, exit 4) that says why the command does not take the option: trace, for one, runs no exploit search
+  and reads the whole run afresh every time. 3.1.0 accepted each of them, though the command had no use for it.
 
 #### Python API
 
@@ -433,6 +434,11 @@ The same inputs can give different numbers, findings or names than under 3.1.0. 
   with `--record` and `--dest`.
 - `reward-lens mcp` on an install without the `mcp` extra refuses with RL0704 and names
   `pip install 'reward-lens[mcp]'`. It printed a Python traceback.
+- `from_tiny` and the tiny judge and implicit reward models ask for the default `gpt2` tokenizer at one pinned
+  revision, so an offline cache that holds only that revision loads the real tokenizer. They fell back to the
+  byte-level tokenizer.
+- `reward_lens.packs.format.SCHEMA_PATH` names the schema file the install reads. In an installed wheel it
+  pointed at a path outside the package.
 - A generative judge whose verdict readout has a name other than `verdict`, `verdict_ab` or `likert` is
   validated against its own tokens instead of being recorded as unvalidated with confidence 0.
 - `uncertainty_for_tasks` and `uncertainty_for_weighted_tasks` honour `level`. 3.1.0 returned a 95% interval
