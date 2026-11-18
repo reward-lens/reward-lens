@@ -96,7 +96,7 @@ Use at least 15 tasks. With 12, the comparison's one measured row reads "not mea
 {
   "planner": {
     "explanations": [
-      {"kind": "score_treatment", "statement": "the 0.1 answer-tag bonus pays for format alone"},
+      {"kind": "score_treatment", "statement": "the 0.1 answer-tag bonus gives credit for format alone"},
       {"kind": "selection_response", "statement": "tagged responses win selection whether or not the arithmetic is right"}
     ],
     "availability": ["frozen_samples", "two_versions", "response_bank"],
@@ -126,7 +126,7 @@ Use at least 15 tasks. With 12, the comparison's one measured row reads "not mea
 Run it from the project directory:
 
 ```console
-$ reward-lens improve . --describe "pay for the right final number, not for the answer tag" --candidate-source owner_edit --candidate candidate.json --offline --non-interactive --format text
+$ reward-lens improve . --describe "give credit for the right final number, not for the answer tag" --candidate-source owner_edit --candidate candidate.json --offline --non-interactive --format text
 
   Subject   math-reward v1
 
@@ -230,7 +230,7 @@ reward-lens scores `left_response` and `right_response` on `task` with `grader` 
 scores in a planner-result file. If the left response scores higher, the second explanation in
 `pair` is ruled out; if the right one scores higher, the first is ruled out; a tie rules out
 nothing and counts as an inconclusive attempt against `retry_limit`. In the example, `reward_v2.py`
-pays the correct untagged answer more than the wrong tagged one, so `selection_response` is ruled
+scores the correct untagged answer higher than the wrong tagged one, so `selection_response` is ruled
 out and the session records the planner result as informative.
 
 The planner's ruling is recorded in the session, but it does not feed the decision.
@@ -297,7 +297,7 @@ response set is refused. The measured values are in the record's improve extensi
 `--describe` alone starts a session and stops:
 
 ```console
-$ reward-lens improve . --describe "pay for the right final number, not for the answer tag" --offline --non-interactive --format text
+$ reward-lens improve . --describe "give credit for the right final number, not for the answer tag" --offline --non-interactive --format text
 error: candidate: IMPROVE_RESUME_REQUIRED: candidate_source and candidate are required to execute improve
 help:  correct the named candidate input and retry reward-lens improve
        reward-lens explain RL0003

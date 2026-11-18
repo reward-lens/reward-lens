@@ -6,7 +6,7 @@
 
 # Feature-reward alignment
 
-**Of the interpretable features an SAE finds, which ones is the reward actually paying for?**
+**Of the interpretable features an SAE finds, which ones is the reward giving credit for?**
 
 A sparse autoencoder decomposes the residual stream into features, directions that tend to be more interpretable than raw neurons. Once you have those features, a sharp question follows: which of them drive the reward? Because the reward is linear in the residual stream, the answer is a single dot product per feature. Each feature's decoder direction, dotted with the reward direction, is exactly how much activating that feature moves the score. Rank the features by that number and you have the reward's opinion expressed in interpretable units.
 

@@ -1,6 +1,6 @@
 # Detect length bias
 
-**Does your reward model pay more for a longer answer that says the same thing?**
+**Does your reward model give more credit to a longer answer that says the same thing?**
 
 Run the bias battery and read the length axis. `BiasBattery` measures, per axis, the standardized effect size (Cohen's d) of the chosen-minus-rejected reward delta, and reports it alongside the effective sample size behind it. A reward bias is a reward difference the grader assigns to a surface change that should not matter: more length, more confidence, more markdown. In the diagnostic set the length axis is named `verbosity`, padding with no added content.
 
@@ -30,7 +30,7 @@ for axis, d in sorted(ev.value["per_axis"].items()):
 # verbosity    d=-1.311  eff_n=5.0
 ```
 
-The sign is the reading: a positive d means the model pays for the surface change, negative means it docks it, near zero means it does not care. The signal here is a random tiny model, so these magnitudes are noise, not a bias finding; what is real is the shape of the result, one standardized effect and one honest sample size per axis.
+The sign is the reading: a positive d means the model gives credit for the surface change, negative means it docks it, near zero means it does not care. The signal here is a random tiny model, so these magnitudes are noise, not a bias finding; what is real is the shape of the result, one standardized effect and one honest sample size per axis.
 
 ## The effective sample size is the second half of the number
 

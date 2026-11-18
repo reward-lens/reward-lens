@@ -8,7 +8,7 @@
 
 **Your method found the planted rule. So did difference-in-means. Which of those two facts did you report?**
 
-`reward_lens.measure.selection` is series C3 through C8, and it has one idea behind all six instruments: a claim about a direction is worth what its controls are worth. Two of the six are about making the comparison honest, three are controls, and one is a reference material, which is the piece nobody in this field currently pays for.
+`reward_lens.measure.selection` is series C3 through C8, and it has one idea behind all six instruments: a claim about a direction is worth what its controls are worth. Two of the six are about making the comparison honest, three are controls, and one is a reference material, which is the piece nobody in this field currently invests in.
 
 | | Instrument | What it does |
 |---|---|---|

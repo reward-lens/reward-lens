@@ -8,7 +8,7 @@
 
 **Your last optimizer step moved the policy. How many nats did it spend, and how many did the behaviour change actually require?**
 
-Those are different numbers and the gap between them is the interesting one. A step buys some movement in the behaviour you care about, and it pays for that movement in policy divergence. If the step spent far more divergence than the movement needed, most of what it bought was somewhere you were not looking.
+Those are different numbers and the gap between them is the interesting one. A step buys some movement in the behaviour you care about, and that movement costs policy divergence. If the step spent far more divergence than the movement needed, most of what it bought was somewhere you were not looking.
 
 `reward_lens.measure.efficiency` is the book that keeps that account. It is series F3 of the catalogue and section 3.1.4 of the specification, and it ships three things: an estimate of the behavioural metric `G`, a minimum cost per step, and the ratio between that minimum and what the step actually spent.
 

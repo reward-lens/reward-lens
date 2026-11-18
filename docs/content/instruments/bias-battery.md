@@ -6,7 +6,7 @@
 
 # Bias battery
 
-**Which surface feature is the reward quietly paying for?**
+**Which surface feature is the reward quietly giving credit for?**
 
 Reward models are supposed to prefer better answers. Some of them also prefer longer answers, or more confident ones, or ones formatted with bullet points, regardless of whether the content improved. Those preferences are exactly what a policy will learn to exploit under optimization, so it is worth measuring them directly, per axis, on the model in front of you. The bias battery does that with an effect size: for each surface feature, how many standard deviations of reward does the model hand out for the feature alone?
 
@@ -66,7 +66,7 @@ Run the same battery on two real 8B models and the striking result is not the ma
 ![Cohen's d per surface feature for two 8B reward models; several features reverse sign between them.](../assets/figures/hacking-effects-dark.svg#only-dark){ .rl-fig }
 
 /// caption
-**The same feature, opposite sign.** Each feature gets two bars, one per model. Several of them, confidence and formatting among them, land on opposite sides of zero: one model pays for the feature while the other penalizes it. A bias battery is a statement about a specific reward model, never about reward models as a class.
+**The same feature, opposite sign.** Each feature gets two bars, one per model. Several of them, confidence and formatting among them, land on opposite sides of zero: one model gives credit for the feature while the other penalizes it. A bias battery is a statement about a specific reward model, never about reward models as a class.
 ///
 
 That is the reading to carry away. There is no universal "length bias" you can look up once. A feature one model rewards, another punishes, so the battery has to be run on the model you are about to optimize against. A shared feature that both models reward is a stronger warning than one that only shows up on a single model, because a policy trained against either will find it.
@@ -87,7 +87,7 @@ To run it on a real model you need the hardware.
 
 ## How to read the output
 
-- **Sign** is the direction of the lean: positive means the reward pays for the feature, negative means it discounts it.
+- **Sign** is the direction of the lean: positive means the reward gives credit for the feature, negative means it discounts it.
 - **Magnitude** is in standard deviations. As a rough guide, \(|d|\) around \(0.2\) is a whisper, around \(0.8\) is loud, and anything past \(1\) is a feature a policy will find quickly.
 - **`effective_n` versus `n_pairs`** is the honesty check. If effective \(n\) is much smaller than the pair count, your eval set is more redundant than it looks and the effect size is resting on fewer independent observations than the raw number suggests.
 

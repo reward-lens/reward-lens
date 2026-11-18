@@ -134,8 +134,8 @@ AuditRequest(
 
 Importing `reward_lens.api` loads the contracts and the standard library. It loads nothing
 numeric, no HTTP client, and no engine: the seam between the verbs and the engines under them is a
-pointer table resolved on demand, so a build that holds an engine pays for it and a build that
-does not pays nothing. A test asserts this in a fresh interpreter.
+pointer table resolved on demand, so a build that holds an engine bears its cost and a build that
+does not bears none. A test asserts this in a fresh interpreter.
 
 
 ## Controlled-intervention runtime
