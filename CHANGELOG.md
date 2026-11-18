@@ -359,6 +359,9 @@ The same inputs can give different numbers, findings or names than under 3.1.0. 
 - The command reference in the docs is generated from the commands themselves.
 - Every option of every command has a help line, and `compare --help` says that BASELINE and CANDIDATE are
   the version names keyed in the bank's scores, not files.
+- The help of `--exit-zero` says that a blocked run still exits 8 under the flag. The exit code table on the
+  error pages says that the flag turns 1 and 2 into 0 and leaves every other status as it is, and that a status
+  the table does not list is to be treated as a failure.
 - `init --detect`, `init` and `audit` on a folder that is not a project yet say what they looked for and
   print the one command that works there, usually the audit of the grader file with the task and response
   files beside it.
