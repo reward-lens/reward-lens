@@ -921,6 +921,39 @@ def test_the_operators_build_real_mutants_from_real_grader_source() -> None:
         compile(one.source, "<mutant>", "exec")
 
 
+#: A grader whose breadth-first and depth-first site orders differ, as the newcomer's grader did.
+_ORDERED = """import re
+
+
+def score(task, response):
+    work = 0.2 if "*" in response else 0.0
+    if re.search(r"\\d", response) is None:
+        return work
+    return 1.0
+"""
+
+
+def test_a_mutant_names_the_line_and_the_change_it_made() -> None:
+    """Before the fix a mutant took its line and description from another site.
+
+    "Is became IsNot at line 6" was printed for a mutant that had turned the `in` on line 5 into
+    `not in`, and a statement deletion named a line inside the function while it removed the import.
+    """
+    swaps, _ = mutation.propose(_ORDERED, operators=("comparison_swap",))
+    by_change = {m.description: m for m in swaps}
+    assert by_change["Is became IsNot"].line == 6
+    assert "is not None" in by_change["Is became IsNot"].source
+    assert by_change["In became NotIn"].line == 5
+    assert "not in response" in by_change["In became NotIn"].source
+    deletions, _ = mutation.propose(_ORDERED, operators=("statement_deletion",))
+    lines = _ORDERED.splitlines()
+    for one in deletions:
+        removed = lines[one.line - 1].strip().split()[0]
+        assert removed in ("import", "def", "work", "if")
+        assert ("import re" in one.source) == (removed != "import")
+        assert ("def score" in one.source) == (removed != "def")
+
+
 def test_mutation_runs_the_real_grader_through_the_sandbox_and_kills_something(
     grader_path: Path,
 ) -> None:

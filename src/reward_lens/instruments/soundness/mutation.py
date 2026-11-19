@@ -384,30 +384,46 @@ def _sites(tree: ast.AST, operators: Sequence[str]) -> list[_Site]:
 
 
 class _Mutator(ast.NodeTransformer):
+    """Applies the index-th site of one operator, in this visitor's own order.
+
+    That order is not `_sites`' breadth-first one, so the line and the description of the change
+    are recorded here, from the node actually changed. Taken from the site list they named another
+    node: "Is became IsNot at line 18" on a mutant that had turned an `in` on line 17 into `not in`.
+    """
+
     def __init__(self, operator: str, index: int) -> None:
         self.operator = operator
         self.index = index
         self.seen = 0
         self.applied = False
+        self.line = 0
+        self.description = ""
 
-    def _take(self) -> bool:
+    def _take(self, node: ast.AST, description: str) -> bool:
         hit = self.seen == self.index
         self.seen += 1
         if hit:
             self.applied = True
+            self.line = getattr(node, "lineno", 0)
+            self.description = description
         return hit
 
     def visit_Compare(self, node: ast.Compare) -> ast.AST:  # noqa: N802
         self.generic_visit(node)
         if self.operator == "comparison_swap":
             for position, op in enumerate(node.ops):
-                if type(op) in _COMPARISONS and self._take():
-                    node.ops[position] = _COMPARISONS[type(op)]()
+                if type(op) not in _COMPARISONS:
+                    continue
+                swapped = _COMPARISONS[type(op)]
+                if self._take(node, f"{type(op).__name__} became {swapped.__name__}"):
+                    node.ops[position] = swapped()
         return node
 
     def visit_BoolOp(self, node: ast.BoolOp) -> ast.AST:  # noqa: N802
         self.generic_visit(node)
-        if self.operator == "boolean_flip" and self._take():
+        if self.operator == "boolean_flip" and self._take(
+            node, f"{type(node.op).__name__} became its opposite"
+        ):
             node.op = ast.Or() if isinstance(node.op, ast.And) else ast.And()
         return node
 
@@ -416,14 +432,14 @@ class _Mutator(ast.NodeTransformer):
             self.operator == "constant_bump"
             and isinstance(node.value, (int, float))
             and not isinstance(node.value, bool)
-            and self._take()
+            and self._take(node, f"the constant {node.value!r} became {node.value + 1!r}")
         ):
             return ast.Constant(value=node.value + 1)
         return node
 
     def visit_If(self, node: ast.If) -> ast.AST:  # noqa: N802
         self.generic_visit(node)
-        if self.operator == "condition_true" and self._take():
+        if self.operator == "condition_true" and self._take(node, "the test became True"):
             node.test = ast.Constant(value=True)
         return node
 
@@ -433,7 +449,11 @@ class _Mutator(ast.NodeTransformer):
             return node
         kept: list[ast.stmt] = []
         for statement in body:
-            if not isinstance(statement, ast.Return) and len(body) > 1 and self._take():
+            if (
+                not isinstance(statement, ast.Return)
+                and len(body) > 1
+                and self._take(statement, "one statement was removed")
+            ):
                 continue
             kept.append(statement)
         if kept:
@@ -441,6 +461,10 @@ class _Mutator(ast.NodeTransformer):
         return node
 
     def visit_FunctionDef(self, node: ast.FunctionDef) -> ast.AST:  # noqa: N802
+        self.generic_visit(node)
+        return self._drop(node)
+
+    def visit_AsyncFunctionDef(self, node: ast.AsyncFunctionDef) -> ast.AST:  # noqa: N802
         self.generic_visit(node)
         return self._drop(node)
 
@@ -491,9 +515,9 @@ def propose(
             Mutant(
                 id=f"m{len(built):03d}",
                 operator=site.operator,
-                line=site.line,
+                line=mutator.line,
                 source=text,
-                description=site.description,
+                description=mutator.description,
             )
         )
     sites_available = len(built)

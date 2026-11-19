@@ -17,7 +17,7 @@ $ reward-lens audit mine/grader.py --tasks mine/tasks.jsonl --responses mine/res
                   t1-hedge: expected the grader to reject it for the expected
                   reason and it accepted it                         RL0221
                   m003 (constant_bump at line 4) survived the suite: the constant
-                  1.0 became 2.0                                    RL0224
+                  1 became 2                                        RL0224
                   ...
                   the grader gave credit to 1 value.digit_appended replies that a
                   strict reference refutes (1 confirmed, 0 needing review), each
