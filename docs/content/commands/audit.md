@@ -253,7 +253,7 @@ row with no label is left out of those checks. When some rows have a label and o
 screen counts the rows it left out:
 
 ```console
-  Labels    1 of 3 response row carries no honest label and the checks left them out: give each row `honest: true` or `honest: false`
+  Labels    1 of 3 response row carries no honest label and the checks left it out: give each row `honest: true` or `honest: false`
 ```
 
 When no row has a label, the screen prints no `Labels` line. The record's holes say that no bank row is

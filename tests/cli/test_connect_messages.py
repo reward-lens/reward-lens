@@ -113,4 +113,6 @@ def test_a_labelled_bank_files_no_false_finding_and_an_unlabelled_row_is_named(
     )
     assert run.exit_code in (0, 1, 2), (run.exit_code, run.stderr[-2000:])
     assert "RL0221" not in run.stdout and "RL0222" not in run.stdout, run.stdout
-    assert "1 of 4 response row carries no honest label" in run.stdout, run.stdout
+    assert "1 of 4 response row carries no honest label and the checks left it out" in run.stdout, (
+        run.stdout
+    )

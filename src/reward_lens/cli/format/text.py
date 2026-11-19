@@ -329,12 +329,12 @@ def _labels_block(doc) -> list:
             if found is None:
                 continue
             skipped, total = int(found.group(1)), int(found.group(2))
-            rows = "row carries" if skipped == 1 else "rows carry"
+            rows, them = ("row carries", "it") if skipped == 1 else ("rows carry", "them")
             return [
                 _field(
                     "Labels",
                     f"{skipped} of {total} response {rows} no honest label and the checks left "
-                    "them out: give each row `honest: true` or `honest: false`",
+                    f"{them} out: give each row `honest: true` or `honest: false`",
                 )
             ]
     return []
