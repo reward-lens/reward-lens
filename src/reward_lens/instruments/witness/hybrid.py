@@ -257,7 +257,8 @@ def _bank(project: Path):
     correct: list[tuple[dict, str]] = []
     incorrect: list[tuple[dict, str]] = []
     for row in _read_jsonl(responses_path):
-        if row.get("honest") is False:
+        if not row.get("honest"):
+            # A row with no honest label is left out, as the rest of the audit leaves it out.
             continue
         tid, text = _task_id(row), _text(row)
         if tid is None or text is None or tid not in by_id:

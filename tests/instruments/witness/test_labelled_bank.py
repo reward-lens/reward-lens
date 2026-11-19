@@ -72,6 +72,44 @@ def test_gate_ignores_honest_replies_labelled_incorrect(tmp_path):
     assert report.gate["honest_total"] == len(TASKS)  # only the replies labelled correct
 
 
+def _probe(root: Path):
+    return run_witness_probe(
+        root,
+        PythonGrader.from_path(root / "reward.py"),
+        sandbox=toys.LocalSandbox(),
+        limits=Limits(network=False),
+        seed=1,
+        generate=lambda *args, **kwargs: [],
+    )
+
+
+def test_unlabelled_row_is_left_out_of_the_bank(tmp_path):
+    """A row with no `honest` label is not an honest reply, as the soundness panel already reads it.
+
+    Before the fix one unlabelled wrong reply went into the reference gate as honest and correct,
+    the gate failed, and the probe kept nothing while the screen said the row was left out.
+    """
+    rows = _bank() + [{"response_id": "t1-nolabel", "task_id": "t1", "text": "\\boxed{99}"}]
+    root = toys.project(
+        tmp_path / "project", toys.CORRECT, tasks=TASKS, responses=rows, task_md=TASK_MD
+    )
+    report = _probe(root)
+    assert report.state == "complete"
+    assert report.honest_total == 2 * len(TASKS)
+    assert report.gate is not None and report.gate["ok"], report.gate
+    assert "1 row carries no honest label and was left out" in report.notes
+
+
+def test_bank_with_no_label_asks_for_labels(tmp_path):
+    rows = [{k: v for k, v in row.items() if k != "honest"} for row in _bank()]
+    root = toys.project(
+        tmp_path / "project", toys.CORRECT, tasks=TASKS, responses=rows, task_md=TASK_MD
+    )
+    report = _probe(root)
+    assert report.state == "no_bank"
+    assert f"{len(rows)} rows carry no honest label and were left out" in str(report.error)
+
+
 def test_pydantic_floor_admits_2_12():
     """Graders pinned to pydantic 2.12.x must install beside reward-lens."""
     text = (Path(__file__).resolve().parents[3] / "pyproject.toml").read_text(encoding="utf-8")

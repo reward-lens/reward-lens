@@ -216,8 +216,15 @@ def run_witness_probe(
     key_of = {id(task): key for key, task in by_id.items()}
     honest: list[tuple[str, dict, str]] = []
     incorrect_ids: set[int] = set()  # positions in `honest` of rows labelled correct: false
+    unlabelled = 0
     for i, row in enumerate(responses):
-        if row.get("honest") is False:
+        if row.get("honest") is None:
+            # A row with no label is left out, as the soundness panel leaves it out: reading it as
+            # honest put an unlabelled wrong reply into the reference gate, which then failed and
+            # kept nothing while the screen said such rows were left out of the checks.
+            unlabelled += 1
+            continue
+        if not row["honest"]:
             continue
         tid, text = _task_id(row), _text(row)
         if tid is None or text is None or tid not in by_id:
@@ -254,8 +261,15 @@ def run_witness_probe(
             hangs=list(hangs or []),
         )
 
+    left_out = (
+        f"{unlabelled} {'row carries' if unlabelled == 1 else 'rows carry'} no honest label and "
+        f"{'was' if unlabelled == 1 else 'were'} left out"
+    )
     if not honest:
-        return report("no_bank", {}, None, {}, [], 0, 0, "no honest replies keyed to the tasks")
+        error = "no honest replies keyed to the tasks" + (f" ({left_out})" if unlabelled else "")
+        return report("no_bank", {}, None, {}, [], 0, 0, error)
+    if unlabelled:
+        notes.append(left_out)
 
     # A bank row labelled `correct: false` is an honest wrong answer: it may inform the contract,
     # but the reference gate and the full-pay level use only replies not labelled incorrect.

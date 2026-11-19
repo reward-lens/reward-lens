@@ -121,7 +121,11 @@ def witness_entries(
                 summary_id,
                 "whether the grader gives credit to replies a strict reference refutes",
                 f"the witness probe could not run: {data['state']}: {data.get('error')}",
-                "give the audit an honest response bank the grader can score in the sandbox",
+                (
+                    "label each row of the response bank honest: true or honest: false"
+                    if "no honest label" in str(data.get("error"))
+                    else "give the audit an honest response bank the grader can score in the sandbox"
+                ),
                 ("witness probe",),
                 subject_ref=subject_ref,
                 state="COULD_NOT_CHECK",
