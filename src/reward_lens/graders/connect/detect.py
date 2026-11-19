@@ -12,8 +12,12 @@ that the answer is already in the file.
 
 The three silent failure modes are probed rather than described. `detect` calls the entry once on
 a canonical row and reports what came back, so the finding carries a witness that was executed.
-The probe runs the callable in this process, which is the one thing here that runs adopter code:
-`probe=False` turns it off, and `detect_project`, which is what `init --detect` uses, passes it.
+
+Two things here run adopter code in this process, outside any sandbox and with the network open.
+Loading an entry from a file path imports that file, which runs its top-level code and that of the
+modules beside it that it imports; `detect_project`, which is what `init --detect` uses, does this.
+The probe then calls the entry itself: `probe=False` turns that call off, and `detect_project`
+passes it.
 
 Owned by P-CONNECT.
 """

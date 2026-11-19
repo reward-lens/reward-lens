@@ -131,7 +131,7 @@ Opening 3.1.0 projects and records was checked once by hand on the release wheel
 
 ## Platforms
 
-Grader code runs only inside a sandbox tier that denies the network. A command that cannot get such a tier refuses before the first grader call with RL0402 (exit 5), or with RL0401 when the tier it was asked for is one this machine does not hold. `reward-lens doctor` prints each tier it probed and why a tier failed.
+Grader code runs only inside a sandbox tier that denies the network, with the one exception at the end of this section. A command that cannot get such a tier refuses before the first grader call with RL0402 (exit 5), or with RL0401 when the tier it was asked for is one this machine does not hold. `reward-lens doctor` prints each tier it probed and why a tier failed.
 
 | Platform | Tiers that deny the network | Tiers that do not | Exercised for this release |
 |---|---|---|---|
@@ -143,6 +143,8 @@ Grader code runs only inside a sandbox tier that denies the network. A command t
 L3 gives the run a network namespace with no interface. L1 and L2 deny TCP bind and connect only: UDP and raw sockets are outside what a Landlock ruleset can reach, and the grader can write to the host's `/dev/shm`. On Debian and Ubuntu, `sudo apt install bubblewrap` is what L3 needs.
 
 Commands that run no grader code, such as rung 1 of compare, `open`, `export` and `forecast`, are not affected by the tier.
+
+One command runs your code outside the sandbox. `reward-lens init --detect` imports your reward file in its own process to read the functions it defines, so the file's top-level code, and that of any module beside it that the file imports, runs with your permissions and the network open. Use it only on a reward file you trust.
 
 ## Reading research-layer numbers
 
