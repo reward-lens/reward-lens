@@ -115,6 +115,10 @@ class RunRecordReader:
     """D-42's first reader: the record this project writes itself."""
 
     name = "run_record"
+    #: Tensor shards load through the record store's numpy, which asks for the `record` extra
+    #: (probed by pyarrow). Declaring both lets `trace` refuse before the read and name the
+    #: `trace` extra, which carries them, instead of failing halfway through a run.
+    requires = ("numpy", "pyarrow")
 
     def can_read(self, path: Any) -> bool:
         try:

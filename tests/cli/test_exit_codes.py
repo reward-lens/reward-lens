@@ -115,6 +115,27 @@ def test_exit_5_when_a_needed_extra_is_unavailable(invoke, monkeypatch, grader):
     assert "RL0701" in run.stderr
 
 
+def test_exit_5_when_the_kernel_finds_an_extra_missing_mid_run(invoke, monkeypatch, grader):
+    """A lazy import deep inside a read raises the kernel's `ExtraRequiredError`, which carries no
+    code of its own. The renderer read `.message` off it and the run ended in an AttributeError
+    traceback with exit 1, which means "rejected"."""
+    import sys
+
+    from reward_lens import api
+    from reward_lens.core.extras import require_extra
+
+    def missing(request):
+        require_extra("record", subsystem="numpy")
+
+    monkeypatch.setitem(sys.modules, "pyarrow", None)
+    monkeypatch.setattr(api, "audit", missing)
+    run = invoke("audit", str(grader))
+    assert run.exit_code == 5, run.stderr
+    assert "RL0704" in run.stderr
+    assert "pip install 'reward-lens[record]'" in run.stderr
+    assert "Traceback" not in run.stderr
+
+
 def test_exit_6_when_the_money_cap_cannot_cover_the_run(cli, grader):
     run = cli("audit", str(grader), "--seeker", "api", "--max-budget-usd", "0.00", "--yes")
     assert run.exit_code == 6

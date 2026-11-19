@@ -504,6 +504,24 @@ def test_trace_cli_without_the_trace_extra_names_the_extra(
     assert missing in result.stderr
 
 
+def test_trace_of_a_run_record_without_pyarrow_names_the_trace_extra_before_reading(
+    invoke, tmp_path: Path, monkeypatch
+) -> None:
+    """A run record's tensor shards load through the record store, which needs pyarrow as well as
+    numpy. With numpy here and pyarrow not, trace failed halfway through the read with a traceback
+    that named the `record` extra, although the `trace` extra is what the command needs."""
+    import sys
+
+    run = _fixture_copy(tmp_path, "short")
+    monkeypatch.setitem(sys.modules, "pyarrow", None)
+    result = invoke("trace", str(run), "--json", "--offline", "--non-interactive")
+    assert result.exit_code == 5, (result.stdout, result.stderr)
+    assert "RL0704" in result.stdout + result.stderr
+    assert "pip install 'reward-lens[trace]'" in result.stderr
+    assert "Traceback" not in result.stderr
+    assert not (run / "assays").exists()
+
+
 def test_only_a_reader_that_needs_parquet_requires_pyarrow(
     invoke, tmp_path: Path, monkeypatch
 ) -> None:

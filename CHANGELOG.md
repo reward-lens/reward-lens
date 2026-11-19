@@ -409,7 +409,8 @@ The same inputs can give different numbers, findings or names than under 3.1.0. 
   an empty list.
 - A single file that is not a parquet is no longer taken by the TRL completions reader, and `--group-size`
   without `--group-column` is refused (RL0610) instead of silently creating no groups.
-- Trace asks for pyarrow (RL0704, naming the `trace` extra) only for a TRL completions parquet.
+- Trace asks for pyarrow (RL0704, naming the `trace` extra) only for a TRL completions parquet and a run
+  record, the two readers that load through it. The verl rollouts reader needs numpy alone.
 - TRL 1.17 and later store mixed-type fields of the completions parquet as JSON text. Trace decodes them, so
   prompts keep the identity they had under TRL 1.16.
 - The tap compares its rebuilt loss with the loss TRL returned on every micro-batch and refuses the loss
@@ -441,6 +442,9 @@ The same inputs can give different numbers, findings or names than under 3.1.0. 
   with `--record` and `--dest`.
 - `reward-lens mcp` on an install without the `mcp` extra refuses with RL0704 and names
   `pip install 'reward-lens[mcp]'`. It printed a Python traceback.
+- An optional extra found missing partway through a command, such as pyarrow while `trace` reads a run
+  record with only numpy installed, is refused with RL0704 (exit 5) and names the extra to install. It
+  printed a Python traceback and exited 1, the code for "rejected".
 - The MCP server reports the reward-lens version in its server information.
 - `from_tiny` and the tiny judge and implicit reward models ask for the default `gpt2` tokenizer at one pinned
   revision, so an offline cache that holds only that revision loads the real tokenizer. They fell back to the

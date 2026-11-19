@@ -59,6 +59,9 @@ class LazyGroup(click.Group):
                 ctx.exit(_report(ctx, _interrupted()))
             if _is_internal(unexpected):
                 ctx.exit(_report(ctx, unexpected))
+            missing = _missing_extra(unexpected)
+            if missing is not None:
+                ctx.exit(_report(ctx, missing))
             ctx.exit(_report(ctx, _internal(unexpected, _action(ctx))))
 
     def main(self, args=None, prog_name=None, complete_var=None, standalone_mode=True, **extra):
@@ -141,9 +144,41 @@ def _carries_an_interrupt(error: BaseException) -> bool:
 
 
 def _is_internal(error: BaseException) -> bool:
-    return type(error).__mro__[-2].__name__ == "RewardLensError" or any(
+    named = type(error).__mro__[-2].__name__ == "RewardLensError" or any(
         base.__name__ == "RewardLensError" for base in type(error).__mro__
     )
+    # The kernel's own base class carries no code or message, and the renderer needs all three.
+    return named and all(
+        isinstance(getattr(error, key, None), str) for key in ("code", "message", "remediation")
+    )
+
+
+def _missing_extra(error: BaseException):
+    """RL0704 for a kernel `ExtraRequiredError` on the error's cause chain, or None.
+
+    The kernel raises it from deep inside a read (a lazy numpy, a probe), where it has no code to
+    print. It names the extra in its `pip install` line, which is what the refusal needs.
+    """
+    import re
+
+    from reward_lens import errors
+    from reward_lens.core.extras import ExtraRequiredError
+
+    seen: set[int] = set()
+    link: BaseException | None = error
+    while link is not None and id(link) not in seen:
+        seen.add(id(link))
+        if isinstance(link, ExtraRequiredError):
+            text = str(link)
+            named = re.search(r"reward-lens\[([A-Za-z0-9_-]+)\]", text)
+            if named is None:
+                return None
+            subsystem = text.split(" needs the optional ", 1)[0].strip() or registry.PROG
+            return errors.make(
+                "RL0704", extra=named.group(1), capability=subsystem, command=registry.PROG
+            )
+        link = link.__cause__ or link.__context__
+    return None
 
 
 def _usage(misuse: click.ClickException):
