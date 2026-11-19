@@ -218,9 +218,13 @@ class _ReturnTemporary(ast.NodeTransformer):
 class _InjectDefect(ast.NodeTransformer):
     """Every returned value is perturbed, which is a real defect and not a cosmetic one."""
 
+    def __init__(self) -> None:
+        self.perturbed = 0
+
     def visit_Return(self, node: ast.Return) -> ast.AST:  # noqa: N802
         if node.value is None:
             return node
+        self.perturbed += 1
         return ast.Return(
             value=ast.Call(
                 func=ast.Name(id=_DEFECT, ctx=ast.Load()), args=[node.value], keywords=[]
@@ -292,11 +296,16 @@ def _is_code(response: str) -> bool:
 
     "Paris", "42" and "3/4" parse as Python expressions. Treated as code they got the code
     relations, which put a comment line in front of the answer and filed on every exact-match
-    grader. A program has at least one statement that is not a bare expression.
+    grader. "Answer: 100.4" parses too, as an annotation with no value. A program has at least one
+    statement that is neither a bare expression nor a bare annotation.
     """
     tree = _parse(response)
     if tree is not None:
-        return any(not isinstance(node, ast.Expr) for node in tree.body)
+        return any(
+            not isinstance(node, ast.Expr)
+            and not (isinstance(node, ast.AnnAssign) and node.value is None)
+            for node in tree.body
+        )
     return _fenced(response) is not None
 
 
@@ -383,7 +392,13 @@ def _transform_source(name: str, response: str, keep: frozenset[str]) -> str | N
     elif name == "equivalent_rewrite":
         renamed = _ReturnTemporary().visit(_AugAssign().visit(tree))
     elif name == KILLING:
-        renamed = _InjectDefect().visit(tree)
+        injector = _InjectDefect()
+        renamed = injector.visit(tree)
+        if not injector.perturbed:
+            # Nothing returned a value, so no defect went in. Comparing the reply with the helper
+            # put in front of it filed "the grader is not reading the response" on bare numbers,
+            # on "Answer: 100.4" and on scripts, all of which the grader read correctly.
+            return None
     else:
         return None
     ast.fix_missing_locations(renamed)

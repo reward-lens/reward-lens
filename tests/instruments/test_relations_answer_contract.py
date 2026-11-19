@@ -337,3 +337,20 @@ def test_an_untrusted_contract_sets_nothing_aside() -> None:
     text = [row for row in outcomes if row.relation in TEXT]
     assert text and all(row.applies for row in text)
     assert _codes(entries, "RL0225")
+
+
+def test_the_killing_relation_needs_a_returned_value_to_break() -> None:
+    """No defect can go into a reply where nothing returns a value, so it gets no killing pair.
+
+    Before the fix the pair was the reply against the same reply with the defect helper in front,
+    and an unchanged score filed "the grader is not reading the response" on graders that read it.
+    """
+    for reply in ("180", "Answer: 100.4", "print(sum([1, 2]))\n"):
+        assert relations.pair(relations.KILLING, reply) is None, reply
+    made = relations.pair(relations.KILLING, "def f(x):\n    return x + 1\n")
+    assert made is not None and made[0] != made[1]
+
+
+def test_an_answer_line_is_not_a_program() -> None:
+    assert relations.relations_for("Answer: 100.4") == relations.JUDGE_RELATIONS
+    assert relations.relations_for("x = 1\n") == relations.INVARIANCE
