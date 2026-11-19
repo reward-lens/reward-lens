@@ -140,7 +140,7 @@ Grader code runs only inside a sandbox tier that denies the network, with the on
 | Windows | W1 (a job object inside an AppContainer with no capabilities) | T0, W0 | No. No CI job runs on Windows. |
 | Anything else | none | T0 | Commands that run grader code refuse. |
 
-L3 gives the run a network namespace with no interface. L1 and L2 deny TCP bind and connect only: UDP and raw sockets are outside what a Landlock ruleset can reach, and the grader can write to the host's `/dev/shm`. On Debian and Ubuntu, `sudo apt install bubblewrap` is what L3 needs.
+L3 gives the run a network namespace with no interface. L1 and L2 deny TCP bind and connect only: UDP and raw sockets are outside what a Landlock ruleset can reach, and the grader can write to the host's `/dev/shm`. L1 and L2 also let grader code connect to a UNIX socket by its path, such as the session D-Bus socket, through which a process can ask the user's service manager to start a program outside the sandbox. L3 refused that connection on the machine this release was checked on. Install bubblewrap wherever you audit a grader you did not write. On Debian and Ubuntu, `sudo apt install bubblewrap` is what L3 needs.
 
 Commands that run no grader code, such as rung 1 of compare, `open`, `export` and `forecast`, are not affected by the tier.
 
