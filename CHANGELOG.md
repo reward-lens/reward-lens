@@ -441,6 +441,7 @@ The same inputs can give different numbers, findings or names than under 3.1.0. 
   with `--record` and `--dest`.
 - `reward-lens mcp` on an install without the `mcp` extra refuses with RL0704 and names
   `pip install 'reward-lens[mcp]'`. It printed a Python traceback.
+- The MCP server reports the reward-lens version in its server information.
 - `from_tiny` and the tiny judge and implicit reward models ask for the default `gpt2` tokenizer at one pinned
   revision, so an offline cache that holds only that revision loads the real tokenizer. They fell back to the
   byte-level tokenizer.
