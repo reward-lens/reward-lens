@@ -135,7 +135,6 @@ KEEP: dict[str, dict[str, str]] = {
         "tests/compat/test_v3_reconciliation.py": "a docstring about that release",
         "tests/packaging/test_changelog_breaking.py": "tests that release's changelog section",
         "tests/packaging/test_import_layer.py": "a comment quoting an earlier command",
-        "tests/packaging/CLOSURE.md": "a generated closure listing",
         "tests/product/compare/test_public_execution.py": "method ids",
         "tests/product/compare/test_rung5.py": "method ids",
         "tests/store/test_project.py": "a method version",
