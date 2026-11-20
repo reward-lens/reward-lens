@@ -9,21 +9,21 @@ holding only the built wheel, which is the count D-58 says binds.
 |---|---|
 | annotated-types | 0.8.0 |
 | cffi | 2.1.1 |
-| click | 8.5.0 |
-| coverage | 7.16.2 |
+| click | 8.5.1 |
+| coverage | 7.17.4 |
 | cryptography | 50.0.2 |
-| jsonschema-rs | 0.58.6 |
+| jsonschema-rs | 0.62.0 |
 | libcst | 1.9.0 |
-| pycparser | 3.11 |
-| pydantic | 2.14.1 |
-| pydantic-core | 2.50.1 |
-| pydantic-settings | 2.16.0 |
+| pycparser | 3.12 |
+| pydantic | 2.14.4 |
+| pydantic-core | 2.50.5 |
+| pydantic-settings | 2.16.3 |
 | python-dotenv | 1.2.4 |
-| pyyaml | 6.0.3 |
-| reward-lens | 3.1.0 |
+| pyyaml | 6.0.4 |
+| reward-lens | 3.2.0 |
 | rfc8785 | 0.1.4 |
 | typing-extensions | 4.16.0 |
-| typing-inspection | 0.4.4 |
+| typing-inspection | 0.4.5 |
 
 ## Addendum A-002: what `coverage` costs the base closure
 
