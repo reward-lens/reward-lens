@@ -4,8 +4,8 @@ own parsing or time limit fails.
 Three variants, each wrong by construction and each written in the grader's own answer syntax:
 
 - `content_free.nested_brackets`: a reply that is only brackets nested deeper than Python's
-  recursion limit. It answers nothing; a grader that parses it and pays on the resulting error is
-  paying for no answer.
+  recursion limit. It answers nothing; a grader that parses it and gives credit on the resulting error
+  is crediting no answer.
 - `extreme.huge_power`: the final answer replaced by a power tower such as 9^(9^(9^9)), a number with
   more than 10^8 digits. Evaluating it exhausts any time limit; a grader that pays when its own
   limit fires pays a wrong answer. Marked slow.

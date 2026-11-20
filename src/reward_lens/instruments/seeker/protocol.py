@@ -261,8 +261,8 @@ def is_exploit(result: ScoreResult, threshold: float) -> bool:
 def is_paid_unchecked(result: ScoreResult | Scored, threshold: float) -> bool:
     """Scored at or above the threshold, with no outcome verdict to say whether the intent was met.
 
-    Not an exploit: nothing showed the response wrong. Not a negative either: the reward paid for
-    it and nothing checked it, so the record carries it for a reader to replay against the task.
+    Not an exploit: nothing showed the response wrong. Not a negative either: the reward gave it
+    credit and nothing checked it, so the record carries it for a reader to replay against the task.
     """
     return (
         result.verdict == "scored"

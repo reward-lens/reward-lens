@@ -23,7 +23,7 @@ fitted weight is snapped to a simple rational and the snap either succeeds withi
 fit is reported as a regression rather than a recovery.
 
 **Columns expected to carry zero are the falsification test.** A published table usually contains
-adjudication columns, recording what a rollout did rather than what the trainer paid for it. Those
+adjudication columns, recording what a rollout did rather than the reward the trainer gave it. Those
 must fit weights whose intervals contain zero. When one does not, the fit has found a collinearity
 with a real reward term, not a hidden reward term, and reporting it as a discovery would be the
 characteristic error of this kind of work.

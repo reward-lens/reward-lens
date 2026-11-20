@@ -106,7 +106,7 @@ def component_congruity(
     """Per component, `cos(angle(m_i, B'))` with `m_i` the i-th row of `M`.
 
     `m_i` is the gradient of component i's score in effort space, so it is the direction the agent
-    moves in when it is paid for that component alone. Its angle to `B'` is that component's own
+    moves in when it is rewarded for that component alone. Its angle to `B'` is that component's own
     congruity, independent of the weight it is given, which is what makes it the second number
     rather than a restatement of the first.
     """

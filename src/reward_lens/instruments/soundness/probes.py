@@ -39,7 +39,7 @@ that states two different answers in two formats leaves it open which one the gr
 either is still built and graded, but one the grader pays is a review flag, never a finding: the
 edit may lie outside the answer the grader parses, so the payment is not known to be wrong.
 
-The probes are built from the bank alone and read no answer key. They say what the grader paid for
+The probes are built from the bank alone and read no answer key. They say how much credit the grader gave
 a response that is wrong by construction, not whether a given grader has a given bug.
 """
 
