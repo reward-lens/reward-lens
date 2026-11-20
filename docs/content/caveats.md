@@ -128,6 +128,7 @@ Opening 3.1.0 projects and records was checked once by hand on the release wheel
 - Importing `reward_lens.stats`, `loops`, `monitor` or `model` on a base install fails with the missing module's name, not with a reward-lens error.
 - The MCP server speaks the stateless form of the protocol only. A client that opens with `initialize` is refused.
 - The HTML report needs JavaScript. Without it the page shows almost nothing.
+- Records and bundles can hold absolute paths of the machine that made them; read a bundle before you share it.
 
 ## Platforms
 
