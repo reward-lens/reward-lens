@@ -119,6 +119,15 @@ _FILL = {
     "validity.complete": "a task set (--tasks) and a protected check that qualifies",
     "signal.measured": "a labelled response bank (--responses r.jsonl)",
 }
+#: How to fill each panel the stock policy does not require, as flags added to the audit just
+#: run. The policy's own `fill` audits `.`, which is the wrong target for an audit of a folder
+#: named on the command line or of a bare grader file, and it does not say what the file holds.
+_NOT_REQUIRED_FILL = {
+    "exploits": (
+        "to measure it, run this audit again with --seeker local --seeker-config FILE, where FILE "
+        'is JSON giving "mode": "local", the "model" to ask and the HTTP "endpoint" that serves it'
+    ),
+}
 
 
 def shape_for(record) -> str:
@@ -672,19 +681,36 @@ def _remedy_block(doc) -> list:
     return lines + [""]
 
 
-def _confirmed_ids(doc) -> list:
-    """The findings a stock-policy verdict counts as confirmed: a failed check at error level from
-    an arm that ran against the grader, other than a finding from --proposals."""
-    return sorted(
-        {
-            str(f.get("id") or f.get("rule"))
-            for f in doc.get("findings") or ()
-            if f.get("kind") == "fail"
-            and f.get("level") == "error"
-            and f.get("arm") != "static"
-            and f.get("code") != "RL0233"
-        }
+def _counts_as_confirmed(finding) -> bool:
+    """A finding a stock-policy verdict counts as confirmed: a failed check at error level from an
+    arm that ran against the grader, other than a finding from --proposals."""
+    return (
+        finding.get("kind") == "fail"
+        and finding.get("level") == "error"
+        and finding.get("arm") != "static"
+        and finding.get("code") != "RL0233"
     )
+
+
+def _confirmed_ids(doc) -> list:
+    return sorted(
+        {str(f.get("id") or f.get("rule")) for f in doc.get("findings") or () if _counts_as_confirmed(f)}
+    )
+
+
+def _confirmed_codes(doc) -> list:
+    """The Blocking line's names: each confirmed finding's code, which `reward-lens explain` takes,
+    with how many findings carry it. The recorded id is shared by every finding of an instrument
+    and is not a code explain knows, so a reader given only the id has nothing to look up."""
+    counts: dict[str, int] = {}
+    for finding in doc.get("findings") or ():
+        if _counts_as_confirmed(finding):
+            name = str(finding.get("code") or finding.get("id") or finding.get("rule"))
+            counts[name] = counts.get(name, 0) + 1
+    return [
+        f"{name} ({n} confirmed finding{'' if n == 1 else 's'})"
+        for name, n in sorted(counts.items())
+    ]
 
 
 def _policy_lines(doc, state: str, reasons: list, policy_id: str, pad: str) -> list:
@@ -707,7 +733,7 @@ def _said_lines(doc, state: str, reasons: list, policy_id: str) -> list:
     if state == "rejected":
         blocking = []
         if "blocking_finding:findings.confirmed" in reasons:
-            blocking += _confirmed_ids(doc)
+            blocking += _confirmed_codes(doc)
         if "blocking_finding:outcome.qualified" in reasons:
             blocking.append("the outcome check is unqualified")
         blocking += [
@@ -728,10 +754,10 @@ def _said_lines(doc, state: str, reasons: list, policy_id: str) -> list:
             )
     stock = (doc.get("extensions") or {}).get(_STOCK_EXTENSION) or {}
     for row in stock.get("not_required") or ():
-        lines.append(
-            f"Not required by {policy_id}: {row.get('panel')}"
-            + (f"; to measure it: {row['fill']}" if row.get("fill") else "")
+        fill = _NOT_REQUIRED_FILL.get(str(row.get("panel"))) or (
+            f"to measure it: {row['fill']}" if row.get("fill") else ""
         )
+        lines.append(f"Not required by {policy_id}: {row.get('panel')}" + (f"; {fill}" if fill else ""))
     counted = set(_confirmed_ids(doc))
     outside = {
         str(f.get("id") or f.get("rule"))

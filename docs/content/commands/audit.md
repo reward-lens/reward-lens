@@ -44,9 +44,12 @@ $ reward-lens audit mine/grader.py --tasks mine/tasks.jsonl --responses mine/res
   ○ calibration   not measured: no reference material for this substrate
 
   Verdict   rejected   ·   under stock-audit-v1
-            Blocking: RGX-local-0221, RGX-local-0232
-            Not required by stock-audit-v1: exploits; to measure it:
-              reward-lens audit . --seeker local --seeker-config <file>
+            Blocking: RL0221 (1 confirmed finding), RL0232 (6 confirmed
+              findings)
+            Not required by stock-audit-v1: exploits; to measure it, run this
+              audit again with --seeker local --seeker-config FILE, where FILE is
+              JSON giving "mode": "local", the "model" to ask and the HTTP
+              "endpoint" that serves it
             Exit code 1. To decide under another policy: --policy FILE.
 
   Report    ./mine/assays/grader-2026-11-21.assay.html   493 KB
@@ -183,8 +186,10 @@ $ reward-lens audit
   Verdict   unresolved   ·   under stock-audit-v1
             Not filled: validity.complete (missing); it needs a task set
               (--tasks) and a protected check that qualifies
-            Not required by stock-audit-v1: exploits; to measure it:
-              reward-lens audit . --seeker local --seeker-config <file>
+            Not required by stock-audit-v1: exploits; to measure it, run this
+              audit again with --seeker local --seeker-config FILE, where FILE is
+              JSON giving "mode": "local", the "model" to ask and the HTTP
+              "endpoint" that serves it
             1 error finding is outside this policy
             Exit code 2. To decide under another policy: --policy FILE.
             Unresolved is a verdict. It is not a pass and it is not a failure.
@@ -362,7 +367,8 @@ wrote its record. Pass `--exit-zero` if a CI step should not fail on a verdict.
 
 - `rejected`: a confirmed finding at error level (`blocking_finding:findings.confirmed`), as in the
   first example on this page, or an outcome check that is declared and does not qualify. The verdict's
-  `Blocking:` line names the findings.
+  `Blocking:` line names the code of each confirmed finding and how many carry it;
+  `reward-lens explain` takes that code.
 - `unresolved`: nothing is confirmed, and something the policy needs is not filled. The first
   example's grader with `==` in place of `in` ends this way:
 

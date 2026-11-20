@@ -7,6 +7,7 @@ the machine a person is on when they hit an error about the network.
 
 from __future__ import annotations
 
+import re
 from typing import Any
 
 from reward_lens.contracts import (
@@ -31,9 +32,15 @@ _TYPE_FOR_EXIT: dict[int, type[RewardLensError]] = {
 }
 
 _SURFACE_LINE = {
+    # A finding has no exit status of its own: its status and the policy set the verdict, so this
+    # says how, in place of the exit line every other code carries.
     "finding": (
-        "Nothing stops here. {code} is a finding the record carries, and a decision resting on the "
-        "section it lands in stays unresolved until the finding is dealt with or accepted."
+        "Nothing stops the run here. {code} is a finding the record carries, and what it does to "
+        "the verdict depends on its status and on the policy. Under the stock policy, which decides "
+        "an audit run without --policy, a confirmed finding at error level rejects the version and "
+        "reward-lens exits 1; a finding that needs review is listed and changes neither the "
+        "verdict nor the exit code. Under a policy named with --policy, that policy's checks "
+        "decide the verdict and the exit code."
     ),
     "state": (
         "Nothing stops here. {code} is a state the record carries: it says what the measurement "
@@ -42,14 +49,27 @@ _SURFACE_LINE = {
 }
 
 
+#: The id a finding is recorded under. The record and the report carry it beside the finding's
+#: code, and a reader who copies it from there has asked for the right thing by the wrong name.
+_FINDING_ID = re.compile(r"RGX-(?:LOCAL-[0-9]{4}|[0-9]{4}-[0-9]{4})", re.IGNORECASE)
+
+
 def _unknown(code: object) -> UsageError:
     shown = code if isinstance(code, str) and code.strip() else repr(code)
     spec = CATALOGUE["RL0001"]
     detail = f"{shown} is not an error code this build knows"
+    remediation = fill(spec.remedies[0], {})
+    if isinstance(code, str) and _FINDING_ID.fullmatch(code.strip()):
+        detail = f"{shown} is the id a finding is recorded under, which many findings share"
+        remediation = (
+            "explain takes the finding's code, the RL number at the end of its line on the audit "
+            "screen and in the finding's code field in the record: run: reward-lens explain "
+            "<that code>"
+        )
     return UsageError(
         code=spec.code,
         message=fill(spec.cause, {"detail": detail}),
-        remediation=fill(spec.remedies[0], {}),
+        remediation=remediation,
         context={"asked_for": shown},
     )
 
@@ -82,7 +102,8 @@ def explain(code: str) -> str:
         lines.append("  " + surface_line.format(code=spec.code))
     if spec.verdicts:
         lines.append("  " + spec.verdict_rule)
-    lines.append("  " + EXIT_MEANINGS[spec.exit_code])
+    if spec.surface != "finding":
+        lines.append("  " + EXIT_MEANINGS[spec.exit_code])
     lines.append("")
     lines.append("What usually causes it, and what resolves each")
     for remedy in spec.long_form_remedies:

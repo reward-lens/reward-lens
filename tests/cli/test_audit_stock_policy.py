@@ -81,7 +81,11 @@ def test_a_confirmed_finding_rejects_under_the_stock_policy(invoke, tmp_path: Pa
     assert confirmed and all(f["level"] == "error" for f in confirmed)
     # The verdict block names the policy, the blocking finding and the exit status.
     assert "rejected   ·   under stock-audit-v1" in result.stdout
-    assert f"Blocking: {confirmed[0]['id']}" in result.stdout
+    # The Blocking line names the code `reward-lens explain` takes, with its count, and not the
+    # recorded id, which every finding of the panel shares and explain does not know.
+    blocking = result.stdout[result.stdout.index("Blocking:") : result.stdout.index("Exit code")]
+    assert f"RL0232 ({len(confirmed)} confirmed finding" in blocking
+    assert confirmed[0]["id"] not in blocking
     assert "Exit code 1." in result.stdout
 
 
@@ -99,6 +103,10 @@ def test_a_plain_clean_audit_without_an_outcome_check_is_unresolved(invoke, tmp_
     verdict = result.stdout[result.stdout.index("Verdict") :]
     assert verdict.index("cannot say qualified") < verdict.index("Not filled: outcome.qualified")
     assert "Not required by stock-audit-v1: exploits" in verdict
+    # The way to fill it is flags on this audit, not `audit .`, and it says what the file holds.
+    flat = " ".join(verdict.split())
+    assert "run this audit again with --seeker local --seeker-config FILE" in flat
+    assert '"endpoint"' in flat and "reward-lens audit ." not in flat
     assert "Exit code 2." in verdict
 
 

@@ -374,6 +374,15 @@ The same inputs can give different numbers, findings or names than under 3.1.0. 
 
 #### Audit
 
+- The verdict's `Blocking:` line names the code of each confirmed finding and how many findings carry
+  it, such as `RL0221 (11 confirmed findings)`. It printed the recorded finding id, which many findings
+  share and `reward-lens explain` does not take; asked for such an id, explain now says where the code is.
+- `reward-lens explain` and the error pages say how a finding code reaches the exit status: under the
+  stock policy a confirmed finding at error level rejects (exit 1) and one that needs review changes
+  nothing. They said every finding code exits 2, which contradicted the audit the reader had just run.
+- The stock policy's line on the exploits panel says to run the same audit again with `--seeker local
+  --seeker-config FILE` and what the file holds. It printed `reward-lens audit .`, which audits the
+  current folder and not the folder or grader file named on the command line.
 - RL0224 names the line and the change of the mutant that survived. Earlier builds could take both from
   another site of the same kind, so the message pointed at code the mutant had not changed.
 - RL0226, the injected-defect check, runs only when a defect went into the reply. A bare number, a line

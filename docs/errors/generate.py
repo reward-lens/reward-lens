@@ -15,6 +15,7 @@ sys.path.insert(0, str(HERE.parents[1] / "src"))
 
 from reward_lens.errors import CATALOGUE  # noqa: E402
 from reward_lens.errors.catalogue import EXIT_MEANINGS, RANGES, ErrorSpec  # noqa: E402
+from reward_lens.errors.explain import _SURFACE_LINE  # noqa: E402
 
 
 def page(spec: ErrorSpec) -> str:
@@ -31,12 +32,9 @@ def page(spec: ErrorSpec) -> str:
         "",
     ]
     if spec.surface == "finding":
-        lines += [
-            f"Nothing stops. {spec.code} is a finding the record carries, and a decision resting "
-            "on the section it lands in stays unresolved until the finding is dealt with or "
-            "accepted.",
-            "",
-        ]
+        # The same words `reward-lens explain` prints: a finding's status and the policy set the
+        # exit status, so the page carries no exit line of its own for it.
+        lines += [_SURFACE_LINE["finding"].format(code=spec.code), ""]
     elif spec.surface == "state":
         lines += [
             f"Nothing stops. {spec.code} is a state the record carries: it says what the "
@@ -45,9 +43,9 @@ def page(spec: ErrorSpec) -> str:
         ]
     if spec.verdicts:
         lines += [spec.verdict_rule, ""]
+    if spec.surface != "finding":
+        lines += [EXIT_MEANINGS[spec.exit_code], ""]
     lines += [
-        EXIT_MEANINGS[spec.exit_code],
-        "",
         "## What usually causes it, and what resolves each",
         "",
     ]

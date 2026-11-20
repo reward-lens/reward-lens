@@ -74,7 +74,13 @@ def test_explain_prints_the_long_form_for_every_code() -> None:
         assert spec.long_form_cause in text, code
         for remedy in spec.long_form_remedies:
             assert remedy in text, (code, remedy)
-        assert EXIT_MEANINGS[spec.exit_code] in text, code
+        if spec.surface == "finding":
+            # A finding's status and the policy set the exit status, not the code: under the stock
+            # policy a confirmed one rejects (exit 1), so a fixed "exits 2" would contradict the run.
+            assert "reward-lens exits 1" in text and "needs review" in text, code
+            assert "reward-lens exits 2" not in text, code
+        else:
+            assert EXIT_MEANINGS[spec.exit_code] in text, code
 
 
 def test_no_long_form_leaves_a_placeholder_for_the_reader_to_decode() -> None:
@@ -118,6 +124,19 @@ def test_explain_of_an_unknown_code_is_a_two_line_rl0001_error() -> None:
     assert lines[0].startswith("error: ")
     assert lines[1].startswith("help:  ")
     assert lines[2] == "       reward-lens explain RL0001"
+
+
+@pytest.mark.parametrize("finding_id", ["RGX-local-0221", "RGX-LOCAL-0232", "RGX-2026-0007"])
+def test_explain_of_a_finding_id_says_to_ask_for_the_findings_code(finding_id: str) -> None:
+    # A first-use reader copied the id off the audit's Blocking line and was offered RL0001, which
+    # says nothing about findings. The refusal stands, and it now says where the code is.
+    with pytest.raises(RewardLensError) as caught:
+        explain(finding_id)
+    error = caught.value
+    assert error.code == "RL0001" and error.exit_code == 4
+    assert "is the id a finding is recorded under" in error.message
+    assert "the RL number at the end of its line on the audit screen" in error.remediation
+    assert "reward-lens --help" not in error.remediation
 
 
 @pytest.mark.parametrize("bad", ["", "rl0341", "RL341", "RL03410", "0341", "RL0341 ", None, 341])
