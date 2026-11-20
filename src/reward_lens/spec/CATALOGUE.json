@@ -4713,7 +4713,7 @@
       "quantities": [
         "reward.equal_compensation_ratio"
       ],
-      "says": "\"The commissions are 0.037, 0.421 and 1.117. armorm is starved: it pays the policy under four percent of what the best-paying component pays for the same unit of capacity, and its stated weight of one third is not the incentive it delivers.\"",
+      "says": "\"The commissions are 0.037, 0.421 and 1.117. armorm is starved: it gives the policy under four percent of what the most generous component gives for the same unit of capacity, and its stated weight of one third is not the incentive it delivers.\"",
       "access_min": "GRADER: RECORD for the weights; POLICY: CONTROL for a measured sensitivity",
       "substrates": [
         "NEURAL_SCALAR",

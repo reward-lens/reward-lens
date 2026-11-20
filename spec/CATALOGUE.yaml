@@ -4810,8 +4810,8 @@ instruments:
   # commissions are (0.037, 0.421, 1.117) and starve armorm, while the printed rule computes
   # (3.04, 0.264, 0.100) and starves skywork-v2-qwen3-8b. Opposite ends of the same panel, so a
   # reader following the printed rule moves weight onto the component already best paid.
-  says: '"The commissions are 0.037, 0.421 and 1.117. armorm is starved: it pays the policy under
-    four percent of what the best-paying component pays for the same unit of capacity, and its
+  says: '"The commissions are 0.037, 0.421 and 1.117. armorm is starved: it gives the policy
+    under four percent of what the most generous component gives for the same unit of capacity, and its
     stated weight of one third is not the incentive it delivers."'
   # Was `GRADER:RECORD, with a weight sweep or D4 Sobol indices for mu-prime`. The sweep is right
   # and needs `POLICY: CONTROL` to run, which the row did not say. The Sobol route is not shipped:

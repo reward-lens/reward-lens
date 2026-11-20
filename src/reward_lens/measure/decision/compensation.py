@@ -136,12 +136,12 @@ class CompensationTable:
         if self.holds:
             return (
                 f"The commissions are equal to within {1.0 - self.spread:.1%}, so no component is "
-                f"being starved: the lowest-paying component, {s.component}, pays "
-                f"{s.ratio:.1%} of what the best-paying one does per unit of capacity."
+                f"being starved: the least generous component, {s.component}, gives "
+                f"{s.ratio:.1%} of what the most generous one gives per unit of capacity."
             )
         return (
-            f"{s.component} is the starved component. It pays the policy {s.ratio:.1%} of what the "
-            f"best-paying component pays for the same unit of capacity, so its stated weight of "
+            f"{s.component} is the starved component. It gives the policy {s.ratio:.1%} of what the "
+            f"most generous component gives for the same unit of capacity, so its stated weight of "
             f"{s.weight:.4g} is not the incentive it delivers. Equal compensation would put it at "
             f"{s.equalising_weight:.4g}."
         )

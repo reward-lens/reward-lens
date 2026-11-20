@@ -85,7 +85,7 @@ EQUAL_COMPENSATION_RATIO = Quantity(
         "The component with the lowest ratio is the one that gets starved: the agent's capacity "
         "goes where its marginal return is highest, and a component offering less return per unit "
         "of capacity receives none of it once effort is fungible. A ratio of 0.3 means that "
-        "component pays the policy thirty percent of what the best-paying component pays for the "
+        "component gives the policy thirty percent of what the most generous component gives for the "
         "same effort, and the composite's stated weight on it is not the incentive it delivers."
     ),
     support=(-math.inf, 1.0),
@@ -353,7 +353,7 @@ CATALOGUE_RECORDS: tuple[dict[str, Any], ...] = (
         "headline": "Which component of your composite reward is being starved, and by how much.",
         "quantities": ["reward.equal_compensation_ratio"],
         "says": (
-            '"format_ok pays the policy 0.18 of what the judge pays for the same capacity. It is '
+            '"format_ok gives the policy 0.18 of what the judge gives for the same capacity. It is '
             'the starved component and its stated weight of 0.2 is not the incentive it delivers."'
         ),
         "access_min": "GRADER: RECORD for the weights; POLICY: CONTROL for a measured sensitivity",
