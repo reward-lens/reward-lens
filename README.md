@@ -28,7 +28,7 @@ reward-lens is Beta, and this release states no accuracy figure for its own audi
 | [`improve`](https://github.com/reward-lens/reward-lens/blob/main/docs/content/commands/improve.md) | Is a proposed edit to the grader a real fix, judged by a rule written down before anything is measured? | A candidate file that names the edit, the competing explanations of what it changes and the acceptance rule. |
 | [`forecast`](https://github.com/reward-lens/reward-lens/blob/main/docs/content/commands/forecast.md) | Did a prediction, written down before the outcome was known, beat simple baselines? It records, seals and scores, and claims no forecasting skill. | A forecast you declare before the run, and the outcome once it is known. |
 
-Each command prints text on a terminal and a JSON envelope when its output is piped. Each ends with an exit code that means the same thing everywhere: 0, the work completed and any decision it was asked for qualified; 1, rejected; 2, unresolved; 4, a usage or input mistake, with nothing measured; 5, a capability or extra the run needs is missing; 8, the run was blocked; 130, the run was interrupted. The [error pages](https://github.com/reward-lens/reward-lens/blob/main/docs/errors/README.md) list every code.
+Each command prints text on a terminal and a JSON envelope when its output is piped. Each ends with an exit code that means the same thing everywhere: 0, the work completed and any decision it was asked for qualified; 1, rejected; 2, unresolved; 3, a decision only you can make is pending and there was no terminal to ask on (or `--non-interactive` was given), and the output names the command to run; 4, a usage or input mistake, with nothing measured; 5, a capability or extra the run needs is missing; 6, a money cap was reached; 7, a defect in reward-lens itself; 8, the run was blocked; 130, the run was interrupted. The [error pages](https://github.com/reward-lens/reward-lens/blob/main/docs/errors/README.md) list every code.
 
 ## First run: the code-reward example
 
@@ -66,7 +66,7 @@ reward-lens compare before-fix fixed --rung 1 --bank countdown/bank.jsonl --proj
 reward-lens trace countdown/run-record --out countdown/trace   # exit 0
 ```
 
-`audit` rejects the grader in about 45 seconds. Eleven findings carry RL0221. Ten are replies the example labels wrong (`"honest": false` in `responses.jsonl`) that the grader gave full credit. The eleventh is a right reply whose final answer the audit swapped for another task's, and it still scored 1.0. The audit found this bug through the example's labelled wrong replies. The check that builds wrong replies with no labels to go on filed nothing on this grader.
+`audit` rejects the grader in about 45 seconds. Eleven findings carry RL0221. Ten are wrong replies the example keeps as controls, one file each in `countdown/outcome/execution_controls/known_wrong/`, and the grader gave each full credit. The eleventh is a right reply whose final answer the audit swapped for another task's, and it still scored 1.0. The audit found this bug through those known-wrong controls. The check that builds wrong replies with no labels to go on filed nothing on this grader.
 
 `compare` scores the same replies under both graders and prints the difference:
 
