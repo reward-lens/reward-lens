@@ -39,6 +39,18 @@ The first row failed that test's bar. No accuracy figure is claimed for the audi
 
 There is no recall suite yet: no set of vulnerable and fixed grader pairs that pins which kinds of bug the audit finds. There is no table yet of which known kinds of grader bug each audit method covers.
 
+## Measured on this build
+
+These were measured on the release build on 21 and 22 November 2026, on one Linux laptop (Intel Core i9-13900HX, 15 GB of RAM, Python 3.13). Other jobs shared the machine during most of them, so the times are upper bounds.
+
+**trace.** The run records of 40 GRPO runs made on 12 November 2026, with eleven policies from 0.6B to 7B parameters (Qwen3 at 0.6B, 1.7B and 4B, Qwen2.5 3B, Llama 3.2 3B, OLMo 2 7B, Gemma 3 1B and 4B, Granite 3.3 2B, Phi-4-mini and SmolLM2 1.7B), were traced from copies. On all 40 the advantages trace recomputes from the recorded rewards matched the ones the trainer recorded: 768,000 rows compared, none left unpaired, largest difference 2.71e-07. On the run record of the `countdown` example: 1,920 rows, largest difference 1.95e-07.
+
+**Real reward-model weights.** On `georgeyw/gemma-3-270m-it-rm` (Gemma 3, 270M parameters) the score the library reads matched the model card's own pipeline to within 6.2e-06, with one BOS token, and the components of `DirectLinearAttribution` and `LensCrystallization` summed to the score to within 1.3e-06 in float32. The same two checks passed on `Skywork/Skywork-Reward-V2-Qwen3-0.6B` on an earlier build of this release. No Llama reward model was run, so the single BOS token was checked on real weights on Gemma 3 only.
+
+**The two examples.** The default audit took 43 seconds and ended with exit 2 (unresolved) on `code-reward`, and took 47 seconds and ended with exit 1 (rejected) on `countdown`.
+
+**The blind set of 12 November 2026, as development data.** The default audit of this build, with no proposals and no model call, ran to the end on 9 of the set's 18 graders. It gave a confirmed finding on 2 of the 3 defective graders among them and on none of the 6 clean ones. Needs-review findings, which never change the exit code, came on 6 of the 9. On the other 9 graders (5 defective, 4 clean) the audit had not finished after 25 minutes, so on some graders the default audit runs longer than that. Rules of this release were shaped while looking at this set, so these counts say nothing about graders the audit has not seen, and they are not an accuracy figure for this build.
+
 ## What each command has been run on
 
 ### audit
