@@ -374,6 +374,11 @@ The same inputs can give different numbers, findings or names than under 3.1.0. 
 
 #### Audit
 
+- RL0224 names the line and the change of the mutant that survived. Earlier builds could take both from
+  another site of the same kind, so the message pointed at code the mutant had not changed.
+- RL0226, the injected-defect check, runs only when a defect went into the reply. A bare number, a line
+  such as `Answer: 100.4` or a script with no `return` used to get the check's helper put in front of it
+  and nothing else changed, so an unchanged score read as "the grader is not reading the response".
 - A repeated audit given a different `--policy` decides the stored measurements again under that policy
   instead of returning the stored decision, and saves the new decision beside the record as
   `<name>.decision-<digest>.json`. A missing or malformed policy file is refused with RL0310 (exit 4).
