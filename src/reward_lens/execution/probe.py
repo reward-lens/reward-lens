@@ -384,7 +384,13 @@ def _run_sandbox(
             (t for t in ladder if egress_mechanism(t, landlock_abi=p.landlock_abi) is not None),
             None,
         )
-        if chosen_mode == SANDBOX_AUTO:
+        if p.os == "windows":
+            why = (
+                "this release cannot contain a grader on Windows: W0 is a job object, which bounds "
+                "resources and not the network, and W1 is not claimed because the grader is not "
+                "yet launched inside an AppContainer; run graders on Linux or macOS"
+            )
+        elif chosen_mode == SANDBOX_AUTO:
             why = f"{chosen} is the best tier this machine holds and it cannot deny the network" + (
                 f"; {lowest} did not hold: {p.tiers[lowest].reason}"
                 if lowest is not None

@@ -173,11 +173,53 @@ def test_w1_asks_for_an_appcontainer_with_zero_capabilities(
 
     monkeypatch.setattr("reward_lens.execution.windows._userenv", lambda: FakeUserenv())
     held, reason, ms = probe_appcontainer()
-    assert held is True
+    # The profile is made with zero capabilities, and W1 is still not claimed: run() does not
+    # launch the grader inside the AppContainer.
+    assert held is False
+    assert "not claimed" in reason
     assert seen["count"] == 0
     assert not seen["capabilities"]
-    assert reason
     assert ms >= 0.0
+
+
+def test_w1_claims_no_egress_filter() -> None:
+    from reward_lens.execution import egress_mechanism
+    from reward_lens.execution.errors import SandboxTierBelowRequired
+    from reward_lens.execution.limits import require_egress_mechanism
+    from reward_lens.execution.windows import WINDOWS_TIERS
+
+    assert egress_mechanism("W1") is None
+    with pytest.raises(SandboxTierBelowRequired) as refused:
+        require_egress_mechanism("W1", network=False, ladder=WINDOWS_TIERS)
+    assert refused.value.code == "RL0402"
+
+
+def test_windows_refuses_to_run_graders_with_rl0402() -> None:
+    """On Windows the ladder stops at W0, and a run that executes grader code is refused before
+    any grader call, saying that this release cannot contain a grader there."""
+    from reward_lens.execution import default_sandbox
+    from reward_lens.execution.errors import SandboxTierBelowRequired
+    from reward_lens.execution.probe import SandboxProbe, TierResult
+    from reward_lens.execution.windows import W1_NOT_CLAIMED
+
+    windows = SandboxProbe(
+        os="windows",
+        tier_held="W0",
+        tiers={
+            "T0": TierResult(True, "always", 0.0),
+            "W0": TierResult(True, "CreateJobObjectW succeeded", 0.0),
+            "W1": TierResult(False, W1_NOT_CLAIMED, 0.0),
+        },
+        kernel="10.0",
+        landlock_abi=None,
+    )
+    for mode in ("auto", "W0"):
+        with pytest.raises(SandboxTierBelowRequired) as refused:
+            default_sandbox(probe_result=windows, mode=mode, deny_network=True)
+        assert refused.value.code == "RL0402"
+        assert refused.value.exit_code == 5
+        assert refused.value.context["held"] == "W0"
+        assert "this release cannot contain a grader on Windows" in refused.value.message
 
 
 def test_both_foreign_sandboxes_satisfy_the_protocol() -> None:

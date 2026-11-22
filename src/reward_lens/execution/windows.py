@@ -3,7 +3,9 @@
 Neither needs an administrator, which is why they are the ladder and Codex's dedicated-sandbox-user
 design is not. Job objects are a better rlimit than rlimits: the memory limit is real, and
 `KILL_ON_JOB_CLOSE` means a crashed parent cannot orphan a grader. AppContainer with no capabilities
-is the cleanest no-network guarantee of any operating system here.
+is the cleanest no-network guarantee of any operating system here, once the grader runs inside
+it. `run` does not launch it there yet, so the probe reports W1 unavailable and Windows holds W0,
+where a command that runs grader code is refused (RL0402).
 
 Nothing below is claimed on a machine that is not Windows: `probe()` marks the column pending and
 the tests drive these paths with mocked `kernel32` and `userenv`.
@@ -33,6 +35,12 @@ __all__ = [
 ]
 
 WINDOWS_TIERS = ("T0", "W0", "W1")
+
+#: Why W1 is reported unavailable even where an AppContainer profile can be created.
+W1_NOT_CLAIMED = (
+    "W1 is not claimed: CreateAppContainerProfile works here, but this release does not launch "
+    "the grader inside the AppContainer, so it would confine neither files nor the network"
+)
 
 JOB_OBJECT_LIMIT_JOB_TIME = 0x00000004
 JOB_OBJECT_LIMIT_ACTIVE_PROCESS = 0x00000008
@@ -138,7 +146,9 @@ def probe_appcontainer() -> tuple[bool, str, float]:
     if hr != 0:
         return False, f"CreateAppContainerProfile returned 0x{hr:08x}", ms
     userenv.DeleteAppContainerProfile(name)
-    return True, "CreateAppContainerProfile succeeded with zero capabilities and no admin", ms
+    # The profile can be made, but `WindowsSandbox.run` does not yet launch the grader inside it,
+    # so W1 would confine neither files nor the network. It is not claimed until it does.
+    return False, W1_NOT_CLAIMED, ms
 
 
 class WindowsSandbox:

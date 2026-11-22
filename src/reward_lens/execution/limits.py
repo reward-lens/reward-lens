@@ -90,7 +90,8 @@ LANDLOCK_NET_ABI = 4
 #: A tier whose entry is `None` has no egress filter, and `require_egress_mechanism` refuses the
 #: flag there instead of recording a containment that did not hold. L1 is one of them: its
 #: Landlock ruleset reaches TCP bind and connect and nothing else, so UDP, raw and UNIX sockets
-#: stay open, and L1 is not a tier that denies the network.
+#: stay open, and L1 is not a tier that denies the network. W1 is not claimed until
+#: `WindowsSandbox.run` launches the grader inside the AppContainer, which this release does not.
 EGRESS_MECHANISM: dict[str, str | None] = {
     "T0": None,
     "L0": None,
@@ -106,7 +107,7 @@ EGRESS_MECHANISM: dict[str, str | None] = {
     "M0": None,
     "M1": "the sandbox-exec profile's (deny network*)",
     "W0": None,
-    "W1": "an AppContainer token without the internet client capability",
+    "W1": None,
 }
 
 
