@@ -90,15 +90,17 @@ LANDLOCK_NET_ABI = 4
 #: A tier whose entry is `None` has no egress filter, and `require_egress_mechanism` refuses the
 #: flag there instead of recording a containment that did not hold. L1 is one of them: its
 #: Landlock ruleset reaches TCP bind and connect and nothing else, so UDP, raw and UNIX sockets
-#: stay open, and L1 is not a tier that denies the network. W1 is not claimed until
+#: stay open, and L1 is not a tier that denies the network. L2 is: its seccomp filter refuses
+#: socket(2) itself, whatever the Landlock ABI. W1 is not claimed until
 #: `WindowsSandbox.run` launches the grader inside the AppContainer, which this release does not.
 EGRESS_MECHANISM: dict[str, str | None] = {
     "T0": None,
     "L0": None,
     "L1": None,
     "L2": (
-        "the L1 Landlock ruleset, so TCP bind and connect are denied, plus the syscall denylist; "
-        "UDP and raw sockets are outside what a Landlock ruleset can reach"
+        "a seccomp filter that refuses socket(2) for every address family, and io_uring, which "
+        "could open a socket without it, so no socket can be created; socketpair(2) stays "
+        "allowed, because an unnamed pair reaches nothing outside the run"
     ),
     "L3": (
         "a network namespace of the run's own (bwrap --unshare-all), which has no interface at all "
@@ -131,15 +133,12 @@ def tier_weakenings(tier: str | None) -> tuple[str, ...]:
 def egress_mechanism(tier: str, *, landlock_abi: int | None = None) -> str | None:
     """What would filter egress at `tier` on this machine, or `None` if nothing would.
 
-    L2 is conditional on the ABI: before ABI 4 a Landlock ruleset has no network access rights
-    at all, so L2 on such a kernel filters nothing and is reported as filtering nothing.
+    `landlock_abi` is accepted for the callers that pass it and changes nothing now: L2's filter
+    is seccomp, which refuses socket(2) whatever the Landlock ABI, and L1, the other tier whose
+    answer hung on the ABI, does not count as denying the network.
     """
-    mechanism = EGRESS_MECHANISM.get(tier)
-    if mechanism is None:
-        return None
-    if tier == "L2" and (landlock_abi is None or landlock_abi < LANDLOCK_NET_ABI):
-        return None
-    return mechanism
+    del landlock_abi
+    return EGRESS_MECHANISM.get(tier)
 
 
 def require_egress_mechanism(

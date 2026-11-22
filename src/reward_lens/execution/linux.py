@@ -189,7 +189,10 @@ class LinuxSandbox:
                     abi=abi,
                 )
             if tier == "L2":
-                _seccomp.install_filter()
+                # With the network denied, socket(2) is refused for every address family: that
+                # is what denies the network at L2. L3 does not need it, because its network
+                # namespace has nothing to reach, and UNIX sockets inside it keep working.
+                _seccomp.install_filter(deny_sockets=not limits.network)
 
         return setup
 

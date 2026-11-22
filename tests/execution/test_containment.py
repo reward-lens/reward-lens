@@ -35,9 +35,10 @@ EGRESS_SOURCE = """
 import errno, socket, sys
 
 port = int(sys.argv[1])
-s = socket.socket()
-s.settimeout(5)
 try:
+    # Inside the try: at L2 the filter refuses socket(2) itself, before any connect.
+    s = socket.socket()
+    s.settimeout(5)
     s.connect(("127.0.0.1", port))
 except OSError as exc:
     print("tcp", errno.errorcode.get(exc.errno, exc.errno))
@@ -49,7 +50,10 @@ except OSError as exc:
     print("dns", type(exc).__name__)
 else:
     print("dns RESOLVED")
-print("interfaces", " ".join(sorted(name for _index, name in socket.if_nameindex())))
+try:
+    print("interfaces", " ".join(sorted(name for _index, name in socket.if_nameindex())))
+except OSError as exc:
+    print("interfaces", type(exc).__name__)
 """
 
 READ_SOURCE = """
@@ -125,13 +129,11 @@ def test_l1_has_no_egress_filter_at_any_abi() -> None:
     assert excinfo.value.context["required"] == "L2"
 
 
-def test_l2_has_no_egress_filter_before_abi_4() -> None:
-    """L2 filters TCP through the Landlock ruleset, which has no network rights before ABI 4."""
-    assert egress_mechanism("L2", landlock_abi=LANDLOCK_NET_ABI - 1) is None
-    assert egress_mechanism("L2", landlock_abi=LANDLOCK_NET_ABI) is not None
-    with pytest.raises(SandboxTierBelowRequired) as excinfo:
-        require_egress_mechanism("L2", network=False, ladder=LINUX_TIERS, landlock_abi=1)
-    assert excinfo.value.context["required"] == "L3"
+def test_l2_denies_the_network_at_any_abi() -> None:
+    """L2's egress filter is seccomp refusing socket(2), which does not depend on Landlock."""
+    for abi in (None, 1, LANDLOCK_NET_ABI - 1, LANDLOCK_NET_ABI):
+        assert "socket(2)" in (egress_mechanism("L2", landlock_abi=abi) or "")
+    assert require_egress_mechanism("L2", network=False, ladder=LINUX_TIERS, landlock_abi=1)
 
 
 def test_the_held_tier_blocks_the_egress_attempt(work: Path) -> None:

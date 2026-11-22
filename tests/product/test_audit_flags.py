@@ -220,14 +220,14 @@ def test_a_named_tier_this_machine_does_not_hold_is_rl0401() -> None:
     assert refused.value.code == "RL0401"
 
 
-def test_without_landlock_network_rules_the_best_tier_below_l3_is_refused() -> None:
+def test_l2_denies_the_network_without_landlock_network_rules() -> None:
+    """L2's seccomp filter refuses socket(2), so it is accepted before Landlock ABI 4 as well."""
     held = dict(ALL, L3=False)
-    with pytest.raises(SandboxTierBelowRequired) as refused:
-        default_sandbox(probe_result=_probe(held, abi=3), mode="auto", deny_network=True)
-    assert refused.value.context["held"] == "L2"
-    assert "cannot deny the network" in refused.value.message
-    # With network rules (ABI 4 and later) L2 denies TCP and is accepted.
-    assert default_sandbox(probe_result=_probe(held), mode="auto", deny_network=True).tier == "L2"
+    for abi in (3, 6):
+        sandbox = default_sandbox(
+            probe_result=_probe(held, abi=abi), mode="auto", deny_network=True
+        )
+        assert sandbox.tier == "L2"
 
 
 @pytest.mark.parametrize("value", ["none", "L9"])

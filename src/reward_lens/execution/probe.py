@@ -158,6 +158,9 @@ def _matrix(os_name: str, tiers: dict[str, TierResult]) -> dict[str, dict[str, s
     return matrix
 
 
+# The fork start method, named: from Python 3.14 the Linux default is forkserver, which needs a
+# UNIX socket, and L2 with the network denied refuses socket(2). Fork needs only pipes and a
+# semaphore, so the canary measures /dev/shm and nothing else.
 _SHM_CANARY = """
 import multiprocessing
 
@@ -167,8 +170,9 @@ def child(queue):
 
 
 if __name__ == "__main__":
-    queue = multiprocessing.Queue()
-    worker = multiprocessing.Process(target=child, args=(queue,))
+    context = multiprocessing.get_context("fork")
+    queue = context.Queue()
+    worker = context.Process(target=child, args=(queue,))
     worker.start()
     value = queue.get(timeout=20)
     worker.join(20)
