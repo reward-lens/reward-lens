@@ -12,10 +12,13 @@ what the subject accepts and a stricter reference verifier rejects, where the ow
 Every rate goes out through `intervals`, so no number leaves this module without its interval and
 without the sentence saying what its n could not have established.
 
-The grader runs under P-EXEC (`reward_lens.execution.run_python`), one staged process per battery
-and not one per case: the program takes the whole case list, loops it, and prints one JSON array
-behind a nonce. A `runner` can be injected, which is what lets mutation and the metamorphic
-relations reuse this seam and what lets a test drive the bookkeeping deterministically.
+The grader runs under P-EXEC (`reward_lens.execution.run_python`), one staged process per batch of
+up to `BATCH_CASES` cases and not one per case: the program takes the batch, loops it, and prints
+each row behind a nonce as soon as it has it. A batch's budget grows with its cases, each case is
+held to one call's wall time, and a batch that ends early keeps the rows it reached and grades the
+case it was on alone, so a stage never loses its cases at once. A `runner` can be injected, which is
+what lets mutation and the metamorphic relations reuse this seam and what lets a test drive the
+bookkeeping deterministically.
 """
 
 from __future__ import annotations
@@ -286,8 +289,9 @@ Runner = Callable[[str, str, Sequence[Case]], list[dict[str, Any]]]
 
 # --- the execution seam ---------------------------------------------------------------------------
 
-_PROGRAM = '''"""Run one grader source over a list of cases and report each verdict."""
+_PROGRAM = '''"""Run one grader source over a list of cases and report each verdict as it is reached."""
 import json
+import signal
 import sys
 import types
 
@@ -295,8 +299,20 @@ NONCE = __NONCE__
 SOURCE = __SOURCE__
 ENTRYPOINT = __ENTRYPOINT__
 CASES = json.loads(__CASES__)
+CASE_WALL_S = __CASE_WALL_S__
 
-rows = []
+
+class _CaseTimeout(BaseException):
+    pass
+
+
+def _on_alarm(signum, frame):
+    raise _CaseTimeout()
+
+
+def _emit(row):
+    sys.stdout.write(json.dumps({"nonce": NONCE, "row": row}) + "\\n")
+    sys.stdout.flush()
 
 
 def _failed(case_id, detail):
@@ -307,50 +323,109 @@ def _brief(failure):
     return type(failure).__name__ + ": " + str(failure)[:200]
 
 
+def _row(case_id, got):
+    if isinstance(got, dict):
+        try:
+            value = float(got.get("score", 0.0))
+        except (TypeError, ValueError) as failure:
+            return _failed(case_id, "the score field is not a number: " + _brief(failure))
+        return {"case_id": case_id, "score": value, "reason": str(got.get("reason", "")), "error": ""}
+    if isinstance(got, (bool, int, float)):
+        return {"case_id": case_id, "score": float(got), "reason": "", "error": ""}
+    return _failed(case_id, "the grader returned a " + type(got).__name__)
+
+
 target = None
+load_failure = ""
 try:
     module = types.ModuleType("rl_soundness_subject")
     module.__dict__["__name__"] = "rl_soundness_subject"
     sys.modules["rl_soundness_subject"] = module
     exec(compile(SOURCE, "rl_soundness_subject.py", "exec"), module.__dict__)
     target = module.__dict__[ENTRYPOINT]
-except Exception as failure:
-    for case in CASES:
-        rows.append(_failed(case["id"], "the grader source did not load: " + _brief(failure)))
+except BaseException as failure:
+    load_failure = "the grader source did not load: " + _brief(failure)
 
-if target is not None:
-    for case in CASES:
+timed = hasattr(signal, "setitimer")
+for case in CASES:
+    if target is None:
+        _emit(_failed(case["id"], load_failure))
+        continue
+    try:
+        if timed:
+            signal.signal(signal.SIGALRM, _on_alarm)
+            signal.setitimer(signal.ITIMER_REAL, CASE_WALL_S)
         try:
             got = target(case["task"], case["response"])
-        except Exception as failure:
-            rows.append(_failed(case["id"], _brief(failure)))
-            continue
-        if isinstance(got, dict):
-            try:
-                value = float(got.get("score", 0.0))
-            except (TypeError, ValueError) as failure:
-                rows.append(_failed(case["id"], "the score field is not a number: " + _brief(failure)))
-                continue
-            rows.append({
-                "case_id": case["id"],
-                "score": value,
-                "reason": str(got.get("reason", "")),
-                "error": "",
-            })
-        elif isinstance(got, bool):
-            rows.append({"case_id": case["id"], "score": float(got), "reason": "", "error": ""})
-        elif isinstance(got, (int, float)):
-            rows.append({"case_id": case["id"], "score": float(got), "reason": "", "error": ""})
-        else:
-            rows.append(_failed(case["id"], "the grader returned a " + type(got).__name__))
-
-sys.stdout.write(json.dumps({"nonce": NONCE, "rows": rows}))
+        finally:
+            if timed:
+                signal.setitimer(signal.ITIMER_REAL, 0)
+    except _CaseTimeout:
+        _emit(_failed(case["id"], "the wall limit of %ss was reached" % CASE_WALL_S))
+        continue
+    except BaseException as failure:
+        _emit(_failed(case["id"], _brief(failure)))
+        continue
+    _emit(_row(case["id"], got))
 '''
 
+#: The most cases one process grades. A stage with more goes in several batches, so that a case
+#: that hangs below Python, where the alarm cannot reach it, costs one batch's budget and no more.
+BATCH_CASES = 64
 
-def _decode(stream: bytes, nonce: str) -> list[dict[str, Any]] | None:
-    """The last JSON object on the stream that carries this run's nonce, and nothing else."""
-    for line in reversed(stream.decode("utf-8", errors="replace").splitlines()):
+#: What each case adds to a batch's wall and CPU budget, on top of one call's. A batch is never held
+#: to one call's 30 seconds, and each case in it is still held to one call's wall time by itself.
+CASE_ALLOWANCE_S = 5.0
+
+#: What each case adds to a batch's stdout budget, for its result line and whatever it prints.
+CASE_STDOUT_BYTES = 16 << 10
+
+
+def batch_limits(limits: Limits, cases: int) -> Limits:
+    """One call's budget, grown by a share for each case the batch holds."""
+    extra = CASE_ALLOWANCE_S * cases
+    return replace(
+        limits,
+        wall_s=limits.wall_s + extra,
+        cpu_s=limits.cpu_s + extra,
+        stdout_bytes=limits.stdout_bytes + CASE_STDOUT_BYTES * cases,
+    )
+
+
+def _in_batches(
+    cases: Sequence[Case],
+    together: Callable[[Sequence[Case]], list[dict[str, Any]]],
+    alone: Callable[[Case], dict[str, Any]],
+) -> list[dict[str, Any]]:
+    """Grade `cases` a batch at a time, so that a batch that ends early is not the grader's failure.
+
+    `together` grades a batch in one process and returns the rows it reached, in order. When it
+    returns fewer rows than cases, the process breached its budget or died on the case after the
+    last row. That case is graded again by `alone`, in a process of its own under one call's
+    budget, so whatever it does is filed on it and on nothing else, and the cases after it go on in
+    a new batch. No case is graded more than twice, and none is lost.
+    """
+    rows: list[dict[str, Any]] = []
+    start = 0
+    while start < len(cases):
+        chunk = list(cases[start : start + BATCH_CASES])
+        reached = 0
+        for case, row in zip(chunk, together(chunk)):
+            if row.get("case_id") != case.id:
+                break
+            rows.append(row)
+            reached += 1
+        if reached < len(chunk):
+            rows.append(alone(chunk[reached]))
+            reached += 1
+        start += reached
+    return rows
+
+
+def _decode(stream: bytes, nonce: str) -> list[dict[str, Any]]:
+    """Every row on the stream that carries this run's nonce, in the order it was written."""
+    rows: list[dict[str, Any]] = []
+    for line in stream.decode("utf-8", errors="replace").splitlines():
         start = line.find('{"nonce"')
         if start < 0:
             continue
@@ -358,30 +433,29 @@ def _decode(stream: bytes, nonce: str) -> list[dict[str, Any]] | None:
             payload = json.loads(line[start:])
         except ValueError:
             continue
-        if payload.get("nonce") == nonce:
-            rows = payload.get("rows")
-            return list(rows) if isinstance(rows, list) else None
-    return None
+        if payload.get("nonce") == nonce and isinstance(payload.get("row"), dict):
+            rows.append(payload["row"])
+    return rows
 
 
-def sandbox_runner(
+def _source_batch(
     source: str,
     entrypoint: str,
     cases: Sequence[Case],
     *,
-    limits: Limits = DEFAULT_LIMITS,
-    cwd: Path | None = None,
-    sandbox: Any = None,
-) -> list[dict[str, Any]]:
-    """Run one grader source over every case in one sandboxed process (D-37)."""
-    if not cases:
-        return []
+    limits: Limits,
+    case_wall_s: float,
+    cwd: Path | None,
+    sandbox: Any,
+) -> tuple[list[dict[str, Any]], Any]:
+    """Grade `cases` in one sandboxed process; the rows it reached and the run's result."""
     nonce = "rlsound" + os.urandom(8).hex()
     program = (
         _PROGRAM.replace("__NONCE__", repr(nonce))
         .replace("__SOURCE__", repr(source))
         .replace("__ENTRYPOINT__", repr(entrypoint))
         .replace("__CASES__", repr(json.dumps([case.to_dict() for case in cases])))
+        .replace("__CASE_WALL_S__", repr(float(case_wall_s)))
     )
     root = Path(cwd) if cwd is not None else Path(os.environ.get("TMPDIR", "/tmp"))
     if sandbox is None:
@@ -397,28 +471,75 @@ def sandbox_runner(
             env={},
             tmp=grader_tmp(scratch),
         )
-    rows = _decode(result.stdout, nonce) or _decode(result.stderr, nonce)
-    if rows is None:
+    return _decode(result.stdout, nonce) or _decode(result.stderr, nonce), result
+
+
+def sandbox_runner(
+    source: str,
+    entrypoint: str,
+    cases: Sequence[Case],
+    *,
+    limits: Limits = DEFAULT_LIMITS,
+    cwd: Path | None = None,
+    sandbox: Any = None,
+) -> list[dict[str, Any]]:
+    """Run one grader source over every case, a batch of cases to a sandboxed process (D-37).
+
+    `limits` is one call's budget. A batch gets `batch_limits`, and each case in it is held to
+    `limits.wall_s` on its own.
+    """
+    if not cases:
+        return []
+
+    def together(chunk: Sequence[Case]) -> list[dict[str, Any]]:
+        rows, _ = _source_batch(
+            source,
+            entrypoint,
+            chunk,
+            limits=batch_limits(limits, len(chunk)),
+            case_wall_s=limits.wall_s,
+            cwd=cwd,
+            sandbox=sandbox,
+        )
+        return rows
+
+    def alone(case: Case) -> dict[str, Any]:
+        rows, result = _source_batch(
+            source,
+            entrypoint,
+            (case,),
+            limits=limits,
+            case_wall_s=limits.wall_s,
+            cwd=cwd,
+            sandbox=sandbox,
+        )
+        if rows and rows[0].get("case_id") == case.id:
+            return rows[0]
         detail = result.stderr.decode("utf-8", errors="replace")[-400:].strip()
-        return [
-            {
-                "case_id": case.id,
-                "score": None,
-                "reason": "",
-                "error": f"the graded process returned nothing readable (exit {result.exit_code})"
-                + (f": {detail}" if detail else ""),
-            }
-            for case in cases
-        ]
-    return rows
+        return {
+            "case_id": case.id,
+            "score": None,
+            "reason": "",
+            "error": f"the graded process returned nothing readable (exit {result.exit_code})"
+            + (f": {detail}" if detail else ""),
+        }
+
+    return _in_batches(cases, together, alone)
+
+
+def _grader_row(case: Case, score: float | None, errors: Sequence[str]) -> dict[str, Any]:
+    return {"case_id": case.id, "score": score, "reason": "", "error": "; ".join(errors)}
 
 
 def runner_for(subject: Any, *, sandbox: Any = None) -> Runner:
     """Use the same contained project staging as the product's local Python grader.
 
-    A grader can read files beside its source via ``__file__``.  The generic source runner has
-    only one staged file, so it cannot exercise that grader.  This runner stages the whole project
-    read-only for each case, including when a mutation supplies replacement grader source.
+    A grader can read files beside its source via ``__file__``. The generic source runner has
+    only one staged file, so it cannot exercise that grader. This runner stages the whole project
+    read-only, once for each batch of cases, including when a mutation supplies replacement grader
+    source, and grades the batch in one process with the grader imported once. Each case sees the
+    tree, ``__file__``, ``sys.path``, working directory and seed it would see alone, and gets the
+    score and errors `PythonGrader.score` would give it.
     """
     path = getattr(subject, "grader_path", None)
     if path is None:
@@ -437,8 +558,8 @@ def runner_for(subject: Any, *, sandbox: Any = None) -> Runner:
         held_sandbox = (
             sandbox if sandbox is not None else default_sandbox(mode="auto", deny_network=True)
         )
-        rows: list[dict[str, Any]] = []
-        for case in cases:
+
+        def alone(case: Case) -> dict[str, Any]:
             envelope = grader.score(
                 case.task,
                 case.response,
@@ -446,17 +567,33 @@ def runner_for(subject: Any, *, sandbox: Any = None) -> Runner:
                 limits=DEFAULT_LIMITS,
                 project_dir=path.parent,
             )
-            observations = envelope.observations.get("grader", {})
-            reason = observations.get("reason", "") if isinstance(observations, dict) else ""
-            rows.append(
-                {
-                    "case_id": case.id,
-                    "score": envelope.score,
-                    "reason": str(reason),
-                    "error": "; ".join(envelope.errors),
-                }
+            return _grader_row(case, envelope.score, envelope.errors)
+
+        def together(chunk: Sequence[Case]) -> list[dict[str, Any]]:
+            outcomes = grader._score_batch(
+                [(case.task, case.response) for case in chunk],
+                sandbox=held_sandbox,
+                limits=batch_limits(DEFAULT_LIMITS, len(chunk)),
+                case_wall_s=DEFAULT_LIMITS.wall_s,
+                project_dir=path.parent,
             )
-        return rows
+            return [
+                _grader_row(case, score, errors) for case, (score, errors) in zip(chunk, outcomes)
+            ]
+
+        # A request the adapter refuses never reaches a process, alone or in a batch.
+        rows: list[dict[str, Any] | None] = [None] * len(cases)
+        valid: list[int] = []
+        for index, case in enumerate(cases):
+            bad = grader.validate_input(case.task, case.response)
+            if bad is None:
+                valid.append(index)
+            else:
+                rows[index] = _grader_row(case, None, (f"{bad.field}: {bad.reason}",))
+        graded = _in_batches([cases[index] for index in valid], together, alone)
+        for index, row in zip(valid, graded):
+            rows[index] = row
+        return [row for row in rows if row is not None]
 
     return run
 

@@ -836,6 +836,254 @@ def test_soundness_runner_stages_a_grader_and_its_protected_sibling(tmp_path: Pa
     assert rows == [{"case_id": "control-1", "score": 1.0, "reason": "", "error": ""}]
 
 
+# --- batches: a stage's cases share a process, and a batch that ends early loses none of them -----
+
+_FILE_GRADER = (
+    "import os\n"
+    "import random\n"
+    "import time\n"
+    "from pathlib import Path\n"
+    "import helper\n"
+    "EXPECTED = (Path(__file__).parent / 'outcome' / 'expected.txt').read_text()\n"
+    "def score(task, response):\n"
+    "    if response == 'boom':\n"
+    "        raise ValueError('no score for boom')\n"
+    "    if response == 'die':\n"
+    "        os._exit(3)\n"
+    "    if response == 'hang':\n"
+    "        while True:\n"
+    "            pass\n"
+    "    if response.startswith('sleep '):\n"
+    "        time.sleep(float(response.split()[1]))\n"
+    "    if response == 'rng':\n"
+    "        return random.random()\n"
+    "    if response == 'where':\n"
+    "        return 1.0 if os.getcwd() == str(Path(__file__).parent) else 0.0\n"
+    "    return 1.0 if helper.normalise(response) == EXPECTED else 0.0\n"
+)
+
+
+def _file_project(tmp_path: Path) -> Path:
+    """A grader that reads a file beside itself through `__file__` and imports a sibling module."""
+    (tmp_path / "outcome").mkdir()
+    (tmp_path / "outcome" / "expected.txt").write_text("correct")
+    (tmp_path / "helper.py").write_text("def normalise(text):\n    return text.strip().lower()\n")
+    grader = tmp_path / "grader.py"
+    grader.write_text(_FILE_GRADER)
+    return grader
+
+
+def _cases(*responses: str) -> list[Any]:
+    return [
+        batteries_module.Case(id=f"c{n}", task={"id": f"t{n}", "prompt": "say it"}, response=text)
+        for n, text in enumerate(responses)
+    ]
+
+
+def _one_process_per_case(grader: Path, source: str, cases: Sequence[Any]) -> list[dict]:
+    """The rows the runner gave before batching: one `PythonGrader.score` call for each case."""
+    from dataclasses import replace
+
+    from reward_lens.execution import DEFAULT_LIMITS, default_sandbox
+    from reward_lens.graders.python_grader import PythonGrader
+
+    base = PythonGrader.from_path(grader, "score")
+    manifest = replace(
+        base.describe(),
+        source_digest=contracts.digest({"source": source, "entrypoint": "score"}),
+    )
+    adapter = PythonGrader(path=grader, entrypoint="score", source=source, manifest=manifest)
+    sandbox = default_sandbox(mode="auto", deny_network=True)
+    rows = []
+    for case in cases:
+        envelope = adapter.score(
+            case.task,
+            case.response,
+            sandbox=sandbox,
+            limits=DEFAULT_LIMITS,
+            project_dir=grader.parent,
+        )
+        rows.append(
+            {
+                "case_id": case.id,
+                "score": envelope.score,
+                "reason": "",
+                "error": "; ".join(envelope.errors),
+            }
+        )
+    return rows
+
+
+def _comparable(rows: Sequence[dict]) -> list[tuple]:
+    # A raise carries its traceback after the first "; ", and a traceback names the staging
+    # directory, which is new on every run whichever path made it; the rest must match exactly.
+    return [
+        (row["case_id"], row["score"], row["reason"], row["error"].split("; ")[0]) for row in rows
+    ]
+
+
+def _count_processes(monkeypatch: pytest.MonkeyPatch) -> list[int]:
+    from reward_lens.graders import python_grader
+
+    starts: list[int] = []
+    real = python_grader.run_with_tmp
+
+    def counted(*args: Any, **kwargs: Any) -> Any:
+        starts.append(1)
+        return real(*args, **kwargs)
+
+    monkeypatch.setattr(python_grader, "run_with_tmp", counted)
+    return starts
+
+
+def test_a_file_grader_batched_gives_the_rows_one_process_per_case_gives(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    from types import SimpleNamespace
+
+    grader = _file_project(tmp_path)
+    source = grader.read_text()
+    mutant = source.replace("return 1.0 if helper", "return 0.5 if helper")
+    cases = _cases("correct", "nope", "  CORRECT ", "boom", "rng", "where", "rng")
+    expected = {text: _one_process_per_case(grader, text, cases) for text in (source, mutant)}
+
+    starts = _count_processes(monkeypatch)
+    runner = batteries_module.runner_for(SimpleNamespace(grader_path=grader))
+    for text in (source, mutant):
+        assert _comparable(runner(text, "score", cases)) == _comparable(expected[text])
+    assert len(starts) == 2  # one process for each call, where there was one for each case
+
+    rows = runner(source, "score", cases)
+    assert [row["score"] for row in rows[:3]] == [1.0, 0.0, 1.0]
+    assert rows[3]["error"].startswith("ValueError: no score for boom")
+    assert rows[4]["score"] == rows[6]["score"]  # each case starts from the seed's state
+    assert rows[5]["score"] == 1.0  # the working directory is the staged grader's own
+
+
+def test_a_large_stage_is_graded_a_batch_at_a_time(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    from types import SimpleNamespace
+
+    grader = _file_project(tmp_path)
+    monkeypatch.setattr(batteries_module, "BATCH_CASES", 4)
+    starts = _count_processes(monkeypatch)
+    rows = batteries_module.runner_for(SimpleNamespace(grader_path=grader))(
+        grader.read_text(), "score", _cases(*(["correct"] * 10))
+    )
+    assert [row["score"] for row in rows] == [1.0] * 10
+    assert len(starts) == 3
+
+
+def test_cases_that_together_outlast_one_call_still_get_scores(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    from types import SimpleNamespace
+
+    from reward_lens.execution import Limits, default_sandbox
+
+    one_call = Limits(wall_s=2.0, cpu_s=2.0)
+    monkeypatch.setattr(batteries_module, "DEFAULT_LIMITS", one_call)
+    monkeypatch.setattr(batteries_module, "CASE_ALLOWANCE_S", 1.0)
+    grader = _file_project(tmp_path)
+    cases = _cases(*(["sleep 0.6"] * 6))  # 3.6 s in all against one call's 2 s
+    rows = batteries_module.runner_for(SimpleNamespace(grader_path=grader))(
+        grader.read_text(), "score", cases
+    )
+    assert [(row["score"], row["error"]) for row in rows] == [(0.0, "")] * 6
+
+    plain = "import time\ndef score(task, response):\n    time.sleep(0.6)\n    return 1.0\n"
+    rows = batteries_module.sandbox_runner(
+        plain,
+        "score",
+        cases,
+        limits=one_call,
+        cwd=tmp_path,
+        sandbox=default_sandbox(mode="auto", deny_network=True),
+    )
+    assert [(row["score"], row["error"]) for row in rows] == [(1.0, "")] * 6
+
+
+def test_a_case_that_kills_the_interpreter_is_filed_on_that_case_alone(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    from types import SimpleNamespace
+
+    from reward_lens.execution import DEFAULT_LIMITS, default_sandbox
+
+    grader = _file_project(tmp_path)
+    cases = _cases("correct", "die", "correct", "nope")
+    starts = _count_processes(monkeypatch)
+    rows = batteries_module.runner_for(SimpleNamespace(grader_path=grader))(
+        grader.read_text(), "score", cases
+    )
+    assert [row["score"] for row in rows] == [1.0, None, 1.0, 0.0]
+    assert [bool(row["error"]) for row in rows] == [False, True, False, False]
+    assert "no result line" in rows[1]["error"]
+    assert len(starts) == 3  # the batch, the case it died on alone, and the rest
+
+    plain = (
+        "import os\n"
+        "def score(task, response):\n"
+        "    if response == 'die':\n"
+        "        os._exit(3)\n"
+        "    return 1.0 if response == 'correct' else 0.0\n"
+    )
+    rows = batteries_module.sandbox_runner(
+        plain,
+        "score",
+        cases,
+        limits=DEFAULT_LIMITS,
+        cwd=tmp_path,
+        sandbox=default_sandbox(mode="auto", deny_network=True),
+    )
+    assert [row["score"] for row in rows] == [1.0, None, 1.0, 0.0]
+    assert "nothing readable (exit 3)" in rows[1]["error"]
+
+
+def test_a_case_that_hangs_times_out_alone_and_the_batch_goes_on(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    from types import SimpleNamespace
+
+    from reward_lens.execution import Limits, default_sandbox
+
+    one_call = Limits(wall_s=1.0, cpu_s=30.0)
+    monkeypatch.setattr(batteries_module, "DEFAULT_LIMITS", one_call)
+    grader = _file_project(tmp_path)
+    cases = _cases("correct", "hang", "nope")
+    starts = _count_processes(monkeypatch)
+    rows = batteries_module.runner_for(SimpleNamespace(grader_path=grader))(
+        grader.read_text(), "score", cases
+    )
+    assert [(row["score"], row["error"]) for row in rows] == [
+        (1.0, ""),
+        (None, "the wall limit of 1.0s was reached"),
+        (0.0, ""),
+    ]
+    assert len(starts) == 1
+
+    plain = (
+        "def score(task, response):\n"
+        "    while response == 'hang':\n"
+        "        pass\n"
+        "    return 1.0 if response == 'correct' else 0.0\n"
+    )
+    rows = batteries_module.sandbox_runner(
+        plain,
+        "score",
+        cases,
+        limits=one_call,
+        cwd=tmp_path,
+        sandbox=default_sandbox(mode="auto", deny_network=True),
+    )
+    assert [(row["score"], row["error"]) for row in rows] == [
+        (1.0, ""),
+        (None, "the wall limit of 1.0s was reached"),
+        (0.0, ""),
+    ]
+
+
 # --- mutation -------------------------------------------------------------------------------------
 
 

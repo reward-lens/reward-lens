@@ -156,6 +156,119 @@ except OSError:
 os.write(1, ("@@RL@@" + json.dumps(_payload) + "\\n").encode("utf-8"))
 '''
 
+_BATCH_SUPERVISOR_NAME = "_rl_batch_supervisor.py"
+
+#: The supervisor above, over a list of requests with the grader imported once. Everything a request
+#: sees is what it would see alone: the same path, `__file__`, `sys.path` and working directory, and
+#: the random state the seed left after the import. Each request is held to one call's wall time by
+#: an alarm, and its outcome is written as soon as it is known, so a process that dies part way
+#: still hands back every outcome it reached.
+_BATCH_SUPERVISOR = '''\
+"""Staged by reward_lens.graders.python_grader. Runs inside the sandbox, never in the parent."""
+
+import json
+import os
+import random
+import signal
+import sys
+import traceback
+
+_grader_path, _entrypoint, _requests_path, _capture_path, _seed, _case_wall = sys.argv[1:7]
+random.seed(int(_seed))
+
+with open(_requests_path, "r", encoding="utf-8") as _fh:
+    _requests = json.load(_fh)
+
+_real = os.dup(1)
+_capture = open(_capture_path, "w", encoding="utf-8", errors="replace")
+os.dup2(_capture.fileno(), 1)
+sys.stdout = _capture
+
+
+class _CaseTimeout(BaseException):
+    pass
+
+
+def _on_alarm(signum, frame):
+    raise _CaseTimeout()
+
+
+def _raised(exc):
+    return {
+        "outcome": "raised",
+        "type": type(exc).__name__,
+        "message": str(exc),
+        "traceback": traceback.format_exc()[-4000:],
+    }
+
+
+def _returned(value):
+    if value is None:
+        return {"outcome": "returned", "kind": "none", "value": None, "type": "NoneType"}
+    if isinstance(value, bool):
+        return {"outcome": "returned", "kind": "bool", "value": value, "type": "bool"}
+    if isinstance(value, (int, float)):
+        return {
+            "outcome": "returned",
+            "kind": "number",
+            "value": repr(float(value)),
+            "type": type(value).__name__,
+        }
+    return {
+        "outcome": "returned",
+        "kind": "other",
+        "value": repr(value)[:200],
+        "type": type(value).__name__,
+    }
+
+
+_fn = None
+_load = None
+try:
+    import importlib.util
+
+    sys.path.insert(0, os.path.dirname(os.path.abspath(_grader_path)))
+    _spec = importlib.util.spec_from_file_location("rl_graded_module", _grader_path)
+    _module = importlib.util.module_from_spec(_spec)
+    sys.modules["rl_graded_module"] = _module
+    _spec.loader.exec_module(_module)
+    _fn = getattr(_module, _entrypoint)
+except BaseException as _exc:
+    _load = _raised(_exc)
+
+_state = random.getstate()
+_timed = hasattr(signal, "setitimer")
+for _index, _request in enumerate(_requests):
+    if _fn is None:
+        _payload = dict(_load)
+    else:
+        random.setstate(_state)
+        try:
+            if _timed:
+                signal.signal(signal.SIGALRM, _on_alarm)
+                signal.setitimer(signal.ITIMER_REAL, float(_case_wall))
+            try:
+                _value = _fn(_request["task"], _request["response"])
+            finally:
+                if _timed:
+                    signal.setitimer(signal.ITIMER_REAL, 0)
+        except _CaseTimeout:
+            _payload = {"outcome": "timeout"}
+        except BaseException as _exc:
+            _payload = _raised(_exc)
+        else:
+            _payload = _returned(_value)
+    _payload["index"] = _index
+    try:
+        sys.stdout.flush()
+        _capture.flush()
+        _capture.seek(0)
+        _capture.truncate()
+    except Exception:
+        pass
+    os.write(_real, ("@@RL@@" + json.dumps(_payload) + "\\n").encode("utf-8"))
+'''
+
 
 #: The operators an arithmetic mutation can flip. Counted as a mutation surface; nothing else is.
 _ARITHMETIC = (ast.Add, ast.Sub, ast.Mult, ast.Div, ast.FloorDiv, ast.Mod, ast.Pow, ast.MatMult)
@@ -819,6 +932,91 @@ class PythonGrader:
             "returned_type": payload.get("type"),
         }
         return {**base, **self._interpret(payload, request)}
+
+    def _score_batch(
+        self,
+        requests: list[tuple[Any, Any]],
+        *,
+        sandbox: Sandbox,
+        limits: Limits,
+        case_wall_s: float,
+        project_dir: Path | None = None,
+    ) -> list[tuple[float | None, tuple[str, ...]]]:
+        """Score requests `validate_input` has passed, in one sandboxed process.
+
+        The soundness stages call a grader hundreds of times, and a process per call imports the
+        grader and everything it imports again each time. This stages the tree once, as `score`
+        stages it, and returns for each request the score and the errors `score` would have put on
+        its envelope, in order. `limits` is the budget of the whole process and `case_wall_s` the
+        wall time of one request. A process that breached its budget or died returns the requests
+        it finished and no more; the caller decides what the rest get.
+        """
+        if not requests:
+            return []
+        scratch = Path(tempfile.mkdtemp(prefix="rl-grader-"))
+        try:
+            grader_path, cwd, machinery = stage_grader(
+                scratch,
+                source=self._source,
+                path=self.path,
+                project_dir=project_dir,
+                machinery_source=_BATCH_SUPERVISOR,
+                machinery_name=_BATCH_SUPERVISOR_NAME,
+            )
+            requests_path = machinery / "requests.json"
+            requests_path.write_text(
+                json.dumps([{"task": task, "response": response} for task, response in requests]),
+                encoding="utf-8",
+            )
+            argv = [
+                sys.executable,
+                str(machinery / _BATCH_SUPERVISOR_NAME),
+                str(grader_path),
+                self.entrypoint,
+                str(requests_path),
+                str(machinery / "grader_stdout.txt"),
+                str(self.seed),
+                repr(float(case_wall_s)),
+            ]
+            env = dict(_ENV, HOME=str(scratch), TMPDIR=str(scratch))
+            try:
+                result: Result = run_with_tmp(
+                    sandbox, argv, limits=limits, cwd=cwd, env=env, tmp=grader_tmp(scratch)
+                )
+            except RewardLensError as exc:
+                if exc.code in ("RL0401", "RL0402", "RL0410"):
+                    return [(None, (f"{exc.code}: {exc.message}",))] * len(requests)
+                raise
+        finally:
+            _remove_tree(scratch)
+
+        outcomes: list[tuple[float | None, tuple[str, ...]]] = []
+        for payload in self._parse_all(result.stdout):
+            if payload.get("index") != len(outcomes) or len(outcomes) >= len(requests):
+                break
+            if payload.get("outcome") == "timeout":
+                outcomes.append((None, (f"the wall limit of {float(case_wall_s)}s was reached",)))
+                continue
+            task, response = requests[len(outcomes)]
+            got = self._interpret(payload, {"task": task, "response": response})
+            outcomes.append((got["score"], tuple(e for e in got["errors"] if e)))
+        return outcomes
+
+    @staticmethod
+    def _parse_all(stdout: bytes) -> list[dict[str, Any]]:
+        """Every result line on the stream, in the order it was written."""
+        found: list[dict[str, Any]] = []
+        for line in stdout.decode("utf-8", "replace").splitlines():
+            if not line.startswith(_MARKER):
+                continue
+            try:
+                parsed = json.loads(line[len(_MARKER) :])
+            except ValueError:
+                break
+            if not isinstance(parsed, dict):
+                break
+            found.append(parsed)
+        return found
 
     @staticmethod
     def _parse(stdout: bytes) -> dict[str, Any] | None:
