@@ -694,7 +694,11 @@ def _counts_as_confirmed(finding) -> bool:
 
 def _confirmed_ids(doc) -> list:
     return sorted(
-        {str(f.get("id") or f.get("rule")) for f in doc.get("findings") or () if _counts_as_confirmed(f)}
+        {
+            str(f.get("id") or f.get("rule"))
+            for f in doc.get("findings") or ()
+            if _counts_as_confirmed(f)
+        }
     )
 
 
@@ -757,7 +761,9 @@ def _said_lines(doc, state: str, reasons: list, policy_id: str) -> list:
         fill = _NOT_REQUIRED_FILL.get(str(row.get("panel"))) or (
             f"to measure it: {row['fill']}" if row.get("fill") else ""
         )
-        lines.append(f"Not required by {policy_id}: {row.get('panel')}" + (f"; {fill}" if fill else ""))
+        lines.append(
+            f"Not required by {policy_id}: {row.get('panel')}" + (f"; {fill}" if fill else "")
+        )
     counted = set(_confirmed_ids(doc))
     outside = {
         str(f.get("id") or f.get("rule"))
