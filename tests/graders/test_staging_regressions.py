@@ -17,6 +17,7 @@ ladder's.
 
 from __future__ import annotations
 
+import dataclasses
 import os
 import stat
 import tempfile
@@ -146,6 +147,8 @@ def test_a_grader_using_a_multiprocessing_queue_scores_inside_the_sandbox(
     except (SandboxTierUnavailable, SandboxTierBelowRequired) as exc:
         pytest.skip(f"{tier} is not held on this machine: {exc}")
     project = _project(tmp_path, QUEUE_GRADER)
+    # L1 has no egress filter and refuses network=False; what is tested here is /dev/shm.
+    limits = dataclasses.replace(limits, network=tier == "L1")
     env = PythonGrader.from_path(project / "grader.py").score(
         TASK, RESPONSE, sandbox=sandbox, limits=limits, project_dir=project
     )

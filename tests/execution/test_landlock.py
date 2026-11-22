@@ -28,6 +28,10 @@ def _l1() -> bool:
 
 requires_l1 = pytest.mark.skipif(not _l1(), reason="Landlock unavailable on this kernel")
 
+#: L1 has no egress filter, so it refuses `network=False` (RL0402) the way L0 does. The runs here
+#: test its filesystem ruleset, and ask for the network so that L1 runs them at all.
+L1_LIMITS = Limits(wall_s=15.0, cpu_s=15.0, network=True)
+
 
 def test_abi_is_probed_not_assumed() -> None:
     """`landlock_create_ruleset(NULL, 0, LANDLOCK_CREATE_RULESET_VERSION)` is the whole probe."""
@@ -65,7 +69,7 @@ def test_write_outside_the_working_directory_is_denied(work: Path, tmp_path: Pat
         "pathlib.Path('inside.txt').write_text('ok\\n')\n"
         "print('INSIDE OK')\n"
     )
-    r = sandbox.run_source(src, limits=Limits(wall_s=15.0, cpu_s=15.0), cwd=work, env={})
+    r = sandbox.run_source(src, limits=L1_LIMITS, cwd=work, env={})
     assert r.exit_code == 0, r.stderr
     out = r.stdout.decode().splitlines()
     assert out[0].startswith("DENIED")
@@ -90,7 +94,7 @@ def test_a_new_file_outside_the_working_directory_cannot_be_created(
         "else:\n"
         "    print('CREATED')\n"
     )
-    r = sandbox.run_source(src, limits=Limits(wall_s=15.0, cpu_s=15.0), cwd=work, env={})
+    r = sandbox.run_source(src, limits=L1_LIMITS, cwd=work, env={})
     assert r.exit_code == 0, r.stderr
     assert r.stdout.decode().strip().startswith("DENIED")
     assert sorted(p.name for p in elsewhere.iterdir()) == []
@@ -98,30 +102,53 @@ def test_a_new_file_outside_the_working_directory_cannot_be_created(
 
 @requires_l1
 @pytest.mark.skipif((abi_version() or 0) < 4, reason="TCP rules need Landlock ABI 4 (kernel 6.7)")
-def test_tcp_connect_is_denied_where_the_abi_allows(work: Path) -> None:
-    """The listener belongs to this process: the point is that the connect never reaches it."""
+def test_tcp_connect_is_denied_where_the_abi_allows() -> None:
+    """The ruleset alone, in a forked child: the connect never reaches this process's listener.
+
+    No tier runs this ruleset by itself with the network denied any more (L1 refuses
+    `network=False`, and L2 refuses socket(2) before a connect could be tried), so the child
+    applies it directly.
+    """
+    import os
+
+    from reward_lens.execution.landlock import apply_ruleset
+    from reward_lens.execution.seccomp import set_no_new_privs
+
+    abi = abi_version()
     listener = socket.socket(socket.AF_INET, socket.SOCK_STREAM)
     listener.bind(("127.0.0.1", 0))
     listener.listen(1)
     port = listener.getsockname()[1]
+    read_end, write_end = os.pipe()
+    pid = os.fork()
+    if pid == 0:  # pragma: no cover - the child never returns
+        os.close(read_end)
+        word = b"ERROR"
+        try:
+            set_no_new_privs()
+            apply_ruleset(read_roots=("/usr",), write_roots=(), allow_net=False, abi=abi)
+            sock = socket.socket(socket.AF_INET, socket.SOCK_STREAM)
+            sock.settimeout(3)
+            try:
+                sock.connect(("127.0.0.1", port))
+            except PermissionError:
+                word = b"DENIED"
+            except OSError:
+                word = b"OTHER"
+            else:
+                word = b"CONNECTED"
+        finally:
+            os.write(write_end, word)
+            os._exit(0)
+    os.close(write_end)
     try:
-        sandbox = LinuxSandbox(tier="L1")
-        src = (
-            "import socket\n"
-            "s = socket.socket(socket.AF_INET, socket.SOCK_STREAM)\n"
-            "s.settimeout(3)\n"
-            "try:\n"
-            f"    s.connect(('127.0.0.1', {port}))\n"
-            "except OSError as e:\n"
-            "    print('DENIED', e.errno)\n"
-            "else:\n"
-            "    print('CONNECTED')\n"
-        )
-        r = sandbox.run_source(src, limits=Limits(wall_s=15.0, cpu_s=15.0), cwd=work, env={})
+        _, status = os.waitpid(pid, 0)
+        word = os.read(read_end, 64)
     finally:
+        os.close(read_end)
         listener.close()
-    assert r.exit_code == 0, r.stderr
-    assert r.stdout.decode().strip().startswith("DENIED")
+    assert os.WIFEXITED(status) and os.WEXITSTATUS(status) == 0, status
+    assert word == b"DENIED"
 
 
 @requires_l1
@@ -131,7 +158,7 @@ def test_the_ruleset_records_its_read_set(work: Path) -> None:
     roots = sandbox.read_roots_for(sys.executable)
     assert "/usr" in roots
     assert any(r.startswith(sys.prefix) for r in roots) or sys.prefix in roots
-    r = sandbox.run_source("print(1 + 1)", limits=Limits(wall_s=15.0), cwd=work, env={})
+    r = sandbox.run_source("print(1 + 1)", limits=L1_LIMITS, cwd=work, env={})
     assert r.exit_code == 0, r.stderr
     assert r.stdout.decode().strip() == "2"
 

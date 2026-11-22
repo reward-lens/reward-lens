@@ -113,10 +113,22 @@ def test_an_egress_attempt_at_t0_and_l0_is_refused_before_it_runs(tier: str, wor
     assert tier in str(error)
 
 
-def test_the_landlock_tiers_have_no_egress_filter_before_abi_4() -> None:
-    """L1 and L2 filter TCP through a Landlock ruleset, which has no network rights before ABI 4."""
-    assert egress_mechanism("L1", landlock_abi=LANDLOCK_NET_ABI - 1) is None
-    assert egress_mechanism("L1", landlock_abi=LANDLOCK_NET_ABI) is not None
+def test_l1_has_no_egress_filter_at_any_abi() -> None:
+    """L1's Landlock ruleset reaches TCP and nothing else, so L1 is not a tier that denies the
+    network, whatever the ABI, and `network=False` there is refused like L0's."""
+    for abi in (None, 1, LANDLOCK_NET_ABI - 1, LANDLOCK_NET_ABI, 8):
+        assert egress_mechanism("L1", landlock_abi=abi) is None
+    with pytest.raises(SandboxTierBelowRequired) as excinfo:
+        require_egress_mechanism(
+            "L1", network=False, ladder=LINUX_TIERS, landlock_abi=LANDLOCK_NET_ABI
+        )
+    assert excinfo.value.context["required"] == "L2"
+
+
+def test_l2_has_no_egress_filter_before_abi_4() -> None:
+    """L2 filters TCP through the Landlock ruleset, which has no network rights before ABI 4."""
+    assert egress_mechanism("L2", landlock_abi=LANDLOCK_NET_ABI - 1) is None
+    assert egress_mechanism("L2", landlock_abi=LANDLOCK_NET_ABI) is not None
     with pytest.raises(SandboxTierBelowRequired) as excinfo:
         require_egress_mechanism("L2", network=False, ladder=LINUX_TIERS, landlock_abi=1)
     assert excinfo.value.context["required"] == "L3"
@@ -226,7 +238,8 @@ def test_a_read_outside_the_allowed_paths_is_blocked_by_landlock_at_l1(tmp_path:
     result = sandbox.run_source(
         READ_SOURCE,
         args=[str(outside)],
-        limits=Limits(wall_s=20.0, cpu_s=20.0),
+        # L1 has no egress filter and refuses network=False; this run is about the file rule.
+        limits=Limits(wall_s=20.0, cpu_s=20.0, network=True),
         cwd=work,
         env={},
     )

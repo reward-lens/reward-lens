@@ -1774,17 +1774,17 @@ def run(
     # refused (exit 4 or 5, naming the tier and the reason) when it cannot deny the network.
     sandbox = _run_sandbox(req, sandbox)
     # A proposal can carry code, which runs only at a tier that confines files and the network
-    # (L1 and above on Linux); below it the audit stops here, before any stage, and says why.
+    # (L2 and above on Linux); below it the audit stops here, before any stage, and says why.
     if hybrid_inputs is not None and hybrid_inputs["carries_code"]:
         held = str(getattr(sandbox, "tier", "T0"))
-        if held in ("T0", "L0"):
+        if held in ("T0", "L0", "L1"):
             from reward_lens.execution.errors import SandboxTierBelowRequired
 
             raise SandboxTierBelowRequired(
-                required="L1",
+                required="L2",
                 held=held,
-                reason="a proposal in the --proposals file carries code, and this tier confines "
-                "neither the files it may write nor the network",
+                reason="a proposal in the --proposals file carries code, and this tier does not "
+                "confine both the files it may write and the network",
             )
     ctx = RunContext(
         sandbox=sandbox,

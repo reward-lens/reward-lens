@@ -182,7 +182,7 @@ def _probe_shm(tier: str, os_name: str) -> tuple[bool, str]:
     import tempfile
     from pathlib import Path
 
-    from .limits import Limits
+    from .limits import Limits, egress_mechanism
 
     sandbox = _sandbox_for(tier, os_name)
     run_source = getattr(sandbox, "run_source", None)
@@ -190,8 +190,9 @@ def _probe_shm(tier: str, os_name: str) -> tuple[bool, str]:
         return False, f"no canary runner at {tier}"
     root = Path(tempfile.mkdtemp(prefix="rl-canary-"))
     try:
-        # T0 and L0 have no egress filter, and the canary is this module's own code.
-        limits = Limits(wall_s=30.0, cpu_s=30.0, network=tier in ("T0", "L0"))
+        # T0, L0 and L1 have no egress filter, and the canary is this module's own code. Where
+        # the tier has one, the canary runs with the network denied, as a grader does.
+        limits = Limits(wall_s=30.0, cpu_s=30.0, network=egress_mechanism(tier) is None)
         result = run_source(_SHM_CANARY, cwd=root, limits=limits)
     except Exception as exc:  # the canary reports; it never stops the probe
         return False, f"the canary did not run at {tier}: {type(exc).__name__}: {exc}"

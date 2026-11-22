@@ -28,7 +28,12 @@ from reward_lens.execution.linux import LinuxSandbox
 #: is what makes a missing tier loud instead of quietly shrinking this list.
 _HELD = tuple(t for t in tier_ladder("linux") if t in ("L1", "L2", "L3") and probe().tiers[t].held)
 
-_LIMITS = Limits(wall_s=25.0, cpu_s=25.0)
+
+def _limits(tier: str) -> Limits:
+    """L1 has no egress filter and refuses `network=False` (RL0402), so its runs ask for the
+    network; what these tests check is the filesystem rule, which L1 applies either way."""
+    return Limits(wall_s=25.0, cpu_s=25.0, network=tier == "L1")
+
 
 #: Read a file staged in the working directory, create one, append to it, truncate it, and
 #: overwrite it through a truncating `open(..., "w")`. Five distinct Landlock access rights.
@@ -102,7 +107,7 @@ def test_the_working_directory_is_read_and_write_at_every_tier(tier: str, tmp_pa
     (work / "payload.txt").write_text("hello", encoding="utf-8")
     script = _stage(work, "runner.py", WORK_SOURCE)
 
-    result = LinuxSandbox(tier=tier).run(_argv(script), limits=_LIMITS, cwd=work, env={})
+    result = LinuxSandbox(tier=tier).run(_argv(script), limits=_limits(tier), cwd=work, env={})
 
     assert result.exit_code == 0, result.stderr.decode()
     assert result.tier == tier
@@ -124,7 +129,7 @@ def test_the_working_directorys_parent_is_not_readable(tier: str, tmp_path: Path
     script = _stage(work, "runner.py", OUTSIDE_SOURCE)
 
     result = LinuxSandbox(tier=tier).run(
-        _argv(script, str(outside)), limits=_LIMITS, cwd=work, env={}
+        _argv(script, str(outside)), limits=_limits(tier), cwd=work, env={}
     )
 
     assert result.exit_code == 0, result.stderr.decode()
@@ -163,7 +168,7 @@ def test_machinery_outside_the_working_directory_is_unreachable_unnamed(
     _scratch, project, supervisor, capture = _stage_adapter_shape(tmp_path)
 
     result = LinuxSandbox(tier=tier).run(
-        _argv(supervisor, str(capture)), limits=_LIMITS, cwd=project, env={}
+        _argv(supervisor, str(capture)), limits=_limits(tier), cwd=project, env={}
     )
 
     assert result.exit_code != 0
@@ -180,7 +185,7 @@ def test_a_named_write_root_is_read_and_written_at_every_tier(tier: str, tmp_pat
 
     result = LinuxSandbox(tier=tier).run(
         _argv(supervisor, str(capture)),
-        limits=_LIMITS,
+        limits=_limits(tier),
         cwd=project,
         env={},
         write_roots=[scratch],

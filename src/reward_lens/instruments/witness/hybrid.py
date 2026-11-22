@@ -387,10 +387,10 @@ def _run_hybrid(
     from reward_lens.graders.python_grader import PythonGrader
 
     # The caller's sandbox when it has one (an audit passes its run's one sandbox). The module's
-    # own entry point takes the best tier from L1 up and refuses below it, because a proposal can
-    # carry code and only L1 and above confine files and the network.
+    # own entry point takes the best tier from L2 up and refuses below it, because a proposal can
+    # carry code and only L2 and above confine both files and the network.
     if sandbox is None:
-        sandbox = default_sandbox(require_tier="L1", mode="auto", deny_network=True)
+        sandbox = default_sandbox(require_tier="L2", mode="auto", deny_network=True)
     if limits is None:
         limits = Limits(network=False)
 

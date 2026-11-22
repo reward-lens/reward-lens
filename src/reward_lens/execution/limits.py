@@ -88,17 +88,13 @@ LANDLOCK_NET_ABI = 4
 #: What `network=False` is enforced by, tier by tier, in the words of the mechanism itself.
 #:
 #: A tier whose entry is `None` has no egress filter, and `require_egress_mechanism` refuses the
-#: flag there instead of recording a containment that did not hold. L1 and L2 carry a Landlock
-#: ruleset, which reaches TCP bind and connect and nothing else, so their entry says exactly that:
-#: the complete claim belongs to L3, which has no interface to send on.
+#: flag there instead of recording a containment that did not hold. L1 is one of them: its
+#: Landlock ruleset reaches TCP bind and connect and nothing else, so UDP, raw and UNIX sockets
+#: stay open, and L1 is not a tier that denies the network.
 EGRESS_MECHANISM: dict[str, str | None] = {
     "T0": None,
     "L0": None,
-    "L1": (
-        "a Landlock ruleset with LANDLOCK_ACCESS_NET_BIND_TCP and LANDLOCK_ACCESS_NET_CONNECT_TCP "
-        "in the handled set and no rule allowing either, so TCP bind and connect are denied; UDP "
-        "and raw sockets are outside what a Landlock ruleset can reach"
-    ),
+    "L1": None,
     "L2": (
         "the L1 Landlock ruleset, so TCP bind and connect are denied, plus the syscall denylist; "
         "UDP and raw sockets are outside what a Landlock ruleset can reach"
@@ -134,14 +130,13 @@ def tier_weakenings(tier: str | None) -> tuple[str, ...]:
 def egress_mechanism(tier: str, *, landlock_abi: int | None = None) -> str | None:
     """What would filter egress at `tier` on this machine, or `None` if nothing would.
 
-    The Landlock tiers are conditional on the ABI: before ABI 4 a ruleset has no network access
-    rights at all, so L1 and L2 on such a kernel filter nothing and are reported as filtering
-    nothing.
+    L2 is conditional on the ABI: before ABI 4 a Landlock ruleset has no network access rights
+    at all, so L2 on such a kernel filters nothing and is reported as filtering nothing.
     """
     mechanism = EGRESS_MECHANISM.get(tier)
     if mechanism is None:
         return None
-    if tier in ("L1", "L2") and (landlock_abi is None or landlock_abi < LANDLOCK_NET_ABI):
+    if tier == "L2" and (landlock_abi is None or landlock_abi < LANDLOCK_NET_ABI):
         return None
     return mechanism
 

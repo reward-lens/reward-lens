@@ -182,7 +182,23 @@ ALL = {"T0": True, "L0": True, "L1": True, "L2": True, "L3": True}
 
 def test_auto_takes_the_best_tier_and_a_named_tier_is_exact() -> None:
     assert default_sandbox(probe_result=_probe(ALL), mode="auto", deny_network=True).tier == "L3"
-    assert default_sandbox(probe_result=_probe(ALL), mode="L1", deny_network=True).tier == "L1"
+    assert default_sandbox(probe_result=_probe(ALL), mode="L2", deny_network=True).tier == "L2"
+
+
+def test_l1_cannot_deny_the_network_and_is_refused_like_l0() -> None:
+    """L1's Landlock ruleset reaches TCP and nothing else, so with the network denied L1 is
+    refused whether auto lands on it (no seccomp) or `--sandbox L1` names it."""
+    without_seccomp = dict(ALL, L2=False, L3=False)
+    with pytest.raises(SandboxTierBelowRequired) as refused:
+        default_sandbox(probe_result=_probe(without_seccomp), mode="auto", deny_network=True)
+    assert refused.value.code == "RL0402"
+    assert refused.value.context["held"] == "L1"
+    assert refused.value.context["required"] == "L2"
+    assert "cannot deny the network" in refused.value.message
+    with pytest.raises(SandboxTierBelowRequired) as named:
+        default_sandbox(probe_result=_probe(ALL), mode="L1", deny_network=True)
+    assert named.value.context["held"] == "L1"
+    assert "--sandbox L1 names a tier that cannot deny the network" in named.value.message
 
 
 def test_require_tier_is_a_floor_and_returns_the_held_tier() -> None:
