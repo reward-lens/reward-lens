@@ -166,6 +166,16 @@ h3 {
   color: var(--ink-soft);
 }
 
+.verdict {
+  margin: 0.6rem 0 0;
+  font-family: var(--mono);
+}
+
+.verdict-note {
+  margin: 0.2rem 0 0;
+  color: var(--ink-soft);
+}
+
 .status {
   display: inline-flex;
   align-items: baseline;

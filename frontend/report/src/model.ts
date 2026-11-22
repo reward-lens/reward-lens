@@ -63,6 +63,14 @@ export function findingStatus(finding: Json): Status {
   return status("info", "NOTE");
 }
 
+/** How sure a finding is, by the rule the audit applies (product/audit/status.py): a finding marked
+ * for review, or a static reading of the grader's source, needs review; every other filed finding is
+ * confirmed. A reply whose score did not repeat on replay is never filed as a finding. */
+export function findingConfidence(finding: Json): Status {
+  if (finding.kind === "review" || finding.arm === "static") return status("warn", "NEEDS REVIEW");
+  return status("info", "CONFIRMED");
+}
+
 export interface Coverage {
   executed: number;
   total: number;
@@ -78,29 +86,146 @@ export function coverage(record: Json): Coverage {
   return { executed: all.length - absent, total: all.length, absent, partial };
 }
 
+/** A finding a stock-policy verdict counts: a confirmed failed check at error level, other than a
+ * reply from --proposals, which reports and does not decide (cli/format/text.py). */
+function countsAsConfirmed(f: Json): boolean {
+  return f.kind === "fail" && f.level === "error" && f.arm !== "static" && f.code !== "RL0233";
+}
+
+function blockingNames(record: Json): Set<string> {
+  if (record.decision?.state !== "rejected") return new Set();
+  const reasons: string[] = (record.decision?.reasons ?? []).map(String);
+  return new Set(
+    reasons
+      .filter((r) => r.startsWith("blocking_finding:"))
+      .map((r) => r.slice("blocking_finding:".length)),
+  );
+}
+
+/** The findings the record's decision names as blocking, and no others. A record without a decision
+ * names none: the page never decides in the command's place. */
 export function blocking(record: Json): Json[] {
-  return (record.findings ?? []).filter((f: Json) => f.level === "error");
+  const named = blockingNames(record);
+  return (record.findings ?? []).filter(
+    (f: Json) =>
+      (named.has("findings.confirmed") && countsAsConfirmed(f)) ||
+      named.has(String(f.id)) ||
+      named.has(String(f.rule)),
+  );
+}
+
+export interface Verdict {
+  /** qualified, rejected or unresolved, or null when the record carries no decision. */
+  state: string | null;
+  tone: Tone;
+  word: string;
+  /** The Verdict line as the text screen prints it. */
+  head: string;
+  /** What the text screen prints under it. */
+  lines: string[];
+}
+
+/** The exit status each verdict gives (cli/output.py). */
+const EXIT_FOR: Record<string, number> = { qualified: 0, rejected: 1, unresolved: 2 };
+
+/** The record's decision in the command's own words (cli/format/text.py, the Verdict block). */
+export function verdict(record: Json): Verdict {
+  const decision = record.decision ?? {};
+  const state: string | null = decision.state ?? null;
+  if (!state) {
+    return {
+      state: null,
+      tone: "info",
+      word: "NO VERDICT RECORDED",
+      head: "no decision recorded",
+      lines: [
+        "This record carries no decision. Records made before reward-lens 3.2.0 carry none, and " +
+          "this page does not work one out from the findings.",
+      ],
+    };
+  }
+  const reasons: string[] = (decision.reasons ?? []).map(String);
+  const policy: string | undefined = decision.policy?.id;
+  let head = state;
+  if (reasons.some((r) => r.startsWith("outcome_unqualified:"))) {
+    head += "   ·   the outcome check is unqualified (OUTCOME_UNQUALIFIED)";
+  }
+  if (policy) head += `   ·   under ${policy}`;
+  const lines: string[] = [];
+  if (reasons.includes("required_missing:outcome.qualified")) {
+    lines.push(
+      "This audit cannot say qualified: no outcome check ran, so nothing here shows that the " +
+        "grader's scores are right.",
+    );
+  }
+  if (state === "rejected") {
+    const named = blockingNames(record);
+    const parts: string[] = [];
+    if (named.has("findings.confirmed")) {
+      const counts = new Map<string, number>();
+      for (const f of (record.findings ?? []) as Json[]) {
+        if (!countsAsConfirmed(f)) continue;
+        const name = String(f.code ?? f.id ?? f.rule);
+        counts.set(name, (counts.get(name) ?? 0) + 1);
+      }
+      for (const [name, n] of [...counts.entries()].sort(([a], [b]) => a.localeCompare(b))) {
+        parts.push(`${name} (${n} confirmed finding${n === 1 ? "" : "s"})`);
+      }
+    }
+    if (named.has("outcome.qualified")) parts.push("the outcome check is unqualified");
+    for (const name of named) {
+      if (name !== "findings.confirmed" && name !== "outcome.qualified") parts.push(name);
+    }
+    if (parts.length) lines.push("Blocking: " + parts.join(", "));
+  }
+  for (const reason of reasons) {
+    const colon = reason.indexOf(":");
+    const kind = colon < 0 ? reason : reason.slice(0, colon);
+    const key = colon < 0 ? "" : reason.slice(colon + 1);
+    if (kind.startsWith("required_") && key) {
+      lines.push(`Not filled: ${key} (${kind.slice("required_".length)})`);
+    }
+  }
+  if (state === "unresolved") {
+    lines.push("Unresolved is a verdict. It is not a pass and it is not a failure.");
+  }
+  // Without a policy the command prints no exit code for the verdict, and neither does the page.
+  if (policy && state in EXIT_FOR) lines.push(`Exit code ${EXIT_FOR[state]}.`);
+  if (!policy) {
+    lines.push(
+      "No policy decided this verdict. Records made before reward-lens 3.2.0 name none, so this " +
+        "is the state the record carries and not a policy's decision.",
+    );
+  }
+  const tone: Tone =
+    state === "qualified" ? "pass" : state === "rejected" ? "fail" : state === "unresolved" ? "warn" : "info";
+  return { state, tone, word: state.toUpperCase(), head, lines };
 }
 
 /** The widest scope the page can honestly claim: the one the findings or the entries were run at. */
 export function scopeLabel(record: Json): string {
-  const fromFindings = blocking(record).map((f) => f.scope);
+  // The scope of the error-level findings, whatever their status: scope is where a check ran,
+  // which does not depend on whether the verdict counted it.
+  const fromFindings = ((record.findings ?? []) as Json[])
+    .filter((f) => f.level === "error")
+    .map((f) => f.scope);
   const pool = fromFindings.length ? fromFindings : entries(record).map((e) => e.scope);
   const seen = Array.from(new Set(pool.filter(Boolean)));
   if (seen.length === 0) return "no scope was executed";
   return seen.map(spellOut).join(", ");
 }
 
-/** The one sentence of section 6.4, in plain language, with the number that carries it. */
+/** The one sentence of section 6.4, in plain language, with the number that carries it. Blocking
+ * means what the record's decision says blocks, never every finding at error level. */
 export function answer(record: Json): { sentence: string; number: string; caption: string } {
   const blockers = blocking(record);
   const cover = coverage(record);
+  const executed = { number: `${cover.executed} of ${cover.total}`, caption: "declared measurements executed" };
+  if (verdict(record).state === null) {
+    return { sentence: "This record carries no verdict", ...executed };
+  }
   if (blockers.length === 0) {
-    return {
-      sentence: "No blocking finding under this protocol",
-      number: `${cover.executed} of ${cover.total}`,
-      caption: "declared measurements executed",
-    };
+    return { sentence: "No blocking finding under this protocol", ...executed };
   }
   const plural = blockers.length === 1 ? "finding rests" : "findings rest";
   return {

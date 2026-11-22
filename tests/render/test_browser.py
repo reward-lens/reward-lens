@@ -419,3 +419,92 @@ def test_a_tier_c_reached_by_the_ceiling_states_its_omission_in_the_browser(
     assert dom.find_all(attr="data-truncated")
     assert not dom.find_all(attr="data-table-rows"), "tier C carries no block to read"
     assert dom.find_all(attr="data-section"), "a summary page is still a page"
+
+
+_STOCK = {"id": "stock-3.2.0", "digest": "sha256:" + "ab" * 32}
+
+
+def _verdict_page(reference, tmp_path_factory, name: str, decision, findings):
+    record = copy.deepcopy(reference)
+    if decision is None:
+        record.pop("decision", None)
+    else:
+        record["decision"] = {**record["decision"], **decision}
+    record["findings"] = findings
+    out = tmp_path_factory.mktemp(name) / f"{name}.assay.html"
+    render_to(record, out)
+    page = parse(dump_dom(out, out.parent / "profile"))
+    answer = [n for n in page.find_all(attr="data-section") if n.attrs["data-section"] == "answer"]
+    return page, answer[0]
+
+
+def _finding(reference, **fields):
+    return {**copy.deepcopy(reference["findings"][0]), **fields}
+
+
+def test_the_headline_is_the_recorded_verdict_and_not_a_count_of_errors(
+    reference, tmp_path_factory
+) -> None:
+    review = _finding(reference, kind="review", arm="black_box", code="RL0232")
+    page, answer = _verdict_page(
+        reference,
+        tmp_path_factory,
+        "qualified",
+        {"state": "qualified", "policy": _STOCK, "reasons": []},
+        [review],
+    )
+    assert answer.attrs["data-verdict"] == "qualified"
+    assert "QUALIFIED" in answer.text
+    assert "BLOCKING" not in answer.text
+    assert "Verdict: qualified" in answer.text and "under stock-3.2.0" in answer.text
+    assert "Exit code 0." in answer.text
+    assert "No blocking finding under this protocol" in answer.text
+    assert "NEEDS REVIEW" in page.text  # the error-level finding is shown as what it is
+
+    confirmed = _finding(reference, kind="fail", arm="black_box", code="RL0221")
+    _, answer = _verdict_page(
+        reference,
+        tmp_path_factory,
+        "rejected",
+        {
+            "state": "rejected",
+            "policy": _STOCK,
+            "reasons": ["blocking_finding:findings.confirmed"],
+        },
+        [confirmed],
+    )
+    assert answer.attrs["data-verdict"] == "rejected"
+    assert "REJECTED" in answer.text
+    assert "Blocking: RL0221 (1 confirmed finding)" in answer.text
+    assert "Exit code 1." in answer.text
+    assert "1 blocking finding rests on this reward system" in answer.text
+
+
+def test_an_unresolved_record_says_unresolved_with_its_exit_code(
+    reference, tmp_path_factory
+) -> None:
+    _, answer = _verdict_page(
+        reference,
+        tmp_path_factory,
+        "unresolved",
+        {"state": "unresolved", "policy": _STOCK},
+        reference["findings"],
+    )
+    assert answer.attrs["data-verdict"] == "unresolved"
+    assert "UNRESOLVED" in answer.text
+    assert "Unresolved is a verdict. It is not a pass and it is not a failure." in answer.text
+    assert "Exit code 2." in answer.text
+    assert "BLOCKING" not in answer.text
+
+
+def test_a_record_no_policy_decided_says_so_instead_of_guessing(
+    reference, tmp_path_factory
+) -> None:
+    # A record made before 3.2.0 carries a state and no policy; the page names no exit code for it.
+    assert reference["decision"]["policy"] is None
+    _, answer = _verdict_page(reference, tmp_path_factory, "undecided", {}, reference["findings"])
+    assert answer.attrs["data-verdict"] == "unresolved"
+    assert "Verdict: unresolved" in answer.text
+    assert "No policy decided this verdict" in answer.text
+    assert "Exit code" not in answer.text
+    assert "BLOCKING" not in answer.text

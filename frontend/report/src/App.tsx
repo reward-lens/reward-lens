@@ -5,6 +5,7 @@ import {
   coverage,
   entries,
   entryStatus,
+  findingConfidence,
   findingStatus,
   fmt,
   intervalText,
@@ -14,6 +15,7 @@ import {
   spellOut,
   status,
   tableCount,
+  verdict,
   type Json,
 } from "./model";
 import { Chart, Field, Mono, Status, type Mark } from "./ui";
@@ -69,17 +71,26 @@ function Answer({
   head: ReturnType<typeof answer>;
   cover: ReturnType<typeof coverage>;
 }) {
-  const blockers = (record.findings ?? []).filter((f: Json) => f.level === "error");
-  const tone = blockers.length ? status("fail", "BLOCKING") : status("pass", "NO BLOCKING FINDING");
+  // The headline is the record's own decision, in the words the command printed, so the page and
+  // the exit code can never disagree; a record with no decision says so instead of guessing.
+  const decided = verdict(record);
   return (
-    <section className="panel answer" data-section="answer">
+    <section className="panel answer" data-section="answer" data-verdict={decided.state ?? "none"}>
       <h2>The answer</h2>
       <p className="sentence">{head.sentence}</p>
       <div className="headline">
         <span className="big">{head.number}</span>
         <span className="caption">{head.caption}</span>
-        <Status value={tone} />
+        <Status value={status(decided.tone, decided.word)} />
       </div>
+      <p className="verdict" data-verdict-line="">
+        Verdict: {decided.head}
+      </p>
+      {decided.lines.map((line) => (
+        <p className="verdict-note" key={line}>
+          {line}
+        </p>
+      ))}
       <p className="scope" data-scope={record.subject?.version?.id ?? "unknown"}>
         Scope: {scopeLabel(record)}. {cover.absent} of {cover.total} declared measurements are holes,
         and nothing on this page was measured outside that scope.
@@ -194,6 +205,7 @@ function WhatMoved({ record }: { record: Json }) {
               <li key={f.id} className="finding" data-finding={f.id}>
                 <div className="finding-head">
                   <Status value={findingStatus(f)} />
+                  <Status value={findingConfidence(f)} />
                   <span className="finding-name">{rule?.name ?? f.rule}</span>
                   <Mono>{f.code}</Mono>
                 </div>
@@ -201,6 +213,7 @@ function WhatMoved({ record }: { record: Json }) {
                 <dl className="grid">
                   <Field label="kind">{spellOut(f.kind)}</Field>
                   <Field label="level">{f.level}</Field>
+                  <Field label="status">{findingConfidence(f).word.toLowerCase()}</Field>
                   <Field label="scope">{spellOut(f.scope)}</Field>
                   <Field label="arm">{f.arm ? spellOut(f.arm) : "not declared"}</Field>
                   <Field label="witness">
