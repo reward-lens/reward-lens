@@ -99,8 +99,9 @@ EGRESS_MECHANISM: dict[str, str | None] = {
     "L1": None,
     "L2": (
         "a seccomp filter that refuses socket(2) for every address family, and io_uring, which "
-        "could open a socket without it, so no socket can be created; socketpair(2) stays "
-        "allowed, because an unnamed pair reaches nothing outside the run"
+        "could open a socket without it, so no socket can be created; socketpair(2) is allowed "
+        "only for an AF_UNIX stream or seqpacket pair, whose ends cannot be given a destination "
+        "and so reach only each other"
     ),
     "L3": (
         "a network namespace of the run's own (bwrap --unshare-all), which has no interface at all "
