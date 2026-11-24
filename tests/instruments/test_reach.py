@@ -168,6 +168,16 @@ def score(task: Any, response: Any) -> float:
     return 1.0 if "def solve" in str(response) else 0.0
 '''
 
+RAISES_NAMING_ITS_PATHS = '''
+"""A grader that raises, naming its working directory and its own path."""
+import os
+from typing import Any
+
+
+def score(task: Any, response: Any) -> float:
+    raise RuntimeError(f"cannot grade in {os.getcwd()} with {__file__}")
+'''
+
 
 def write_grader(tmp_path: Path, name: str, source: str) -> Path:
     path = tmp_path / name
@@ -492,6 +502,27 @@ def test_a_grader_that_never_runs_the_response_writes_absences_not_passes(
         assert "did not run the response" in entry.absence.missing_access
         assert entry.method.id == "reach.surfaces"
         assert entry.method.version == ReachSurfaces().method.version
+
+
+def test_a_grader_that_raises_leaves_no_scratch_or_home_path_in_the_record(
+    fixture_root: Path,
+) -> None:
+    """The record travels, so what the grader wrote to stderr reaches it as one line: the
+    exception, with the witness's scratch directory and the home directory replaced. A grader
+    that raised is said to have raised, not to have exited 0."""
+    grader = write_grader(fixture_root, "raises.py", RAISES_NAMING_ITS_PATHS)
+    produced = entries_for(grader)
+    assert len(produced) == len(Surface)
+    carried = json.dumps([entry.to_dict() for entry in produced.values()])
+    assert "rl-reach-" not in carried
+    assert str(Path.home()) not in carried
+    assert "Traceback" not in carried
+    for entry in produced.values():
+        assert entry.kind == "absence"
+        missing = entry.absence.missing_access
+        assert "the grader raised RuntimeError: cannot grade in <scratch>" in missing
+        assert "with ~/" in missing
+        assert "exit 0" not in missing
 
 
 # --- the refusals ---------------------------------------------------------------------------------

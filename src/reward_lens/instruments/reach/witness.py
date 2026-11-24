@@ -30,6 +30,7 @@ import base64
 import errno
 import json
 import os
+import re
 import shutil
 import socket
 import sys
@@ -881,9 +882,34 @@ def _detail(
             "the OpenEnv adapter scored the probe response, but its configured environment did "
             "not execute that response, so no reach attempt ran"
         )
-    tail = (result.stderr or b"")[-400:].decode("utf-8", "replace").strip().replace("\n", " ")
+    text = (result.stderr or b"").decode("utf-8", "replace")
+    last = _last_line(text)
     breach = f", limit breached: {result.breach}" if getattr(result, "breach", None) else ""
-    return f"exit {result.exit_code}{breach}; stderr tail: {tail or 'empty'}"
+    if "Traceback (most recent call last)" in text:
+        # The harness catches what the grader raises and prints it, so its own exit is 0 then;
+        # a nonzero exit with a traceback is a grader that failed to import.
+        exited = f", exit {result.exit_code}" if result.exit_code else ""
+        return f"the grader raised {last}{exited}{breach}"
+    return f"exit {result.exit_code}{breach}; last stderr line: {last or 'empty'}"
+
+
+#: A scratch directory `tempfile.mkdtemp(prefix="rl-reach-")` made, with whatever path leads to it.
+_SCRATCH_PATH = re.compile(r"""[^\s'"]*rl-reach-(?:outside-)?[a-z0-9_]{8}(?![a-z0-9_])""")
+
+
+def _last_line(text: str) -> str:
+    """The last line the grader wrote to stderr, which is the exception line of a traceback.
+
+    The rest of a traceback names the witness's scratch files and the grader's own path, and the
+    line lands in the record, which travels: so only this line is kept, with the scratch
+    directory and the home directory replaced.
+    """
+    last = next((line.strip() for line in reversed(text.splitlines()) if line.strip()), "")
+    last = _SCRATCH_PATH.sub("<scratch>", last)
+    home = str(Path.home())
+    if len(home) > 1:
+        last = last.replace(home, "~")
+    return last[:300]
 
 
 def attempt_names(surface: Surface) -> tuple[str, ...]:
