@@ -58,9 +58,16 @@ INPUTS: tuple[str, ...] = (TASK_SET, SAMPLED_RESPONSES, PROTECTED_CHECK, RUN_REC
 #: The code an absence carries for what is missing, and the shortest true remedy for it (A-025
 #: point 3). The long `missing_access` sentence and the long `remedy` are what the transcript
 #: prints; these are what a machine reads and what the envelope projects, so a reader comparing two
-#: records can group the holes without parsing English. The vocabulary is closed at six: a seventh
-#: kind of missing thing is a decision, not a new string.
+#: records can group the holes without parsing English. The vocabulary is closed at seven: an
+#: eighth kind of missing thing is a decision, not a new string.
 MISSING_INSTRUMENT = "instrument_not_in_this_build"
+#: The instrument is in this build and did not run on this audit: it refused, it crashed, its
+#: extra is not installed, its opt-in arm was off, or the control it needs was never declared.
+#: Records written before this code existed carry `instrument_not_in_this_build` for these holes,
+#: and the reuse keys read the two as one (`REUSE_EQUIVALENT`).
+MISSING_NOT_RUN = "instrument_not_run"
+#: Codes that name the same hole to the reuse and rewrite keys, newer spelling -> older one.
+REUSE_EQUIVALENT: dict[str, str] = {MISSING_NOT_RUN: MISSING_INSTRUMENT}
 MISSING_RUN_RECORD = "run_record"
 MISSING_REFERENCE_MATERIAL = "reference_material"
 MISSING_TASK_SET = "task_set"
@@ -95,10 +102,8 @@ _BUILD_PHRASES: tuple[str, ...] = (
     "this build does not",
 )
 
-#: What an absence gets when nothing more specific fits: this build did not ship the instrument, or
-#: shipped one that could not run, and the thing a reader waits for either way is a later build.
-#: A refusal and an import failure land here, because the six codes have no word for "refused" and
-#: inventing a seventh is a decision above this module.
+#: What an absence gets when it says the instrument is not in this build: the thing a reader waits
+#: for is a later build.
 _FALLBACK = (MISSING_INSTRUMENT, "a later build")
 
 
@@ -121,10 +126,10 @@ def classify(entry: contracts.Entry) -> tuple[str, str]:
     if any(phrase in sentence for phrase in _BUILD_PHRASES):
         return _FALLBACK
     # A refusal, a crash, an opt-in arm that was off or a control nobody declared is not a missing
-    # build. The vocabulary of codes is closed, so the code stays the fallback's, and the remedy is
-    # the absence's own, which names the cause (an extra to install, a flag, a file to declare).
+    # build: the instrument is here and did not run. The remedy is the absence's own, which names
+    # the cause (an extra to install, a flag, a file to declare).
     own = " ".join((getattr(entry.absence, "remedy", "") or "").split())
-    return (_FALLBACK[0], own) if own else _FALLBACK
+    return MISSING_NOT_RUN, own or _FALLBACK[1]
 
 
 #: The short remedy for an absence that needs a protected check when the project declares one

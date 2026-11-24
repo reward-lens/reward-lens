@@ -832,8 +832,9 @@ def _unbuilt_placeholder(entry: Any) -> bool:
     """An old build's reserved method id is not evidence that the method ran."""
     if entry.kind != "absence":
         return False
-    # `missing_code` has a deliberately coarse fallback that also labels a present instrument's
-    # refusal. The long missing-access field is what identifies the reserved old-build slot.
+    # Records written before `instrument_not_run` existed label a present instrument's refusal
+    # `instrument_not_in_this_build` as well. The long missing-access field is what identifies the
+    # reserved old-build slot.
     return getattr(getattr(entry, "absence", None), "missing_access", None) in {
         absences.NOT_IN_BUILD,
         "instrument not in this build",  # older reserved-slot spelling
@@ -3448,6 +3449,7 @@ def _measured(record: contracts.Assay) -> tuple[str, ...]:
             transcript = entry.extensions.get("https://reward-lens.github.io/x/transcript", {})
             if isinstance(transcript, Mapping) and isinstance(transcript.get("missing_code"), str):
                 missing_code = transcript["missing_code"]
+                missing_code = absences.REUSE_EQUIVALENT.get(missing_code, missing_code)
         reserved = "1" if _unbuilt_placeholder(entry) else "0"
         return f"{entry.entry_id}@{method_identity(entry.method)}@{entry.kind}@{missing_code}@{reserved}"
 

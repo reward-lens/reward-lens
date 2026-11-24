@@ -129,6 +129,12 @@ def _dump(model) -> dict:
     return model.model_dump(mode="json", by_alias=True, exclude_unset=True)
 
 
+#: `product/audit/absences.REUSE_EQUIVALENT`, spelled here because the store does not import the
+#: audit: `instrument_not_run` names the hole that records written before it existed called
+#: `instrument_not_in_this_build`, so the two read as one measurement.
+_REUSE_EQUIVALENT = {"instrument_not_run": "instrument_not_in_this_build"}
+
+
 def _measured(data: dict) -> tuple[str, ...]:
     """Every entry's method and outcome kind, sorted: what the record could establish.
 
@@ -136,6 +142,8 @@ def _measured(data: dict) -> tuple[str, ...]:
     measurement of a thing from another measurement of the same thing. An old build may reserve the
     current method identity in an `instrument_not_in_this_build` absence. That absence did not run
     the method, and a later check or a more specific missing-input absence is a different scope.
+    An `instrument_not_run` code is read as `instrument_not_in_this_build`, the code the same hole
+    carried before it had its own, so a record of either build keys the same.
     Not `version`: that is the method's release string, and a wording correction has not measured
     anything differently. Read off the dict because neighbouring files are not validated here.
     """
@@ -162,6 +170,7 @@ def _measured(data: dict) -> tuple[str, ...]:
                 )
                 if isinstance(transcript, dict) and isinstance(transcript.get("missing_code"), str):
                     missing_code = transcript["missing_code"]
+                    missing_code = _REUSE_EQUIVALENT.get(missing_code, missing_code)
                 absence = entry.get("absence")
                 missing_access = (
                     absence.get("missing_access") if isinstance(absence, dict) else None

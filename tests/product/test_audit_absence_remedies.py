@@ -1,7 +1,8 @@
 """A hole's short remedy names its cause; only a hole that is really about the build says so.
 
-The code vocabulary is closed, so a crashed instrument, a missing extra or an arm that is off by
-default keeps the fallback code, but its short remedy is the absence's own, never "a later build".
+A crashed instrument, a missing extra or an arm that is off by default is in this build and did
+not run: it carries `instrument_not_run`, and its short remedy is the absence's own, never "a later
+build".
 """
 
 from __future__ import annotations
@@ -28,7 +29,7 @@ def test_a_crashed_instrument_is_not_reported_as_a_later_build() -> None:
         subject_ref=SUBJECT,
     )
     code, remedy = absences.classify(entry)
-    assert code == absences.MISSING_INSTRUMENT
+    assert code == absences.MISSING_NOT_RUN == "instrument_not_run"
     assert remedy != "a later build"
     assert "report this entry" in remedy or "run the audit again" in remedy
 
@@ -82,7 +83,7 @@ def test_an_opt_in_arm_keeps_its_own_remedy() -> None:
         subject_ref=SUBJECT,
     )
     assert absences.classify(entry) == (
-        absences.MISSING_INSTRUMENT,
+        absences.MISSING_NOT_RUN,
         "ask for it with --seeker api, local or agent",
     )
 

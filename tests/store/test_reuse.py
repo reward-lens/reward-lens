@@ -249,3 +249,35 @@ def test_reserved_method_absence_can_be_followed_by_input_refusal_and_measuremen
     assert project.record(actual, name="measured").is_file()
     assert first.read_bytes() == before
     assert project.names() == ("unbuilt", "needs-responses", "present-refusal", "measured")
+
+
+def test_a_present_refusal_keys_the_same_under_either_code(project):
+    """`instrument_not_run` is the code a present instrument's refusal carries now; a record
+    written before it existed carries `instrument_not_in_this_build` for the same hole. The store
+    reads the two as one measurement, so a stored record of either build behaves as before: the
+    same refusal recorded again under the other code is still a rewrite."""
+    import copy
+
+    from reward_lens.contracts import Assay
+    from reward_lens.store.errors import SubjectVersionRewritten
+    from reward_lens.store.project import _measured
+
+    from .conftest import reference_dict
+
+    transcript = "https://reward-lens.github.io/x/transcript"
+    older = reference_dict()
+    older["measurement"]["signal"][0]["extensions"] = {
+        transcript: {"missing_code": "instrument_not_in_this_build"}
+    }
+    newer = copy.deepcopy(older)
+    newer["measurement"]["signal"][0]["extensions"][transcript]["missing_code"] = (
+        "instrument_not_run"
+    )
+    assert _measured(older) == _measured(newer)
+
+    old = Assay.model_validate(align(older, project))
+    new = Assay.model_validate(align(newer, project))
+    project.record(old, name="older-build")
+    with pytest.raises(SubjectVersionRewritten):
+        project.record(new, name="newer-build")
+    assert project.names() == ("older-build",)

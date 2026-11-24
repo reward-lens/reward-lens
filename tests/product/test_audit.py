@@ -1564,9 +1564,11 @@ def test_every_absence_carries_a_code_for_what_is_missing_and_the_shortest_remed
     assert len(stamped) == len(absent)  # no absence goes out without one
     # The code vocabulary is closed; the short remedy carries the cause. An input gap's remedy is
     # the flag that supplies it, and "a later build" is said only of a hole about the build: a
-    # crashed instrument, a missing extra or an arm that is off keeps its own remedy (PUB-12).
+    # crashed instrument, a missing extra or an arm that is off is an instrument in this build that
+    # did not run, and keeps its own remedy (PUB-12).
     assert {code for code, _ in stamped.values()} == {
         "instrument_not_in_this_build",
+        "instrument_not_run",
         "task_set",
         "response_bank",
         "run_record",
@@ -1578,9 +1580,10 @@ def test_every_absence_carries_a_code_for_what_is_missing_and_the_shortest_remed
             assert remedy == "--tasks t.jsonl"
         elif code == "response_bank":
             assert remedy == "--responses r.jsonl"
-        elif code == "instrument_not_in_this_build" and remedy == "a later build":
-            assert "build" in entry.absence.missing_access, entry.entry_id
         elif code == "instrument_not_in_this_build":
+            assert remedy == "a later build", entry.entry_id
+            assert "build" in entry.absence.missing_access, entry.entry_id
+        elif code == "instrument_not_run":
             assert remedy == " ".join(entry.absence.remedy.split()), entry.entry_id
     assert stamped["validity.task_validity"] == ("task_set", "--tasks t.jsonl")
     assert stamped["calibration.instrument_absent"] == (
@@ -1599,6 +1602,7 @@ def test_every_absence_carries_a_code_for_what_is_missing_and_the_shortest_remed
     }
     assert supplied == {
         "instrument_not_in_this_build",
+        "instrument_not_run",
         "protected_check",
         "run_record",
         "reference_material",
@@ -1873,6 +1877,24 @@ def test_a_reserved_method_absence_does_not_answer_a_newly_landed_instrument() -
     )
     assert _answers(SimpleNamespace(entries=lambda: (input_absence,)), wanted) is True
     assert _measured(record) != _measured(SimpleNamespace(entries=lambda: (input_absence,)))
+
+    # The same refusal under the code it carries now answers and keys exactly as the older code.
+    renamed = SimpleNamespace(
+        **(
+            vars(input_absence)
+            | {
+                "extensions": {
+                    "https://reward-lens.github.io/x/transcript": {
+                        "missing_code": "instrument_not_run"
+                    }
+                }
+            }
+        )
+    )
+    assert _answers(SimpleNamespace(entries=lambda: (renamed,)), wanted) is True
+    assert _measured(SimpleNamespace(entries=lambda: (renamed,))) == _measured(
+        SimpleNamespace(entries=lambda: (input_absence,))
+    )
 
     old_spelling = SimpleNamespace(
         entry_id="reach.surfaces",
