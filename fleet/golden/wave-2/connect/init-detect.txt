@@ -8,11 +8,12 @@ $ reward-lens init ./my-env --detect
 
   Wrote ./my-env/rewardlens.yaml
     reward:
+      entry: "rewards:correctness_reward"      # the callable the audit runs
       kind: composite
       components:
-        - {entry: "rewards:correctness_reward", shape: trl,   weight: 1.0}
-        - {entry: "rewards:format_reward",      shape: trl,   weight: 1.0}
-        - {entry: "rewards:length_penalty",     shape: plain, weight: 1.0}
+        - {name: correctness_reward, entry: "rewards:correctness_reward", weight: 1.0}  # shape: trl
+        - {name: format_reward,      entry: "rewards:format_reward",      weight: 1.0}  # shape: trl
+        - {name: length_penalty,     entry: "rewards:length_penalty",     weight: 1.0}  # shape: plain
       watch: [none_to_nan, exception_to_zero, bool_as_score]
     tasks:   {path: data/train.jsonl, prompt: prompt, reference: answer}
     outcome: null      # declare an outcome check here; the code-reward example has one

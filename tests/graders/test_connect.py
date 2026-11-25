@@ -16,6 +16,7 @@ from __future__ import annotations
 import ast
 import hashlib
 import inspect
+import json
 import os
 import subprocess
 import sys
@@ -278,6 +279,44 @@ def test_init_detect_writes_the_project_file_the_transcript_shows(tmp_path: Path
     shown = render_detect_transcript(project, displayed="./my-env")
     for line in body.splitlines():
         assert ("    " + line) in shown
+
+
+def test_the_next_step_init_detect_prints_runs_past_the_project_file(tmp_path: Path) -> None:
+    """The file names the entry the audit runs, so the printed next step is not refused (RL0003)."""
+    connect_fixture.write(tmp_path / "my-env")
+    done = _run(["init", "./my-env", "--detect"], cwd=tmp_path)
+    assert done.returncode == 0, done.stderr
+    body = (tmp_path / "my-env" / "rewardlens.yaml").read_text()
+    assert 'entry: "rewards:correctness_reward"' in body.splitlines()[1]
+    step = next(line for line in done.stdout.splitlines() if line.strip().startswith("Next"))
+    argv = step.split("reward-lens", 1)[1].split()
+    assert argv == ["audit", "./my-env"]
+    audited = _run(argv, cwd=tmp_path)
+    assert "RL0003" not in audited.stderr + audited.stdout
+    assert audited.returncode in (0, 1, 2), audited.stderr
+    assert "Verdict" in audited.stdout
+
+
+def test_init_detect_takes_the_prompt_and_reference_by_name_not_order(tmp_path: Path) -> None:
+    root = _fixture_project(tmp_path)
+    rows = (root / "data" / "train.jsonl").read_text().splitlines()
+    reordered = [
+        json.dumps({"tests": row["tests"], "solution": row["answer"], "question": row["prompt"]})
+        for row in map(json.loads, rows)
+    ]
+    (root / "data" / "train.jsonl").write_text("\n".join(reordered) + "\n")
+    body = detect_project(root).project_file_text(displayed="./my-env")
+    assert "prompt: question, reference: solution}" in body
+
+    unnamed = [json.dumps({"text": json.loads(row)["prompt"]}) for row in rows]
+    (root / "data" / "train.jsonl").write_text("\n".join(unnamed) + "\n")
+    tasks = next(
+        line
+        for line in detect_project(root).project_file_text(displayed=".").splitlines()
+        if line.startswith("tasks:")
+    )
+    assert "prompt: text}" in tasks and "reference" not in tasks.split("#")[0]
+    assert "name the prompt field here" in tasks
 
 
 # --- the overrides, and the refusal a bad one makes ----------------------------------------------

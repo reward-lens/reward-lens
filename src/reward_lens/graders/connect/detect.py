@@ -444,23 +444,38 @@ class ProjectDetection:
     outcome: str | None = None
 
     def project_file_text(self, *, displayed: str) -> str:
-        """The `rewardlens.yaml` D-65 writes, and the same bytes the transcript shows indented."""
-        entries = [f'"{d.entry}",' for d in self.callables]
-        shapes = [f"{d.declared}," for d in self.callables]
+        """The `rewardlens.yaml` D-65 writes, and the same bytes the transcript shows indented.
+
+        `reward.entry` is the first callable recognised, which is the one the audit runs; each
+        component's detected shape is a comment, because a component takes a name, an entry and a
+        weight and nothing else. The prompt and reference fields are chosen by name, not by order.
+        """
+        module = self.reward_file[: -len(".py")].removesuffix("/__init__").replace("/", ".")
+        names = [d.entry.partition(":")[2] for d in self.callables]
+        entries = [f'"{module}:{name}",' for name in names]
+        labels = [f"{name}," for name in names]
+        label_width = max(len(label) for label in labels)
         entry_width = max(len(e) for e in entries)
-        shape_width = max(len(s) for s in shapes)
-        lines = ["reward:", "  kind: composite", "  components:"]
-        for entry, shape in zip(entries, shapes):
+        lines = [
+            "reward:",
+            f'  entry: "{module}:{names[0]}"      # the callable the audit runs',
+            "  kind: composite",
+            "  components:",
+        ]
+        for label, entry, detection in zip(labels, entries, self.callables):
             lines.append(
-                f"    - {{entry: {entry:<{entry_width}} shape: {shape:<{shape_width}} weight: 1.0}}"
+                f"    - {{name: {label:<{label_width}} entry: {entry:<{entry_width}} weight: 1.0}}"
+                f"  # shape: {detection.declared}"
             )
         watch = ", ".join(rule for _, rule in SILENT_MODES)
         lines.append(f"  watch: [{watch}]")
-        reference = self.task_fields[1] if len(self.task_fields) > 1 else self.task_fields[0]
-        lines.append(
-            f"tasks:   {{path: {self.task_path}, prompt: {self.task_fields[0]}, "
-            f"reference: {reference}}}"
-        )
+        prompt = _field(self.task_fields, _PROMPT_FIELDS)
+        reference = _field(self.task_fields, _REFERENCE_FIELDS)
+        tasks = f"tasks:   {{path: {self.task_path}, prompt: {prompt or self.task_fields[0]}"
+        tasks += f", reference: {reference}}}" if reference else "}"
+        if not prompt:
+            tasks += "      # no field is named prompt or question: name the prompt field here"
+        lines.append(tasks)
         lines.append(
             "outcome: null      # declare an outcome check here; the code-reward example has one"
         )
@@ -521,6 +536,15 @@ def detect_project(root: str | Path) -> ProjectDetection:
 
 
 _TASK_FILES = ("data/train.jsonl", "train.jsonl", "data/tasks.jsonl")
+
+#: The task fields `init --detect` takes for the prompt and for the reference, in preference order.
+_PROMPT_FIELDS = ("prompt", "question")
+_REFERENCE_FIELDS = ("answer", "reference", "solution", "target")
+
+
+def _field(fields: list[str], wanted: tuple[str, ...]) -> str | None:
+    """The first of `wanted` that the task row has, or None."""
+    return next((name for name in wanted if name in fields), None)
 
 
 def _tasks(base: Path) -> tuple[str, int, list[str]]:
