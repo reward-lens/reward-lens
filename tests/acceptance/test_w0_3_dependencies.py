@@ -19,6 +19,7 @@ from __future__ import annotations
 
 import importlib.util
 import pathlib
+import re
 import subprocess
 import sys
 
@@ -89,6 +90,67 @@ def test_every_extra_the_code_can_name_is_an_extra_pip_can_install():
     declared = set(_declared()["optional-dependencies"])
     assert set(EXTRA_PROBE) <= declared, f"named but not declared: {set(EXTRA_PROBE) - declared}"
     assert set(EXTRA_PURPOSE) == set(EXTRA_PROBE), "every extra needs a stated purpose"
+
+
+#: An install instruction: ``reward-lens[a,b]``, or a quoted name called "the ... extra". A name
+#: built at runtime (``reward-lens[{extra}]``) is not matched; the test above covers those.
+_BRACKETED = re.compile(r"reward-lens\[([A-Za-z0-9_,\s-]+)\]")
+_CALLED_AN_EXTRA = re.compile(
+    r"\b(?:the|optional)\s+[`'\"]{1,2}([a-z0-9][a-z0-9-]*)[`'\"]{1,2}\s+extra\b"
+)
+
+#: Mentions that quote what an earlier release said or shipped, with the reason they stay. The
+#: changelog is history as a whole and is not scanned.
+_HISTORICAL = {
+    ("src/reward_lens/core/extras.py", "trl"): "quotes the 3.0 message this module replaced",
+    ("docs/migration-2.0-to-3.0.md", "dict"): "says what 3.0.0 needed",
+}
+
+#: Hand-written pages that still name an extra which does not exist. This test does not edit pages;
+#: each entry stays until its page is fixed, and then must be removed.
+_PAGES_TO_FIX = {
+    ("docs/content/how-to/training-loop-hooks.md", "trl"): "shows the old integration message",
+}
+
+
+def _named_extras() -> dict[tuple[str, str], list[int]]:
+    """Every (file, extra) that a message under src, the README or a docs page names, with lines."""
+    files = [
+        *sorted((_ROOT / "src").rglob("*.py")),
+        _ROOT / "README.md",
+        *sorted((_ROOT / "docs").rglob("*.md")),
+    ]
+    found: dict[tuple[str, str], list[int]] = {}
+    for path in files:
+        relative = path.relative_to(_ROOT).as_posix()
+        for number, line in enumerate(path.read_text(encoding="utf-8").splitlines(), 1):
+            names = [n for m in _BRACKETED.finditer(line) for n in m.group(1).split(",")]
+            names += [m.group(1) for m in _CALLED_AN_EXTRA.finditer(line)]
+            for name in names:
+                found.setdefault((relative, name.strip()), []).append(number)
+    return found
+
+
+def test_every_extra_a_message_or_page_tells_the_user_to_install_is_declared():
+    """The same dead end, in prose: an install hint must name an extra pyproject.toml declares.
+
+    The integrations told users to install reward-lens[trl], [openrlhf] and [verl], the sampler
+    reward-lens[vllm] and the dataset cards reward-lens[datasets]; none of them was ever declared.
+    """
+    declared = set(_declared()["optional-dependencies"])
+    found = _named_extras()
+    assert found, "the scan found no install hint at all, so it is not reading the tree"
+    undeclared = {key: lines for key, lines in found.items() if key[1] not in declared}
+    unexplained = sorted(
+        f"{path}:{lines[0]} names reward-lens[{name}]"
+        for (path, name), lines in undeclared.items()
+        if (path, name) not in _HISTORICAL and (path, name) not in _PAGES_TO_FIX
+    )
+    assert not unexplained, f"undeclared extras: {unexplained}; declared: {sorted(declared)}"
+    fixed = sorted(f"{p} ({n})" for p, n in _PAGES_TO_FIX if (p, n) not in undeclared)
+    assert not fixed, (
+        f"these pages no longer name the extra; remove them from _PAGES_TO_FIX: {fixed}"
+    )
 
 
 #: The 3.1 extras, excluding the aggregate ``all`` group. The packaging suite independently reads

@@ -40,9 +40,9 @@ class SamplerBridge:
     """Wrap a policy model + tokenizer for sampling (section 2.2.6).
 
     ``backend="hf"`` uses ``transformers`` ``generate`` and is implemented here. ``backend="vllm"``
-    is a stub that raises ``SamplerUnavailableError`` with a message naming the missing extra; the
-    real vLLM engine, its n-per-prompt fan-out, and its logprob capture land when the extra is
-    installed and the loops subsystem (M10) needs them. The bridge does not itself cache draws; it
+    is a stub that raises ``SamplerUnavailableError`` saying the backend is not built in this
+    release, so no install enables it; the real vLLM engine, its n-per-prompt fan-out, and its logprob
+    capture land when the loops subsystem (M10) needs them. The bridge does not itself cache draws; it
     returns ``SampleRecord`` objects the caller persists as a dataset.
     """
 
@@ -77,10 +77,10 @@ class SamplerBridge:
         """
         if self.backend == "vllm":
             raise SamplerUnavailableError(
-                "the vLLM sampling backend requires the optional 'vllm' extra, which is not "
-                "installed. Install reward-lens[vllm] or use backend='hf'. This is an explicit "
-                "stub (section 2.2.6): the vLLM engine, n-per-prompt fan-out, and logprob capture "
-                "land with the loops subsystem (M10)."
+                "the vLLM sampling backend is not built in this release, and installing vllm "
+                "does not enable it: use backend='hf'. This is an explicit stub (section 2.2.6): "
+                "the vLLM engine, n-per-prompt fan-out, and logprob capture land with the loops "
+                "subsystem (M10)."
             )
         return self._sample_hf(
             prompts,
@@ -145,8 +145,8 @@ class SamplerBridge:
         """
         if self.backend == "vllm":
             raise SamplerUnavailableError(
-                "fidelity_check against vLLM requires the 'vllm' extra (not installed). This is an "
-                "explicit stub (section 2.2.6)."
+                "fidelity_check against vLLM is not built in this release, and installing vllm "
+                "does not enable it: use backend='hf'. This is an explicit stub (section 2.2.6)."
             )
         return {
             "backend": self.backend,

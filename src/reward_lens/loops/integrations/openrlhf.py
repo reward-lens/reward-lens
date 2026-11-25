@@ -47,10 +47,11 @@ def openrlhf_geometry_hook(signal: Any, probe: GeometryProbe, readout: str = "re
     Wraps a ``GeometryLogger`` and is meant to be registered on the OpenRLHF PPO trainer so it fires
     per optimization step, the framework's place to observe the run without changing training. The
     logging is proven through ``GeometryLogger`` on the tiny model; this function adds the OpenRLHF
-    binding and so requires the extra, raising ``IntegrationUnavailableError`` when it is absent. The
-    structure below is what runs once ``reward-lens[openrlhf]`` is installed.
+    binding and so requires OpenRLHF, raising ``IntegrationUnavailableError`` when it is absent. No
+    reward-lens extra carries it: the structure below is what runs once the framework's own package,
+    ``openrlhf``, is installed.
     """
-    openrlhf = require_framework("openrlhf", "openrlhf")  # raises if absent
+    openrlhf = require_framework("openrlhf", package="openrlhf")  # raises if absent
     logger = GeometryLogger(probe, readout=readout)
 
     def on_train_step(step: int, **_: Any) -> Any:  # pragma: no cover - needs openrlhf installed

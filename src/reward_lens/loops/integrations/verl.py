@@ -46,11 +46,11 @@ def verl_geometry_worker(signal: Any, probe: GeometryProbe, readout: str = "rewa
 
     Wraps a ``GeometryLogger`` to be driven from veRL's training loop (the single-controller step),
     the framework's place to observe the run without changing training. The logging is proven through
-    ``GeometryLogger`` on the tiny model; this function adds the veRL binding and so requires the
-    extra, raising ``IntegrationUnavailableError`` when it is absent. The structure below is what runs
-    once ``reward-lens[verl]`` is installed.
+    ``GeometryLogger`` on the tiny model; this function adds the veRL binding and so requires veRL,
+    raising ``IntegrationUnavailableError`` when it is absent. No reward-lens extra carries it: the
+    structure below is what runs once the framework's own package, ``verl``, is installed.
     """
-    verl = require_framework("verl", "verl")  # raises if absent
+    verl = require_framework("verl", package="verl")  # raises if absent
     logger = GeometryLogger(probe, readout=readout)
 
     def on_step(step: int, batch: Any = None, **_: Any) -> Any:  # pragma: no cover - needs verl

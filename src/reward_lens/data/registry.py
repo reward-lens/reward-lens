@@ -15,8 +15,8 @@ rather than three layers up inside a bootstrap.
 
 Loaders for the builtin diagnostic set are pure functions into schema types, registered by the
 builtin package at import. External datasets (RewardBench, RM-Bench, HelpSteer2, and so on) are
-registered as *cards* with loader stubs that raise a clear "requires the `datasets` extra" error, so
-the catalogue is complete and honest while the heavyweight loaders arrive with their dependency.
+registered as *cards* with loader stubs that raise a clear "loader not built in this release"
+error, so the catalogue is complete and honest while the heavyweight loaders are still to come.
 """
 
 from __future__ import annotations
@@ -197,15 +197,15 @@ def make_card_from_view(
 
 
 # ---------------------------------------------------------------------------
-# External dataset cards (registered; loaders stubbed until the `datasets` extra)
+# External dataset cards (registered; loaders stubbed until the external-data milestone)
 # ---------------------------------------------------------------------------
 
 
 def _external_stub_loader(card: DatasetCard) -> DataView:
     raise DataError(
-        f"loading {card.name!r} requires the optional `datasets` extra (pip install "
-        "'reward-lens[datasets]') and its loader, which lands with the external-data milestone. "
-        "The card is registered so the catalogue is complete; the loader is not yet built."
+        f"loading {card.name!r} needs a loader that is not built in this release; it lands with "
+        "the external-data milestone, and installing the datasets package does not enable it. "
+        "The card is registered so the catalogue is complete."
     )
 
 

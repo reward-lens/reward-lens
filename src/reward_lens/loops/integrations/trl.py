@@ -43,10 +43,11 @@ def trl_geometry_callback(signal: Any, probe: GeometryProbe, readout: str = "rew
     The callback wraps a ``GeometryLogger`` and calls it from ``on_step_end`` with the trainer's
     global step, which is the TRL-native place to observe the run without changing training. The
     logging logic is proven on the tiny model through ``GeometryLogger`` directly; this function only
-    adds the framework binding, so it requires TRL and raises ``IntegrationUnavailableError`` when the
-    extra is absent. The structure below is what runs once ``reward-lens[trl]`` is installed.
+    adds the framework binding, so it requires TRL and raises ``IntegrationUnavailableError`` when it
+    is absent. The structure below is what runs once ``reward-lens[train]``, which carries TRL, is
+    installed.
     """
-    trl = require_framework("trl", "trl")  # raises IntegrationUnavailableError if absent
+    trl = require_framework("trl", "train")  # raises IntegrationUnavailableError if absent
     from transformers import TrainerCallback  # available with trl; imported lazily
 
     logger = GeometryLogger(probe, readout=readout)

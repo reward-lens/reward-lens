@@ -440,19 +440,21 @@ def test_integration_framework_hooks_require_extra(tiny_signal):
     from reward_lens.loops.integrations.verl import verl_geometry_worker
 
     probe = GeometryProbe(prompts=["p"], responses=["r"], k=10)
+    # TRL comes with the train extra; no extra carries OpenRLHF or veRL, so the remedy is the
+    # framework's own package. Each remedy must be something pip can install.
     cases = (
-        (trl_geometry_callback, "trl", "trl"),
-        (openrlhf_geometry_hook, "openrlhf", "openrlhf"),
-        (verl_geometry_worker, "verl", "verl"),
+        (trl_geometry_callback, "trl", "pip install 'reward-lens[train]'"),
+        (openrlhf_geometry_hook, "openrlhf", "pip install openrlhf"),
+        (verl_geometry_worker, "verl", "pip install verl"),
     )
     checked = 0
-    for hook, module, extra in cases:
+    for hook, module, remedy in cases:
         if importlib.util.find_spec(module) is None:
             with pytest.raises(IntegrationUnavailableError) as caught:
                 hook(tiny_signal, probe)
-            assert extra in str(caught.value), (
-                f"{hook.__name__} refused without naming the {extra!r} extra, so the remedy is "
-                f"not in the message: {caught.value}"
+            assert remedy in str(caught.value), (
+                f"{hook.__name__} refused without {remedy!r}, so the remedy is not in the "
+                f"message: {caught.value}"
             )
             checked += 1
         else:

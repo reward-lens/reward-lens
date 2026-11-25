@@ -38,30 +38,37 @@ RewardFn = Callable[[Sequence[str], Sequence[str]], list[float]]
 
 
 class IntegrationUnavailableError(RewardLensError):
-    """Raised when a training-framework entrypoint is used but its optional extra is not installed.
+    """Raised when a training-framework entrypoint is used but the framework is not installed.
 
-    Names the framework and the extra to install. The reward-function shape and the geometry probe
+    Names the framework and what to install: the reward-lens extra that carries it, or the
+    framework's own package when no extra does. The reward-function shape and the geometry probe
     do not need the framework and never raise this; only the framework-specific callback / worker
     wiring does (DESIGN 2.13, R14).
     """
 
 
-def require_framework(name: str, extra: str) -> Any:
+def require_framework(name: str, extra: str | None = None, *, package: str | None = None) -> Any:
     """Import a training framework or raise a clear ``IntegrationUnavailableError``.
 
     The single choke point every framework entrypoint calls, so the message is uniform: which
-    framework, which extra, and that the reward-fn shape is usable without it.
+    framework, what to install, and that the reward-fn shape is usable without it. ``extra`` names
+    the reward-lens extra that carries the framework (TRL comes with ``train``); a framework no
+    extra carries passes ``package``, its own distribution, which defaults to ``name``.
     """
     import importlib
 
     try:
         return importlib.import_module(name)
     except ImportError as exc:
+        if extra is not None:
+            install = f"pip install 'reward-lens[{extra}]'"
+        else:
+            install = f"pip install {package or name}"
         raise IntegrationUnavailableError(
-            f"the {name!r} integration requires the optional {extra!r} extra, which is not "
-            f"installed. Install reward-lens[{extra}] to wire the callback/worker into a live "
-            f"training run. The framework-agnostic reward function (make_reward_fn) and the geometry "
-            f"probe (probe_geometry) do not need {name!r} and are usable now (DESIGN 2.13)."
+            f"the {name!r} integration needs {name!r}, which is not installed. Install it with:  "
+            f"{install}  to wire the callback/worker into a live training run. The "
+            f"framework-agnostic reward function (make_reward_fn) and the geometry probe "
+            f"(probe_geometry) do not need {name!r} and are usable now (DESIGN 2.13)."
         ) from exc
 
 

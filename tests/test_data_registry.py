@@ -109,12 +109,17 @@ def test_missing_loader_raises() -> None:
         load_dataset(card)
 
 
-def test_external_card_stub_raises_datasets_extra() -> None:
-    """External sets are registered as cards; their loaders raise a clear dependency error."""
+def test_external_card_stub_says_its_loader_is_not_built() -> None:
+    """External sets are registered as cards; their loaders say they are not built yet.
+
+    The message used to send users to a ``datasets`` extra that does not exist, for a loader that
+    no install would have enabled.
+    """
     card = get_card("rewardbench")
     assert card.declared_count > 0
-    with pytest.raises(DataError, match="datasets"):
+    with pytest.raises(DataError, match="not built in this release") as caught:
         load_dataset(card)
+    assert "reward-lens[" not in str(caught.value)
 
 
 def test_builtin_diagnostic_v3_loads_and_verifies() -> None:
