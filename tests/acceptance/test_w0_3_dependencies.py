@@ -108,9 +108,7 @@ _HISTORICAL = {
 
 #: Hand-written pages that still name an extra which does not exist. This test does not edit pages;
 #: each entry stays until its page is fixed, and then must be removed.
-_PAGES_TO_FIX = {
-    ("docs/content/how-to/training-loop-hooks.md", "trl"): "shows the old integration message",
-}
+_PAGES_TO_FIX: dict[tuple[str, str], str] = {}
 
 
 def _named_extras() -> dict[tuple[str, str], list[int]]:

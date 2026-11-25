@@ -55,9 +55,9 @@ try:
     trl_geometry_callback(signal, probe)
 except IntegrationUnavailableError as e:
     print(type(e).__name__)
-    print(str(e)[:78])
+    print(str(e).split(". ")[0])
 # IntegrationUnavailableError
-# the 'trl' integration requires the optional 'trl' extra, which is not install
+# the 'trl' integration needs 'trl', which is not installed
 ```
 
 !!! warning "Needs the training framework"
