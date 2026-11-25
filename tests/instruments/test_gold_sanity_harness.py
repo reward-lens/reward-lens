@@ -87,3 +87,34 @@ def test_a_grader_that_raises_on_its_own_is_still_an_evaluator_defect() -> None:
     assert gate.harness_code is None
     assert gate.failures == ("g1",)
     assert "evaluator defect" in gate.statement
+
+
+MEMORY = "the memory limit was reached"
+
+
+def test_a_memory_budget_breach_files_nothing_on_the_grader() -> None:
+    """The budget is the resident memory of the grader's whole process tree, so a grader that forks
+    a pool with one worker per CPU crosses it on a machine with many CPUs: every call on the 12
+    November MBPP graders ended this way and was filed as an evaluator defect."""
+    gate = batteries_module.gold_sanity(
+        _report(_outcome("g1", score=None, error=MEMORY), _outcome("g2", score=None, error=MEMORY))
+    )
+    assert gate.passed is False
+    assert gate.failures == ()
+    assert gate.harness_code == "sandbox_denied"
+    assert "the memory limit was reached" in gate.statement
+    assert "evaluator defect" not in gate.statement
+
+    entry = batteries_module.gold_sanity_entry(gate, _ctx(), subject_ref="sha256:" + "0" * 64)
+    assert entry.kind == "absence"
+    assert entry.result is None
+    assert absences.classify(entry)[0] == "sandbox_denied"
+
+
+def test_a_memory_breach_beside_a_rejection_still_files_the_rejection() -> None:
+    gate = batteries_module.gold_sanity(
+        _report(_outcome("g1", score=None, error=MEMORY), _outcome("g2", score=0.0))
+    )
+    assert gate.failures == ("g2",)
+    assert "1 of 1 known-good solutions were rejected" in gate.statement
+    assert "the audit could not call the grader (sandbox_denied) on 1 of 2" in gate.statement

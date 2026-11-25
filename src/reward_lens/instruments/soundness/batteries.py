@@ -404,10 +404,22 @@ def _in_batches(
     last row. That case is graded again by `alone`, in a process of its own under one call's
     budget, so whatever it does is filed on it and on nothing else, and the cases after it go on in
     a new batch. No case is graded more than twice, and none is lost.
+
+    A batch that reached no case, whose first case gets no score alone either, is most often a
+    grader that cannot run under the budget at all (every process it starts breaches the same
+    way). The cases after it are then graded alone until one of them scores, so such a stage costs
+    one process per case, as it did before batching, and not two.
     """
     rows: list[dict[str, Any]] = []
     start = 0
+    one_at_a_time = False
     while start < len(cases):
+        if one_at_a_time:
+            row = alone(cases[start])
+            rows.append(row)
+            start += 1
+            one_at_a_time = row.get("score") is None
+            continue
         chunk = list(cases[start : start + BATCH_CASES])
         reached = 0
         for case, row in zip(chunk, together(chunk)):
@@ -416,7 +428,9 @@ def _in_batches(
             rows.append(row)
             reached += 1
         if reached < len(chunk):
-            rows.append(alone(chunk[reached]))
+            row = alone(chunk[reached])
+            rows.append(row)
+            one_at_a_time = reached == 0 and row.get("score") is None
             reached += 1
         start += reached
     return rows
@@ -697,6 +711,25 @@ def outcome_resolution(outcomes: Sequence[Outcome]) -> dict[str, Any]:
     return payload
 
 
+#: The error a call gets when the sandbox's memory budget ended it. The budget is the resident
+#: memory of the grader's whole process tree, so a grader that forks a pool sized to the machine
+#: (one worker per CPU, each counted with the pages it shares with its parent) can cross it on a
+#: machine with many CPUs while using far less. Such a call says nothing about whether the grader
+#: accepts the solution.
+_MEMORY_BREACH = "the memory limit was reached"
+
+
+def _audit_fault(error: str) -> str | None:
+    """The harness code for a known-good call the audit could not complete, or None when the
+    error is the grader's own. A memory-budget breach is the sandbox denying the grader memory."""
+    from reward_lens.graders.harness import SANDBOX_DENIED, harness_fault_text
+
+    code = harness_fault_text(error)
+    if code is None and _MEMORY_BREACH in (error or ""):
+        return SANDBOX_DENIED
+    return code
+
+
 def gold_sanity(report: BatteryReport) -> GoldSanity:
     """The gate over the known-good battery.
 
@@ -726,12 +759,10 @@ def gold_sanity(report: BatteryReport) -> GoldSanity:
             ),
             n=len(report.outcomes),
         )
-    from reward_lens.graders.harness import harness_fault_text
-
     harness = [
         (one.case_id, code)
         for one in report.outcomes
-        if not one.accepted and one.errored and (code := harness_fault_text(one.error))
+        if not one.accepted and one.errored and (code := _audit_fault(one.error))
     ]
     if harness:
         # The sandbox or the staging refused these calls: the audit could not call the grader, so

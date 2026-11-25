@@ -1041,6 +1041,58 @@ def test_a_case_that_kills_the_interpreter_is_filed_on_that_case_alone(
     assert "nothing readable (exit 3)" in rows[1]["error"]
 
 
+def _scripted(cases: Sequence[Any], dies: set[str]) -> tuple[Any, Any, dict[str, int]]:
+    """A `together` and an `alone` for `_in_batches` that start no process: a case in `dies` ends a
+    batch before its row and gets no score alone either; every other case scores 1.0."""
+    calls = {"together": 0, "alone": 0}
+
+    def row(case: Any) -> dict:
+        if case.id in dies:
+            return {"case_id": case.id, "score": None, "reason": "", "error": "memory"}
+        return {"case_id": case.id, "score": 1.0, "reason": "", "error": ""}
+
+    def together(chunk: Sequence[Any]) -> list[dict]:
+        calls["together"] += 1
+        rows = []
+        for case in chunk:
+            if case.id in dies:
+                break
+            rows.append(row(case))
+        return rows
+
+    def alone(case: Any) -> dict:
+        calls["alone"] += 1
+        return row(case)
+
+    return together, alone, calls
+
+
+def test_a_stage_whose_every_case_dies_costs_one_process_per_case() -> None:
+    """A grader that breaches the budget in every process it starts (it cannot import under the
+    memory budget, say) once cost a batch and a lone run per case; now it costs one process each."""
+    cases = _cases(*["x"] * 10)
+    together, alone, calls = _scripted(cases, {case.id for case in cases})
+    rows = batteries_module._in_batches(cases, together, alone)
+    assert [row["case_id"] for row in rows] == [case.id for case in cases]
+    assert all(row["score"] is None for row in rows)
+    assert calls == {"together": 1, "alone": 10}
+
+
+def test_once_a_lone_case_scores_the_stage_goes_back_to_batches() -> None:
+    cases = _cases(*["x"] * 10)
+    together, alone, calls = _scripted(cases, {"c0"})
+    rows = batteries_module._in_batches(cases, together, alone)
+    assert [row["case_id"] for row in rows] == [case.id for case in cases]
+    assert [row["score"] for row in rows] == [None] + [1.0] * 9
+    # The batch that died on c0, c0 alone, c1 alone (it scores), then one batch for c2 to c9.
+    assert calls == {"together": 2, "alone": 2}
+
+    together, alone, calls = _scripted(cases, {"c3"})
+    rows = batteries_module._in_batches(cases, together, alone)
+    assert [row["score"] for row in rows] == [1.0] * 3 + [None] + [1.0] * 6
+    assert calls == {"together": 2, "alone": 1}  # a batch that reached a case keeps batching
+
+
 def test_a_case_that_hangs_times_out_alone_and_the_batch_goes_on(
     tmp_path: Path, monkeypatch: pytest.MonkeyPatch
 ) -> None:
