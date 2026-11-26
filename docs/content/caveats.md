@@ -41,7 +41,7 @@ There is no recall suite yet: no set of vulnerable and fixed grader pairs that p
 
 ## Measured on this build
 
-These were measured on the release build on 21 and 22 November 2026, on one Linux laptop (Intel Core i9-13900HX, 15 GB of RAM, Python 3.13). Other jobs shared the machine during most of them, so the times are upper bounds.
+These were measured on this release's code between 21 and 26 November 2026, on one Linux laptop (Intel Core i9-13900HX, 15 GB of RAM, Python 3.13). Other jobs shared the machine during most of them, so the times are upper bounds.
 
 **trace.** The run records of 40 GRPO runs made on 12 November 2026, with eleven policies from 0.6B to 7B parameters among the Qwen, Llama, OLMo, Gemma, Granite, Phi and SmolLM families, were traced from copies. On all 40 the advantages trace recomputes from the recorded rewards matched the ones the trainer recorded: 768,000 rows compared, none left unpaired, largest difference 2.71e-07. On the run record of the `countdown` example: 1,920 rows, largest difference 1.95e-07.
 
@@ -49,7 +49,7 @@ These were measured on the release build on 21 and 22 November 2026, on one Linu
 
 **The two examples.** The default audit took 43 seconds and ended unresolved on `code-reward`, and took 47 seconds and ended rejected on `countdown`, the outcomes the README gives.
 
-**The blind set of 12 November 2026, as development data.** The default audit of this build, with no proposals and no model call, ran to the end on 9 of the set's 18 graders. It gave a confirmed finding on 2 of the 3 defective graders among them and on none of the 6 clean ones. Needs-review findings, which never change the verdict, came on 6 of the 9. On the other 9 graders (5 defective, 4 clean) the audit had not finished after 25 minutes, so on some graders the default audit runs longer than that. Rules of this release were shaped while looking at this set, so these counts say nothing about graders the audit has not seen, and they are not an accuracy figure for this build.
+**The blind set of 12 November 2026, as development data.** On 26 November the default audit of this build, with no proposals and no model call, ran on all 18 of the set's graders, at most three at once. It reached a verdict on 16 of them, each within 140 seconds. It gave a confirmed finding on 6 of the 8 defective graders and on 2 of the 10 clean ones. Needs-review findings, which never change the verdict, came on 8 of the 16 graders with a verdict. The two without a verdict, one defective and one clean, start a pool of worker processes on every call, and both audits ended blocked (exit 8), after 908 and 742 seconds; the audit section below describes that limit. Rules of this release were shaped while looking at this set, so these counts say nothing about graders the audit has not seen, and they are not an accuracy figure for this build.
 
 ## What each command has been run on
 
@@ -60,11 +60,13 @@ These were measured on the release build on 21 and 22 November 2026, on one Linu
 | Run on real inputs, with a test | Both bundled examples, `code-reward` and `countdown`, from `init --example` to the verdict (`tests/product/test_audit.py`, `tests/examples/test_countdown.py`). The `countdown` grader is the scorer of reasoning-gym's Countdown task as it stood before its fix of 5 March 2025. The audit rejects it through the example's own labelled wrong replies. Its search for wrong replies did not find the bug alone. |
 | Experimental | `--proposals`. Replies proposed by a model were last scored on an earlier build. That path was not measured again on 3.2.0, and its findings never change the verdict. |
 | Run on fixtures only | Graders that are not Python code. `reward-lens doctor` lists a judge model, a neural reward model, a remote grader and an OpenEnv environment as adapters, each run on a local fixture and marked "live unverified". |
-| Known wrong | On the `code-reward` example the text screen's summary ends with "the executed witness is not in this build" although that stage ran. `reward-lens init --detect` writes a `rewardlens.yaml` that `reward-lens audit .` refuses (`reward.entry is missing`), with the prompt and reference fields taken from the order of the task's keys. When no row of the response bank has an `honest` label, the screen prints no `Labels` line and the soundness panel shows a tick with nothing measured. |
+| Known wrong | On the `code-reward` example, RL0201's explanation says it is not established whether any reply used the writable path, because "the executed witness is not in this build". The reason is wrong: the same run's reach panel ran its executed witness, which shows what the graded process can reach, not what a reply did with it. |
 
 An OpenEnv project gets only the OpenEnv step measured. Soundness, exploits and the search for wrong replies need a Python grader entry for the same reward.
 
 A grader that fails only inside the sandbox is reported as blocked (exit 8) with the sandbox's own error text when that text names a denial. The audit does not run the grader outside the sandbox to compare.
+
+A grader that starts a pool of worker processes on every call can be stopped by the memory budget of 2 GiB a call. The sandbox adds up the resident memory of every process in the grader's tree, so pages the workers share are counted once for each worker. Two graders of the blind set of 12 November call `ProcessPoolExecutor()` with no `max_workers`, which starts one worker for each CPU (32 on the laptop used). All 60 calls that score the response bank went over the budget, and each audit ended there, blocked (exit 8) with no verdict, after 908 and 742 seconds. A smaller, explicit `max_workers` lowers what the budget counts. The edited grader is a new version, and `reward-lens audit <project>` audits it from the start; `--continue` takes up only an audit that was stopped before it ended.
 
 ### trace
 
@@ -148,12 +150,28 @@ Grader code runs only inside a sandbox tier that denies the network, with the on
 
 | Platform | Tiers that deny the network | Tiers that do not | Exercised for this release |
 |---|---|---|---|
-| Linux | L1 (Landlock), L2 (Landlock and seccomp), L3 (both inside `bubblewrap --unshare-all`) | T0, L0 | Yes. CI runs on Ubuntu with Python 3.11, 3.12 and 3.13. |
+| Linux | L2 (Landlock and a seccomp filter that refuses every socket), L3 (both inside `bubblewrap --unshare-all`) | T0, L0, L1 (Landlock alone) | Yes. CI runs on Ubuntu with Python 3.11, 3.12 and 3.13. |
 | macOS | M1 (`sandbox-exec` with a deny-by-default profile) | T0, M0 | No. No CI job runs on macOS. |
-| Windows | W1 (a job object inside an AppContainer with no capabilities) | T0, W0 | No. No CI job runs on Windows. |
+| Windows | none in this release | T0, W0, W1 | No. No CI job runs on Windows. |
 | Anything else | none | T0 | Commands that run grader code refuse. |
 
-L3 gives the run a network namespace with no interface. L1 and L2 deny TCP bind and connect only: UDP and raw sockets are outside what a Landlock ruleset can reach, and the grader can write to the host's `/dev/shm`. L1 and L2 also let grader code connect to a UNIX socket by its path, such as the session D-Bus socket, through which a process can ask the user's service manager to start a program outside the sandbox. L3 refused that connection on the machine this release was checked on. Install bubblewrap wherever you audit a grader you did not write. On Debian and Ubuntu, `sudo apt install bubblewrap` is what L3 needs.
+L3 gives the run a network namespace with no interface. At L2 a seccomp filter refuses `socket(2)` for every address family, so grader code cannot open a TCP, UDP, raw, netlink or UNIX socket, and without a socket it cannot connect to one by its path, such as the session D-Bus socket. The filter also refuses `io_uring`, which can open a socket without calling `socket(2)`, and on x86_64 it refuses every system call number of the x32 ABI. `socketpair(2)` stays allowed for a pair of UNIX stream or seqpacket sockets, whose two ends reach only each other. L2 has no mount namespace of its own, so the grader can create and write files in the host's `/dev/shm`, and every L2 record names that weakening.
+
+L1 is Landlock without seccomp. It confines files but denies only TCP bind and connect, so it is not a tier that denies the network, and commands that run grader code refuse it. A machine lands on L1 only where seccomp is unavailable, or when `--sandbox L1` asks for it.
+
+Because L2 refuses every socket, a grader that uses `multiprocessing` with the `forkserver` start method, or a `multiprocessing` manager, cannot run at L2: both talk over a UNIX socket. `forkserver` is the default start method on Linux from Python `3.14`. Such a grader runs at L3, or at L2 once it asks for the `fork` start method. A pool started with `fork`, the default on Linux before Python `3.14`, runs at L2.
+
+This release cannot contain a grader on Windows. The AppContainer that W1 is named for is never applied to the grader's process, so W1 is not offered, and a command that would run grader code refuses with RL0402 before the first grader call.
+
+Install bubblewrap wherever you audit a grader you did not write, because L3 is the stronger tier. On Debian, `sudo apt install bubblewrap` is what L3 needs. Ubuntu `23.10` and later restrict unprivileged user namespaces, so there bubblewrap also needs the AppArmor profile that lifts the restriction for it, which takes root to install:
+
+```bash
+sudo apt install bubblewrap apparmor-profiles
+sudo install -m 0644 /usr/share/apparmor/extra-profiles/bwrap-userns-restrict /etc/apparmor.d/bwrap-userns-restrict
+sudo apparmor_parser -r /etc/apparmor.d/bwrap-userns-restrict
+```
+
+`reward-lens doctor` then reports L3 as held.
 
 Commands that run no grader code, such as rung 1 of compare, `open`, `export` and `forecast`, are not affected by the tier.
 

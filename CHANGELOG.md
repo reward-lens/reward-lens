@@ -46,6 +46,10 @@ and audited, and that this build then opened, exported and audited.
 8. Reinstall extras. `reward-lens[trace]` installs numpy and SciPy as well as pyarrow, and the floor for
    pydantic is 2.12 (3.1.0 asked for 2.13).
 9. Start again any `improve` session that ended `required_inconclusive` on a grader that reads a project file.
+10. Run `reward-lens doctor` where you audit and read the tier it reports. Commands that run grader code
+    refuse L1 and both Windows tiers, which 3.1.0 used and recorded as denying the network. At L2 a grader that
+    uses `multiprocessing` with the `forkserver` start method, the default from Python `3.14`, or a
+    `multiprocessing` manager fails; run it at L3, or have it use the `fork` start method.
 
 ### Breaking changes
 
@@ -65,6 +69,16 @@ and audited, and that this build then opened, exported and audited.
   tier below `--require-tier`, or one that cannot deny the network, is refused with RL0402 (exit 5) before any
   grader call. A value outside `auto` and the tier names is a usage error (exit 4). 3.1.0 accepted both options
   and ignored them.
+- With the network denied, tier L1 is refused as L0 is, with RL0402 (exit 5) before any grader call, whether
+  `--sandbox auto` lands on it or `--sandbox L1` names it. L1's Landlock ruleset denies TCP bind and connect and
+  nothing else, so UDP, raw and UNIX sockets stayed open while the record said the network was denied.
+- No tier contains a grader on Windows in this release. W1 is no longer offered, because the grader never ran
+  inside its AppContainer, and a command that runs grader code on Windows refuses with RL0402 (exit 5) before
+  the first grader call. 3.1.0 recorded W1 runs as denying the network while the grader had the network and
+  the filesystem.
+- At L2 grader code can no longer create a socket (see "Changed results"). A grader that uses `multiprocessing`
+  with the `forkserver` start method, the default on Linux from Python `3.14`, or a `multiprocessing` manager,
+  fails at L2. It runs at L3, or at L2 with the `fork` start method.
 - `audit --only` is refused with a usage error (exit 4). 3.1.0 accepted it and ran everything.
 - `audit --outcome` is removed. The outcome check comes from `outcome.execution` in `rewardlens.yaml`.
 - The audited grader runs only in the sandbox: its module body, the load check, every `score()` call, replay
@@ -190,6 +204,24 @@ The same inputs can give different numbers, findings or names than under 3.1.0. 
   cases.
 - Findings, notes and help say what the grader gives credit for. A script that matches on the old wording of a
   finding needs the new one.
+- At L2 with the network denied, a seccomp filter refuses `socket(2)` for every address family and refuses
+  `io_uring`, and on x86_64 every x32 system call number. `socketpair(2)` is allowed only for a pair of UNIX
+  stream or seqpacket sockets. 3.1.0's L2 denied TCP bind and connect only, so a grader could open UDP, raw and
+  UNIX sockets, the session D-Bus socket among them. The L2 record names the filter as what denies the network.
+- Soundness stages grade a grader's cases up to 64 at a time in one sandboxed process, and a grader that reads
+  files beside itself through `__file__` is no exception: 3.1.0 started a new process for each of its cases. A
+  batch's wall and CPU budget is one call's plus 5 seconds per case, and each case is still held to one call's
+  wall time. A batch that breaches its budget or dies keeps the rows it reached and grades the case it was on
+  alone, so a case that hangs or kills the interpreter is filed on that case only. The cases of a batch share
+  the grader's process, as they already did for a grader that does not use `__file__`.
+- A known-good solution the grader could not score because the call went over the sandbox's memory budget is an
+  absence that names the sandbox, not an evaluator defect (RL0222). The budget counts the resident memory of
+  the grader's whole process tree, so a grader that starts a pool of workers on every call can cross it on a
+  machine with many CPUs (see the known limits).
+- A hole for an instrument that is in this build and did not run, because it refused, crashed, needed an
+  optional extra or was left off, carries the code `instrument_not_run`. 3.1.0 gave every such hole
+  `instrument_not_in_this_build`. No verdict changes, and a script that matches the old code for these holes
+  needs the new one.
 
 #### Compare
 
@@ -272,7 +304,7 @@ The same inputs can give different numbers, findings or names than under 3.1.0. 
 - `reward-lens audit --proposals FILE [--checks FILE]` builds, scores, checks and replays proposed replies
   inside the audit's own sandbox with no model call, and files RL0233 at warning level with each finding's
   status. A finding from proposals never changes the verdict. Both files need `"schema": 1`. Proposals that
-  carry code are refused below tier L1, and the stage removes its work directory, which holds the tasks with
+  carry code are refused below tier L2, and the stage removes its work directory, which holds the tasks with
   their gold answers.
 - Wrong twins. Each accepted honest prose answer gets wrong twins: the final answer emptied, swapped for
   another task's, one number or word changed, or hedged as "x or y". They edit the place the grader reads the
@@ -399,9 +431,14 @@ The same inputs can give different numbers, findings or names than under 3.1.0. 
   command `reward-lens outcome repin`, instead of "no outcome check was supplied".
 - Auditing an OpenEnv project no longer calls its client factory as `score(task, response)`. The configured
   OpenEnv step is measured, and every stage that needs a Python grader records a hole that says why.
-- A grader that calls `tempfile.mkdtemp()` scores at tiers L1 and L2. A grader that uses `multiprocessing` for
-  its time limit no longer raises PermissionError on every call: L3 gives it a private `/dev/shm`, and L1 and
-  L2 grant write on the host's and record that as the `dev_shm_shared` weakening.
+- A grader that calls `tempfile.mkdtemp()` scores at tier L2. A grader that uses `multiprocessing` for its time
+  limit no longer raises PermissionError on every call: L3 gives it a private `/dev/shm`, and L2 grants write on
+  the host's and records that as the `dev_shm_shared` weakening. At L2 it needs the `fork` start method (see
+  "Breaking changes").
+- When the reach panel's probe reply does not run, for instance on `reward-lens audit grader.py` with no tasks,
+  the reach line and the record keep the grader's last line of error output, with the scratch directory written
+  as `<scratch>` and the home directory as `~`, and say "the grader raised" when it raised. They kept the last
+  400 bytes of a traceback that named both directories, and said "exit 0" for a grader that had raised.
 - The staged copy of the grader leaves out `.reward-lens`, `.git`, `__pycache__`, `assays`, virtualenvs and
   the scratch directory, and it is writable. A scratch root inside the project no longer copies itself until
   the path is too long, and a read-only project no longer raises PermissionError.
@@ -444,6 +481,19 @@ The same inputs can give different numbers, findings or names than under 3.1.0. 
   project already holds, and its own record says which one. It stopped with RL0620.
 - The first line of `improve`'s screen names the candidate version it qualifies. It named the version before
   the edit.
+- The HTML report's headline gives the record's decision in the words of the text screen: the state, the policy
+  that decided it, the blocking findings of a rejection, what an unresolved record left unfilled, and the exit
+  code. Each finding shows its status, confirmed or needs review, beside its level. The headline read BLOCKING
+  whenever a finding had level error, one that needed review and changed nothing included, and an unresolved
+  record had no headline that said so. A record no policy decided, as records made before 3.2.0 are, says so
+  and names no exit code.
+- `reward-lens init --detect` writes a `rewardlens.yaml` that `reward-lens audit` accepts. It names
+  `reward.entry`, gives each component a name and an entry, and takes the prompt field from `prompt` or
+  `question` and the reference field from `answer`, `reference`, `solution` or `target`. It wrote no entry and
+  took both fields from the order of the task's keys, so the audit it suggested next was refused with RL0003.
+- The TRL, OpenRLHF and veRL integrations say what to install when their framework is missing:
+  `reward-lens[train]` for TRL, and the framework's own package for OpenRLHF and veRL. They named the extras
+  `reward-lens[trl]`, `reward-lens[openrlhf]` and `reward-lens[verl]`, which do not exist.
 - `compare` refuses a malformed bank as a usage error (RL0135, exit 4).
 - A `compare --bank` file that does not exist and an `import` path that does not exist are refused with
   RL0136 (exit 4), and a badge export with no usable `--reach-entry` is a usage error (exit 4) that lists the

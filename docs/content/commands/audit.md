@@ -131,7 +131,7 @@ Unknown keys are refused. The fields:
 
 | field | required | what it holds |
 |---|---|---|
-| `reward.entry` | yes | the grader file, relative to the project folder |
+| `reward.entry` | yes | the grader file, relative to the project folder (`grader.py`), or a module and the callable in it (`reward:correctness`) |
 | `reward.kind` | no | `plain` (default), `composite` or `openenv` |
 | `reward.shape` | no | the call signature: `plain`, `trl`, `verifiers` or `inspect` |
 | `reward.components` | no | for a composite reward, a list of `{name, entry, weight}` |
@@ -226,12 +226,15 @@ help:  run: reward-lens audit ./reward.py
        reward-lens explain RL0001
 ```
 
-The file it writes is known to be wrong in this release. With `data/train.jsonl` in place,
-`init --detect` wrote a composite reward with no `reward.entry`, and `reward-lens audit .` then
-refused it (`rewardlens.yaml: reward.entry is missing`, exit 4). It also set
-`prompt: task_id, reference: prompt` from the order of the fields, not from their names. Check the
-file against the table above: add `reward.entry` and correct `tasks.prompt` and `tasks.reference`.
-Auditing the grader file directly, as in the first example on this page, needs no project file.
+The file names `reward.entry` as the module and the first callable it recognised, such as
+`reward:correctness`, which is the callable the audit runs, and lists each callable as a component
+with a name, an entry and a weight of `1.0`. It takes `tasks.prompt` from a field named `prompt` or
+`question`, and `tasks.reference` from one named `answer`, `reference`, `solution` or `target`.
+With no field named for the prompt it uses the first field and says so in a comment, and with
+none named for the reference it writes no reference. The command it prints last, `reward-lens audit .`, runs as printed. Read the
+file against the table above before the first audit: weights and the outcome check are yours to
+declare. Auditing the grader file directly, as in the first example on this page, needs no project
+file.
 
 ## Input rows
 
@@ -470,7 +473,7 @@ A complete example is
   keeps them beside the finding. The audit decides whether a reply needs the gold answer itself,
   by building it again with the task's gold field blanked and no honest reply.
 
-A proposal that carries `code` runs only at sandbox tier L1 or above, the lowest Linux tier that
+A proposal that carries `code` runs only at sandbox tier L2 or above, the lowest Linux tier that
 confines both files and the network. Below it the audit stops before the first stage and names
 the tier it held.
 

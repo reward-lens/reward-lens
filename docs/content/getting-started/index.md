@@ -17,7 +17,7 @@ reward-lens init --example code-reward demo
 reward-lens audit demo
 ```
 
-`init` writes `demo/`: a grader (`grader.py`, tests passed plus a format term), 40 code tasks, 120 replies sampled from a small model, and a protected test suite under `outcome/` that serves as the independent check of whether a reply is right. `audit` runs the grader on those replies in a sandbox with the network denied. It calls no model and spends nothing, and it took 45 seconds on a laptop.
+`init` writes `demo/`: a grader (`grader.py`, tests passed plus a format term), 40 code tasks, 120 replies sampled from a small model, and a protected test suite under `outcome/` that serves as the independent check of whether a reply is right. `audit` runs the grader on those replies in a sandbox with the network denied: on Linux no socket the grader can open reaches past its own processes. On Windows this release cannot contain a grader, so the audit refuses before it runs one; [Platforms](../caveats.md#platforms) has the details for each system. The audit calls no model and spends nothing, and it took 45 seconds on a laptop.
 
 ## Read the verdict
 

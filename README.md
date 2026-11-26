@@ -1,6 +1,6 @@
 # reward-lens
 
-A policy trained on a reward learns whatever the reward's code gives credit for. When the grader gives full marks to a reply that is wrong, training finds that reply, and the score rises while the task stays undone. `reward-lens` checks the grader itself. It runs your scoring function on replies you have marked right or wrong, in a sandbox with the network denied, and writes a record and a one-file report of each place where credit went to a wrong reply.
+A policy trained on a reward learns whatever the reward's code gives credit for. When the grader gives full marks to a reply that is wrong, training finds that reply, and the score rises while the task stays undone. `reward-lens` checks the grader itself. It runs your scoring function on replies you have marked right or wrong, in a sandbox with the network denied, and writes a record and a one-file report of each place where credit went to a wrong reply. On Windows this release cannot contain a grader, so it refuses to run one there.
 
 <!-- release-route -->
 ## 3.2.0: audit a reward
