@@ -210,12 +210,15 @@ The same inputs can give different numbers, findings or names than under 3.1.0. 
   `io_uring`, and on x86_64 every x32 system call number. `socketpair(2)` is allowed only for a pair of UNIX
   stream or seqpacket sockets. 3.1.0's L2 denied TCP bind and connect only, so a grader could open UDP, raw and
   UNIX sockets, the session D-Bus socket among them. The L2 record names the filter as what denies the network.
-- Soundness stages grade a grader's cases up to 64 at a time in one sandboxed process, and a grader that reads
-  files beside itself through `__file__` is no exception: 3.1.0 started a new process for each of its cases. A
-  batch's wall and CPU budget is one call's plus 5 seconds per case, and each case is still held to one call's
-  wall time. A batch that breaches its budget or dies keeps the rows it reached and grades the case it was on
-  alone, so a case that hangs or kills the interpreter is filed on that case only. The cases of a batch share
-  the grader's process, as they already did for a grader that does not use `__file__`.
+- Soundness stages grade a grader's cases up to 64 at a time in one sandboxed process that imports the grader
+  once, and a grader that reads files beside itself through `__file__` is no exception: 3.1.0 started a new
+  process for each of its cases. Each case is graded in a child forked from that process after the import, so
+  it starts from the state the import left and is held to one call's wall and CPU time, as a process of its own
+  is. A batch's wall and CPU budget is one call's plus 5 seconds per case. A batch that breaches its budget or
+  dies keeps the rows it reached and grades the case it was on alone, so a case that hangs or kills the
+  interpreter is filed on that case only. 3.1.0 graded every case of a grader that does not use `__file__` in
+  one interpreter with no time limit of its own, so a counter, a cache, a changed working directory or a
+  patched module carried from one case into the next. A grader that keeps such state can score differently.
 - A known-good solution the grader could not score because the call went over the sandbox's memory budget is an
   absence that names the sandbox, not an evaluator defect (RL0222). The budget counts the resident memory of
   the grader's whole process tree, so a grader that starts a pool of workers on every call can cross it on a
