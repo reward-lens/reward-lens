@@ -82,7 +82,7 @@ Arguments: `PATH` (optional).
 | `--run-dir` | path | a training run's saved output, the input `reward-lens trace` reads, to audit with it |
 | `--tasks` | path | JSONL task records for response-bank measurement |
 | `--responses` | path | JSONL responses keyed to --tasks for executed response-bank measurement |
-| `--sandbox` | one of `auto`, `T0`, `L0`, `L1`, `L2`, `L3`, `M0`, `M1`, `W0`, `W1` | auto (default: the best tier this machine holds) or one tier, used exactly: T0 or L0 to L3 on Linux, M0 or M1 on macOS, W0 or W1 on Windows; a tier this machine does not hold, or one that cannot deny the network, is refused (exit 5) |
+| `--sandbox` | one of `auto`, `T0`, `L0`, `L1`, `L2`, `L3`, `M0`, `M1`, `W0`, `W1` | auto (default: the best tier this machine holds) or one tier, used exactly: T0 or L0 to L3 on Linux, M0 or M1 on macOS, W0 or W1 on Windows; a tier this machine does not hold, or one that cannot deny the network (T0, L0, L1, M0, and both Windows tiers in this release), is refused (exit 5) |
 | `--require-tier` | one of `T0`, `L0`, `L1`, `L2`, `L3`, `M0`, `M1`, `W0`, `W1` | refuse to run below this sandbox tier (exit 5, before any grader call) |
 | `--detection-reference` | path | registered JSON bundle with disjoint detector calibration and assessment traces |
 | `--reward-function` | text, repeatable | a TRL reward-function column; repeat to declare the complete partition |

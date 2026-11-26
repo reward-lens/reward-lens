@@ -197,7 +197,8 @@ def _paid_argv(path, opts) -> list:
     help=(
         "auto (default: the best tier this machine holds) or one tier, used exactly: T0 or L0 to "
         "L3 on Linux, M0 or M1 on macOS, W0 or W1 on Windows; a tier this machine does not hold, "
-        "or one that cannot deny the network, is refused (exit 5)"
+        "or one that cannot deny the network (T0, L0, L1, M0, and both Windows tiers in this "
+        "release), is refused (exit 5)"
     ),
 )
 @click.option(
