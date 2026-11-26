@@ -447,14 +447,15 @@ The same inputs can give different numbers, findings or names than under 3.1.0. 
   the host's and records that as the `dev_shm_shared` weakening. At L2 it needs the `fork` start method (see
   "Breaking changes").
 - When the reach panel's probe reply does not run, for instance on `reward-lens audit grader.py` with no tasks,
-  the reach line and the record keep the grader's last line of error output, with the scratch directory written
-  as `<scratch>` and the home directory as `~`, and say "the grader raised" when it raised. They kept the last
-  400 bytes of a traceback that named both directories, and said "exit 0" for a grader that had raised.
+  the reach line and the record keep the exception line of the grader's traceback, with the scratch directory
+  written as `<scratch>` and the home directory as `~`, and say "the grader raised" when it raised. They kept
+  the last 400 bytes of a traceback that named both directories, and said "exit 0" for a grader that had raised.
 - The staged copy of the grader leaves out `.reward-lens`, `.git`, `__pycache__`, `assays`, virtualenvs and
   the scratch directory, and it is writable. A scratch root inside the project no longer copies itself until
   the path is too long, and a read-only project no longer raises PermissionError.
 - A hole whose instrument crashed, needed an optional extra, was off unless asked for, or lacked a declared
-  input says so in its remedy instead of "a later build".
+  input says so in its remedy instead of "a later build". One whose absence names no remedy says to fix what
+  stopped it and rerun.
 - Integer task ids are accepted.
 - A known-good reply that the harness failed to run says the audit could not call the grader, not that the
   evaluator is defective.
