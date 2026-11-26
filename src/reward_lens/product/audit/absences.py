@@ -106,6 +106,10 @@ _BUILD_PHRASES: tuple[str, ...] = (
 #: for is a later build.
 _FALLBACK = (MISSING_INSTRUMENT, "a later build")
 
+#: The short remedy of an instrument that is in this build and did not run, when its absence names
+#: no remedy of its own: the absence's sentence says what stopped it, and no later build is needed.
+_NOT_RUN_REMEDY = "fix what stopped it, then rerun"
+
 
 def classify(entry: contracts.Entry) -> tuple[str, str]:
     """The code and the short remedy for one absence: what is missing, and the shortest fix."""
@@ -129,7 +133,7 @@ def classify(entry: contracts.Entry) -> tuple[str, str]:
     # build: the instrument is here and did not run. The remedy is the absence's own, which names
     # the cause (an extra to install, a flag, a file to declare).
     own = " ".join((getattr(entry.absence, "remedy", "") or "").split())
-    return MISSING_NOT_RUN, own or _FALLBACK[1]
+    return MISSING_NOT_RUN, own or _NOT_RUN_REMEDY
 
 
 #: The short remedy for an absence that needs a protected check when the project declares one

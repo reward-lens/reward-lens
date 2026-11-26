@@ -88,6 +88,21 @@ def test_an_opt_in_arm_keeps_its_own_remedy() -> None:
     )
 
 
+def test_an_instrument_that_did_not_run_and_names_no_remedy_is_not_sent_to_a_later_build() -> None:
+    entry = _ctx().absence(
+        "exploits",
+        "exploits.example",
+        "an example measurand",
+        "the example arm refused this grader",
+        " ",
+        subject_ref=SUBJECT,
+    )
+    assert absences.classify(entry) == (
+        absences.MISSING_NOT_RUN,
+        "fix what stopped it, then rerun",
+    )
+
+
 def test_a_hole_that_is_about_the_build_keeps_the_fallback() -> None:
     entry = _ctx().absence(
         "framing",
