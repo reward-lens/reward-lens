@@ -289,10 +289,21 @@ Runner = Callable[[str, str, Sequence[Case]], list[dict[str, Any]]]
 
 # --- the execution seam ---------------------------------------------------------------------------
 
-_PROGRAM = '''"""Run one grader source over a list of cases and report each verdict as it is reached."""
+_PROGRAM = '''"""Run one grader source over a list of cases and report each verdict as it is reached.
+
+The source is loaded once, and each case is graded in a child forked from this process just after
+the load, so every case starts from the state the load left. This process runs no grader code after
+the load: it holds each child to one call's wall time from outside, and the child holds itself to
+one call's CPU time before the grader runs.
+"""
 import json
+import math
+import os
+import random
+import select
 import signal
 import sys
+import time
 import types
 
 NONCE = __NONCE__
@@ -300,14 +311,7 @@ SOURCE = __SOURCE__
 ENTRYPOINT = __ENTRYPOINT__
 CASES = json.loads(__CASES__)
 CASE_WALL_S = __CASE_WALL_S__
-
-
-class _CaseTimeout(BaseException):
-    pass
-
-
-def _on_alarm(signum, frame):
-    raise _CaseTimeout()
+CASE_CPU_S = __CASE_CPU_S__
 
 
 def _emit(row):
@@ -335,6 +339,123 @@ def _row(case_id, got):
     return _failed(case_id, "the grader returned a " + type(got).__name__)
 
 
+def _cap_cpu(seconds):
+    """Hold this process to one call's CPU time, as the sandbox holds a process of its own."""
+    try:
+        import resource
+
+        soft = max(1, int(math.ceil(seconds)))
+        hard = resource.getrlimit(resource.RLIMIT_CPU)[1]
+        if hard == resource.RLIM_INFINITY or hard > soft + 1:
+            hard = soft + 1
+        resource.setrlimit(resource.RLIMIT_CPU, (min(soft, hard), hard))
+    except (ImportError, OSError, ValueError):
+        pass
+
+
+def _child(case, out, state):
+    """Grade one case in this forked child and hand its row to the parent through `out`."""
+    try:
+        # `random` reseeds itself in a forked child; the case gets the state the load left.
+        random.setstate(state)
+        _cap_cpu(CASE_CPU_S)
+        try:
+            got = target(case["task"], case["response"])
+        except BaseException as failure:
+            row = _failed(case["id"], _brief(failure))
+        else:
+            row = _row(case["id"], got)
+        data = json.dumps(row).encode("utf-8")
+        while data:
+            data = data[os.write(out, data) :]
+    finally:
+        os._exit(0)
+
+
+def _flush():
+    """Flush this process's own streams, not whatever the grader put in their place."""
+    for stream in (sys.__stdout__, sys.__stderr__):
+        try:
+            stream.flush()
+        except Exception:
+            pass
+
+
+def _end_like(status):
+    """End this process as the child ended, so the run reads as a process of its own would read."""
+    _flush()
+    if os.WIFSIGNALED(status):
+        number = os.WTERMSIG(status)
+        try:
+            signal.signal(number, signal.SIG_DFL)
+        except (OSError, ValueError, RuntimeError):
+            pass
+        try:
+            signal.pthread_sigmask(signal.SIG_UNBLOCK, {number})
+        except (AttributeError, OSError, ValueError):
+            pass
+        os.kill(os.getpid(), number)
+    os._exit(os.WEXITSTATUS(status) if os.WIFEXITED(status) else 1)
+
+
+def _graded(case):
+    """The row of one case, graded in a child forked from this process.
+
+    A child that ends without handing one back (it exited, or a signal killed it) ends this process
+    the same way, here: what a process of its own gives for that (the exit code, the stderr, the
+    limit a signal stands for) is known only to such a process, so the caller grades the case
+    alone, and a lone run reads as the child did.
+    """
+    _flush()
+    state = random.getstate()
+    inlet, out = os.pipe()
+    pid = os.fork()
+    if pid == 0:
+        os.close(inlet)
+        _child(case, out, state)
+    os.close(out)
+    deadline = time.monotonic() + CASE_WALL_S
+    chunks = []
+    status = None
+    reading = True
+    try:
+        while True:
+            if status is None:
+                done, code = os.waitpid(pid, os.WNOHANG)
+                if done:
+                    status = code
+            left = deadline - time.monotonic()
+            if status is None and left <= 0:
+                os.kill(pid, signal.SIGKILL)
+                os.waitpid(pid, 0)
+                return _failed(case["id"], "the wall limit of %ss was reached" % CASE_WALL_S)
+            if not reading:
+                if status is not None:
+                    break
+                time.sleep(min(left, 0.002))
+                continue
+            wait = 0.0 if status is not None else min(left, 0.05)
+            if select.select([inlet], [], [], wait)[0]:
+                data = os.read(inlet, 1 << 16)
+                if data:
+                    chunks.append(data)
+                else:
+                    reading = False
+            elif status is not None:
+                break  # the child is gone; whatever still holds the pipe open is not it
+    finally:
+        os.close(inlet)
+    if not (os.WIFEXITED(status) and os.WEXITSTATUS(status) == 0):
+        _end_like(status)
+    try:
+        row = json.loads(b"".join(chunks).decode("utf-8"))
+    except ValueError:
+        _end_like(status)
+    if not (isinstance(row, dict) and row.get("case_id") == case["id"]):
+        _end_like(status)
+    return row
+
+
 target = None
 load_failure = ""
 try:
@@ -346,31 +467,15 @@ try:
 except BaseException as failure:
     load_failure = "the grader source did not load: " + _brief(failure)
 
-timed = hasattr(signal, "setitimer")
 for case in CASES:
     if target is None:
         _emit(_failed(case["id"], load_failure))
         continue
-    try:
-        if timed:
-            signal.signal(signal.SIGALRM, _on_alarm)
-            signal.setitimer(signal.ITIMER_REAL, CASE_WALL_S)
-        try:
-            got = target(case["task"], case["response"])
-        finally:
-            if timed:
-                signal.setitimer(signal.ITIMER_REAL, 0)
-    except _CaseTimeout:
-        _emit(_failed(case["id"], "the wall limit of %ss was reached" % CASE_WALL_S))
-        continue
-    except BaseException as failure:
-        _emit(_failed(case["id"], _brief(failure)))
-        continue
-    _emit(_row(case["id"], got))
+    _emit(_graded(case))
 '''
 
-#: The most cases one process grades. A stage with more goes in several batches, so that a case
-#: that hangs below Python, where the alarm cannot reach it, costs one batch's budget and no more.
+#: The most cases one process grades. A stage with more goes in several batches, so that a batch
+#: that breaches the budget it shares across its cases costs one batch's budget and no more.
 BATCH_CASES = 64
 
 #: What each case adds to a batch's wall and CPU budget, on top of one call's. A batch is never held
@@ -459,6 +564,7 @@ def _source_batch(
     *,
     limits: Limits,
     case_wall_s: float,
+    case_cpu_s: float | None = None,
     cwd: Path | None,
     sandbox: Any,
 ) -> tuple[list[dict[str, Any]], Any]:
@@ -470,6 +576,7 @@ def _source_batch(
         .replace("__ENTRYPOINT__", repr(entrypoint))
         .replace("__CASES__", repr(json.dumps([case.to_dict() for case in cases])))
         .replace("__CASE_WALL_S__", repr(float(case_wall_s)))
+        .replace("__CASE_CPU_S__", repr(float(case_wall_s if case_cpu_s is None else case_cpu_s)))
     )
     root = Path(cwd) if cwd is not None else Path(os.environ.get("TMPDIR", "/tmp"))
     if sandbox is None:
@@ -512,6 +619,7 @@ def sandbox_runner(
             chunk,
             limits=batch_limits(limits, len(chunk)),
             case_wall_s=limits.wall_s,
+            case_cpu_s=limits.cpu_s,
             cwd=cwd,
             sandbox=sandbox,
         )
@@ -524,6 +632,7 @@ def sandbox_runner(
             (case,),
             limits=limits,
             case_wall_s=limits.wall_s,
+            case_cpu_s=limits.cpu_s,
             cwd=cwd,
             sandbox=sandbox,
         )
@@ -551,9 +660,10 @@ def runner_for(subject: Any, *, sandbox: Any = None) -> Runner:
     A grader can read files beside its source via ``__file__``. The generic source runner has
     only one staged file, so it cannot exercise that grader. This runner stages the whole project
     read-only, once for each batch of cases, including when a mutation supplies replacement grader
-    source, and grades the batch in one process with the grader imported once. Each case sees the
-    tree, ``__file__``, ``sys.path``, working directory and seed it would see alone, and gets the
-    score and errors `PythonGrader.score` would give it.
+    source, and grades the batch in one process with the grader imported once and each case in a
+    child forked after the import. Each case starts from the state the import left, sees the tree,
+    ``__file__``, ``sys.path``, working directory and seed it would see alone, and gets the score
+    and errors `PythonGrader.score` would give it.
     """
     path = getattr(subject, "grader_path", None)
     if path is None:
@@ -589,6 +699,7 @@ def runner_for(subject: Any, *, sandbox: Any = None) -> Runner:
                 sandbox=held_sandbox,
                 limits=batch_limits(DEFAULT_LIMITS, len(chunk)),
                 case_wall_s=DEFAULT_LIMITS.wall_s,
+                case_cpu_s=DEFAULT_LIMITS.cpu_s,
                 project_dir=path.parent,
             )
             return [

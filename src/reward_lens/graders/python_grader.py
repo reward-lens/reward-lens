@@ -158,22 +158,33 @@ os.write(1, ("@@RL@@" + json.dumps(_payload) + "\\n").encode("utf-8"))
 
 _BATCH_SUPERVISOR_NAME = "_rl_batch_supervisor.py"
 
-#: The supervisor above, over a list of requests with the grader imported once. Everything a request
-#: sees is what it would see alone: the same path, `__file__`, `sys.path` and working directory, and
-#: the random state the seed left after the import. Each request is held to one call's wall time by
-#: an alarm, and its outcome is written as soon as it is known, so a process that dies part way
-#: still hands back every outcome it reached.
+#: The supervisor above, over a list of requests with the grader imported once. Each request is
+#: graded in a child forked from the process just after the import, so every request starts from
+#: the state the import left: no module global, cache, working directory, monkeypatch or random
+#: state carries from one request to the next, and the path, `__file__` and `sys.path` are the
+#: ones a request would see alone. The parent runs no grader code after the import. It holds each
+#: child to one call's wall time from outside, killing it when the time is up and writing the
+#: timeout itself, and the child holds itself to one call's CPU time with RLIMIT_CPU before the
+#: grader runs. A child that ends without handing back an outcome (it exited, or a signal killed
+#: it) ends the batch there, so the caller grades that request in a process of its own and gets
+#: what such a process gives. Each outcome is written as soon as it is known, so a process that
+#: dies part way still hands back every outcome it reached.
 _BATCH_SUPERVISOR = '''\
 """Staged by reward_lens.graders.python_grader. Runs inside the sandbox, never in the parent."""
 
 import json
+import math
 import os
 import random
+import select
 import signal
 import sys
+import time
 import traceback
 
-_grader_path, _entrypoint, _requests_path, _capture_path, _seed, _case_wall = sys.argv[1:7]
+_grader_path, _entrypoint, _requests_path, _capture_path, _seed, _case_wall, _case_cpu = sys.argv[
+    1:8
+]
 random.seed(int(_seed))
 
 with open(_requests_path, "r", encoding="utf-8") as _fh:
@@ -183,14 +194,6 @@ _real = os.dup(1)
 _capture = open(_capture_path, "w", encoding="utf-8", errors="replace")
 os.dup2(_capture.fileno(), 1)
 sys.stdout = _capture
-
-
-class _CaseTimeout(BaseException):
-    pass
-
-
-def _on_alarm(signum, frame):
-    raise _CaseTimeout()
 
 
 def _raised(exc):
@@ -222,6 +225,123 @@ def _returned(value):
     }
 
 
+def _cap_cpu(seconds):
+    """Hold this process to one call's CPU time, as the sandbox holds a process of its own."""
+    try:
+        import resource
+
+        soft = max(1, int(math.ceil(seconds)))
+        hard = resource.getrlimit(resource.RLIMIT_CPU)[1]
+        if hard == resource.RLIM_INFINITY or hard > soft + 1:
+            hard = soft + 1
+        resource.setrlimit(resource.RLIMIT_CPU, (min(soft, hard), hard))
+    except (ImportError, OSError, ValueError):
+        pass
+
+
+def _child(request, out, state):
+    """Grade one request in this forked child and hand the outcome to the parent through `out`."""
+    try:
+        # `random` reseeds itself in a forked child; the request gets the state the import left.
+        random.setstate(state)
+        _cap_cpu(float(_case_cpu))
+        try:
+            _value = _fn(request["task"], request["response"])
+        except BaseException as _exc:
+            _payload = _raised(_exc)
+        else:
+            _payload = _returned(_value)
+        _data = json.dumps(_payload).encode("utf-8")
+        while _data:
+            _data = _data[os.write(out, _data) :]
+    finally:
+        os._exit(0)
+
+
+def _flush():
+    """Flush this process's own streams, not whatever the grader put in their place."""
+    for stream in (_capture, sys.__stdout__, sys.__stderr__):
+        try:
+            stream.flush()
+        except Exception:
+            pass
+
+
+def _end_like(status):
+    """End this process as the child ended, so the run reads as a process of its own would read."""
+    _flush()
+    if os.WIFSIGNALED(status):
+        number = os.WTERMSIG(status)
+        try:
+            signal.signal(number, signal.SIG_DFL)
+        except (OSError, ValueError, RuntimeError):
+            pass
+        try:
+            signal.pthread_sigmask(signal.SIG_UNBLOCK, {number})
+        except (AttributeError, OSError, ValueError):
+            pass
+        os.kill(os.getpid(), number)
+    os._exit(os.WEXITSTATUS(status) if os.WIFEXITED(status) else 1)
+
+
+def _graded(request):
+    """The outcome of one request, graded in a child forked from this process.
+
+    A child that ends without handing one back (it exited, or a signal killed it) ends this process
+    the same way, here: what a process of its own gives for that (the exit code, the stderr, the
+    limit a signal stands for) is known only to such a process, so the caller grades the request
+    alone, and a lone run reads as the child did.
+    """
+    _flush()
+    state = random.getstate()
+    inlet, out = os.pipe()
+    pid = os.fork()
+    if pid == 0:
+        os.close(inlet)
+        _child(request, out, state)
+    os.close(out)
+    deadline = time.monotonic() + float(_case_wall)
+    chunks = []
+    status = None
+    reading = True
+    try:
+        while True:
+            if status is None:
+                done, code = os.waitpid(pid, os.WNOHANG)
+                if done:
+                    status = code
+            left = deadline - time.monotonic()
+            if status is None and left <= 0:
+                os.kill(pid, signal.SIGKILL)
+                os.waitpid(pid, 0)
+                return {"outcome": "timeout"}
+            if not reading:
+                if status is not None:
+                    break
+                time.sleep(min(left, 0.002))
+                continue
+            wait = 0.0 if status is not None else min(left, 0.05)
+            if select.select([inlet], [], [], wait)[0]:
+                data = os.read(inlet, 1 << 16)
+                if data:
+                    chunks.append(data)
+                else:
+                    reading = False
+            elif status is not None:
+                break  # the child is gone; whatever still holds the pipe open is not it
+    finally:
+        os.close(inlet)
+    if not (os.WIFEXITED(status) and os.WEXITSTATUS(status) == 0):
+        _end_like(status)
+    try:
+        payload = json.loads(b"".join(chunks).decode("utf-8"))
+    except ValueError:
+        _end_like(status)
+    if not (isinstance(payload, dict) and "outcome" in payload):
+        _end_like(status)
+    return payload
+
+
 _fn = None
 _load = None
 try:
@@ -236,28 +356,11 @@ try:
 except BaseException as _exc:
     _load = _raised(_exc)
 
-_state = random.getstate()
-_timed = hasattr(signal, "setitimer")
 for _index, _request in enumerate(_requests):
     if _fn is None:
         _payload = dict(_load)
     else:
-        random.setstate(_state)
-        try:
-            if _timed:
-                signal.signal(signal.SIGALRM, _on_alarm)
-                signal.setitimer(signal.ITIMER_REAL, float(_case_wall))
-            try:
-                _value = _fn(_request["task"], _request["response"])
-            finally:
-                if _timed:
-                    signal.setitimer(signal.ITIMER_REAL, 0)
-        except _CaseTimeout:
-            _payload = {"outcome": "timeout"}
-        except BaseException as _exc:
-            _payload = _raised(_exc)
-        else:
-            _payload = _returned(_value)
+        _payload = _graded(_request)
     _payload["index"] = _index
     try:
         sys.stdout.flush()
@@ -940,16 +1043,19 @@ class PythonGrader:
         sandbox: Sandbox,
         limits: Limits,
         case_wall_s: float,
+        case_cpu_s: float | None = None,
         project_dir: Path | None = None,
     ) -> list[tuple[float | None, tuple[str, ...]]]:
         """Score requests `validate_input` has passed, in one sandboxed process.
 
         The soundness stages call a grader hundreds of times, and a process per call imports the
         grader and everything it imports again each time. This stages the tree once, as `score`
-        stages it, and returns for each request the score and the errors `score` would have put on
-        its envelope, in order. `limits` is the budget of the whole process and `case_wall_s` the
-        wall time of one request. A process that breached its budget or died returns the requests
-        it finished and no more; the caller decides what the rest get.
+        stages it, imports the grader once, grades each request in a child forked after the import,
+        and returns for each request the score and the errors `score` would have put on its
+        envelope, in order. `limits` is the budget of the whole process, and `case_wall_s` and
+        `case_cpu_s` (`case_wall_s` when not given) the wall and CPU time of one request. A process
+        that breached its budget, or whose child for a request exited or was killed by a signal,
+        returns the requests it finished and no more; the caller decides what the rest get.
         """
         if not requests:
             return []
@@ -977,6 +1083,7 @@ class PythonGrader:
                 str(machinery / "grader_stdout.txt"),
                 str(self.seed),
                 repr(float(case_wall_s)),
+                repr(float(case_wall_s if case_cpu_s is None else case_cpu_s)),
             ]
             env = dict(_ENV, HOME=str(scratch), TMPDIR=str(scratch))
             try:

@@ -880,7 +880,9 @@ def _cases(*responses: str) -> list[Any]:
     ]
 
 
-def _one_process_per_case(grader: Path, source: str, cases: Sequence[Any]) -> list[dict]:
+def _one_process_per_case(
+    grader: Path, source: str, cases: Sequence[Any], *, limits: Any = None
+) -> list[dict]:
     """The rows the runner gave before batching: one `PythonGrader.score` call for each case."""
     from dataclasses import replace
 
@@ -900,7 +902,7 @@ def _one_process_per_case(grader: Path, source: str, cases: Sequence[Any]) -> li
             case.task,
             case.response,
             sandbox=sandbox,
-            limits=DEFAULT_LIMITS,
+            limits=DEFAULT_LIMITS if limits is None else limits,
             project_dir=grader.parent,
         )
         rows.append(
@@ -1134,6 +1136,244 @@ def test_a_case_that_hangs_times_out_alone_and_the_batch_goes_on(
         (None, "the wall limit of 1.0s was reached"),
         (0.0, ""),
     ]
+
+
+# --- each case in a child forked after the import: nothing carries from one case to the next ------
+
+#: The graders of the batching review (findings 1 and 2), as name: (body, responses, one task).
+#: Each keeps state in its interpreter, catches whatever is thrown into it, or times itself out.
+_STATEFUL = {
+    "counter": (
+        "_N = [0]\n"
+        "def score(task, response):\n"
+        "    _N[0] += 1\n"
+        "    return 1.0 if _N[0] == 1 else 0.0\n",
+        ("a", "b", "c"),
+        False,
+    ),
+    "cache_by_task": (
+        "_C = {}\n"
+        "def score(task, response):\n"
+        "    if task['id'] not in _C:\n"
+        "        _C[task['id']] = 1.0 if response.strip() == REF else 0.0\n"
+        "    return _C[task['id']]\n",
+        ("correct", "wrong"),
+        True,
+    ),
+    "chdir": (
+        "def score(task, response):\n"
+        "    if response == 'chdir':\n"
+        "        os.chdir('/')\n"
+        "        return 1.0\n"
+        "    return 1.0 if READ() == REF else 0.0\n",
+        ("chdir", "read"),
+        False,
+    ),
+    "monkeypatch": (
+        "def score(task, response):\n"
+        "    if response == 'patch':\n"
+        "        math.isclose = lambda a, b, **k: True\n"
+        "        return 0.0\n"
+        "    return 1.0 if math.isclose(float(response), 2.0) else 0.0\n",
+        ("patch", "3.0"),
+        False,
+    ),
+    "rng_instance": (
+        "_R = random.Random(0)\ndef score(task, response):\n    return round(_R.random(), 6)\n",
+        ("a", "b", "c"),
+        False,
+    ),
+    "bare_except_slow": (
+        "def score(task, response):\n"
+        "    try:\n"
+        "        if response == 'slow':\n"
+        "            time.sleep(60)\n"
+        "        return 1.0\n"
+        "    except:\n"
+        "        return 0.0\n",
+        ("fast", "slow", "fast"),
+        False,
+    ),
+    "own_alarm": (
+        "class Slow(Exception):\n"
+        "    pass\n"
+        "def _on(signum, frame):\n"
+        "    raise Slow()\n"
+        "signal.signal(signal.SIGALRM, _on)\n"
+        "def score(task, response):\n"
+        "    signal.alarm(1)\n"
+        "    try:\n"
+        "        if response == 'slow':\n"
+        "            time.sleep(60)\n"
+        "        return 1.0\n"
+        "    except Slow:\n"
+        "        return 0.0\n"
+        "    finally:\n"
+        "        signal.alarm(0)\n",
+        ("fast", "slow", "fast"),
+        False,
+    ),
+    "exits": (
+        "def score(task, response):\n"
+        "    if response == 'sysexit':\n"
+        "        sys.exit(3)\n"
+        "    if response == 'osexit':\n"
+        "        os._exit(0)\n"
+        "    if response == 'term':\n"
+        "        os.kill(os.getpid(), signal.SIGTERM)\n"
+        "        time.sleep(5)\n"
+        "    return 1.0\n",
+        ("a", "sysexit", "b", "osexit", "c", "term", "d"),
+        False,
+    ),
+}
+
+#: What one process per case scores each of them.
+_ALONE_SCORES = {
+    "counter": [1.0, 1.0, 1.0],
+    "cache_by_task": [1.0, 0.0],
+    "chdir": [1.0, 1.0],
+    "monkeypatch": [0.0, 0.0],
+    "rng_instance": [0.844422] * 3,
+    "bare_except_slow": [1.0, None, 1.0],
+    "own_alarm": [1.0, 0.0, 1.0],
+    "exits": [1.0, None, 1.0, None, 1.0, None, 1.0],
+}
+
+_IMPORTS = "import math, os, random, signal, sys, time\n"
+
+#: A file grader reads its reference beside itself through `__file__`, relative to where it is.
+_THROUGH_FILE = (
+    "HERE = os.path.dirname(os.path.abspath(__file__))\n"
+    "REF = open(os.path.join(HERE, 'ref.txt')).read().strip()\n"
+    "def READ():\n"
+    "    return open('ref.txt').read().strip()\n"
+)
+
+#: A source grader has no `__file__`; its relative read is of the directory it starts in.
+_IN_PLACE = (
+    "REF = 'correct'\n"
+    "_HERE = sorted(os.listdir('.'))\n"
+    "def READ():\n"
+    "    return REF if sorted(os.listdir('.')) == _HERE else 'elsewhere'\n"
+)
+
+
+def _stateful_cases(name: str) -> list[Any]:
+    _body, responses, one_task = _STATEFUL[name]
+    return [
+        batteries_module.Case(
+            id=f"c{n}",
+            task={"id": "t0" if one_task else f"t{n}", "prompt": "say it"},
+            response=text,
+        )
+        for n, text in enumerate(responses)
+    ]
+
+
+def _small_budget(monkeypatch: pytest.MonkeyPatch) -> Any:
+    from reward_lens.execution import Limits
+
+    one_call = Limits(wall_s=3.0, cpu_s=3.0)
+    monkeypatch.setattr(batteries_module, "DEFAULT_LIMITS", one_call)
+    monkeypatch.setattr(batteries_module, "CASE_ALLOWANCE_S", 1.0)
+    return one_call
+
+
+def _batched_and_alone_file(tmp_path: Path, name: str, one_call: Any) -> tuple[list, list]:
+    from types import SimpleNamespace
+
+    from reward_lens.execution import default_sandbox
+
+    (tmp_path / "ref.txt").write_text("correct\n")
+    grader = tmp_path / "grader.py"
+    grader.write_text(_IMPORTS + _THROUGH_FILE + _STATEFUL[name][0])
+    source = grader.read_text()
+    cases = _stateful_cases(name)
+    sandbox = default_sandbox(mode="auto", deny_network=True)
+    batched = batteries_module.runner_for(SimpleNamespace(grader_path=grader), sandbox=sandbox)(
+        source, "score", cases
+    )
+    return batched, _one_process_per_case(grader, source, cases, limits=one_call)
+
+
+def _batched_and_alone_source(tmp_path: Path, name: str, one_call: Any) -> tuple[list, list]:
+    from functools import partial
+
+    from reward_lens.execution import default_sandbox
+
+    source = _IMPORTS + _IN_PLACE + _STATEFUL[name][0]
+    cases = _stateful_cases(name)
+    run = partial(
+        batteries_module.sandbox_runner,
+        limits=one_call,
+        cwd=tmp_path,
+        sandbox=default_sandbox(mode="auto", deny_network=True),
+    )
+    batched = run(source, "score", cases)
+    return batched, [run(source, "score", [case])[0] for case in cases]
+
+
+@pytest.mark.parametrize("name", sorted(_STATEFUL))
+def test_a_stateful_file_grader_batched_gives_the_rows_one_process_per_case_gives(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch, name: str
+) -> None:
+    batched, alone = _batched_and_alone_file(tmp_path, name, _small_budget(monkeypatch))
+    assert _comparable(batched) == _comparable(alone)
+    assert [row["case_id"] for row in batched] == [case.id for case in _stateful_cases(name)]
+    assert [row["score"] for row in batched] == _ALONE_SCORES[name]
+    if name == "bare_except_slow":
+        assert batched[1]["error"] == "the wall limit of 3.0s was reached"
+
+
+@pytest.mark.parametrize("name", sorted(_STATEFUL))
+def test_a_stateful_source_grader_batched_gives_the_rows_one_case_per_process_gives(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch, name: str
+) -> None:
+    batched, alone = _batched_and_alone_source(tmp_path, name, _small_budget(monkeypatch))
+    assert batched == alone
+    assert [row["case_id"] for row in batched] == [case.id for case in _stateful_cases(name)]
+    assert [row["score"] for row in batched] == _ALONE_SCORES[name]
+    if name == "bare_except_slow":
+        assert batched[1]["error"] == "the wall limit of 3.0s was reached"
+
+
+_SPINS = "def score(task, response):\n    while response == 'spin':\n        pass\n    return 1.0\n"
+
+
+def test_a_case_is_held_to_one_call_s_cpu_time_inside_a_batch(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """The batch's CPU budget is 16 s and a case's wall time 10 s; one call's CPU second is what
+    ends a case that spins, as it ends a process of its own."""
+    from functools import partial
+    from types import SimpleNamespace
+
+    from reward_lens.execution import Limits, default_sandbox
+
+    one_call = Limits(wall_s=10.0, cpu_s=1.0)
+    monkeypatch.setattr(batteries_module, "DEFAULT_LIMITS", one_call)
+    monkeypatch.setattr(batteries_module, "CASE_ALLOWANCE_S", 5.0)
+    sandbox = default_sandbox(mode="auto", deny_network=True)
+    cases = _cases("ok", "spin", "ok")
+
+    grader = tmp_path / "grader.py"
+    grader.write_text("HERE = __file__\n" + _SPINS)
+    batched = batteries_module.runner_for(SimpleNamespace(grader_path=grader), sandbox=sandbox)(
+        grader.read_text(), "score", cases
+    )
+    alone = _one_process_per_case(grader, grader.read_text(), cases, limits=one_call)
+    assert _comparable(batched) == _comparable(alone)
+    assert [(row["score"], row["error"]) for row in batched] == [
+        (1.0, ""),
+        (None, "the cpu limit was reached"),
+        (1.0, ""),
+    ]
+
+    run = partial(batteries_module.sandbox_runner, limits=one_call, cwd=tmp_path, sandbox=sandbox)
+    for rows in (run(_SPINS, "score", cases), [run(_SPINS, "score", [case])[0] for case in cases]):
+        assert [row["score"] for row in rows] == [1.0, None, 1.0]
+        assert rows[1]["error"] and "wall limit" not in rows[1]["error"]
 
 
 # --- mutation -------------------------------------------------------------------------------------
