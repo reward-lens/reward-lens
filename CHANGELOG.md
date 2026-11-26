@@ -406,6 +406,15 @@ The same inputs can give different numbers, findings or names than under 3.1.0. 
 
 #### Audit
 
+- An audit no longer runs for hours on a grader that reads files beside itself through `__file__`. Each
+  soundness stage started a new sandboxed process for every case of such a grader, and each process imported
+  the grader and its libraries again: about a thousand processes on a bank of 60 labelled replies (see
+  "Changed results").
+- A record no longer says the network was denied where the grader could reach it. 3.1.0 recorded runs at L1,
+  where UDP, raw and UNIX sockets stayed open, and at W1, whose AppContainer never held the grader, as denying
+  the network, and its L2 left the same sockets open (see "Breaking changes" and "Changed results").
+- The JSON holes of an audit no longer say `instrument_not_in_this_build` for soundness, reach or exploits
+  when the instrument is in this build and did not run (see "Changed results").
 - The verdict's `Blocking:` line names the code of each confirmed finding and how many findings carry
   it, such as `RL0221 (11 confirmed findings)`. It printed the recorded finding id, which many findings
   share and `reward-lens explain` does not take; asked for such an id, explain now says where the code is.
