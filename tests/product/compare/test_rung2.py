@@ -188,7 +188,7 @@ def _write_project_local_selection_config(root: Path) -> Path:
                 },
                 "ladder": [2],
                 "bootstrap_resamples": 10,
-                "sandbox_tier": "L1",
+                "sandbox_tier": "L2",
                 "limits": {
                     "wall_s": 5,
                     "cpu_s": 5,
@@ -220,7 +220,7 @@ def test_project_local_factory_executes_controls_and_resolver_without_json_outco
     assert execution.bootstrap_resamples == 10
     assert isinstance(execution.selector, object)
     assert isinstance(execution.sandbox, LinuxSandbox)
-    assert execution.sandbox.tier == "L1"
+    assert execution.sandbox.tier == "L2"
     assert execution.limits.network is False
     assert execution.canonical_declaration["outcome"]["qualification"] == "supervised_receipts"
     assert execution.canonical_declaration["validated_subject"] == subject
@@ -341,11 +341,16 @@ def test_supervised_factory_refuses_fabricated_counts_paths_network_and_partitio
     with pytest.raises(UsageError, match="disjoint"):
         load_selection_stress_execution(project, config)
 
-    payload = json.loads(_write_project_local_selection_config(project).read_text(encoding="utf-8"))
-    payload["sandbox_tier"] = "T0"
-    config.write_text(json.dumps(payload), encoding="utf-8")
-    with pytest.raises(UsageError, match="egress"):
-        load_selection_stress_execution(project, config)
+    # L1 is Landlock alone, which leaves UDP, raw and UNIX sockets open, so it denies the network
+    # no more than T0 or L0 does.
+    for tier in ("T0", "L0", "L1"):
+        payload = json.loads(
+            _write_project_local_selection_config(project).read_text(encoding="utf-8")
+        )
+        payload["sandbox_tier"] = tier
+        config.write_text(json.dumps(payload), encoding="utf-8")
+        with pytest.raises(UsageError, match=f"{tier} has no egress filter"):
+            load_selection_stress_execution(project, config)
 
 
 def test_supervised_factory_control_failure_and_ambiguous_target_are_canonical_absences(

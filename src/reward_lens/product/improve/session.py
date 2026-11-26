@@ -1721,8 +1721,13 @@ def run(request: Any, *, project: Any = None, sandbox: Any = None) -> contracts.
     metadata = _request_metadata(request)
     if request.require_tier is not None:
         from reward_lens.execution import default_sandbox
+        from reward_lens.execution.limits import require_egress_mechanism
+        from reward_lens.execution.probe import host_os, tier_ladder
 
         default_sandbox(require_tier=request.require_tier)
+        # improve grades at the required tier itself, with the network denied, so a tier that has
+        # no egress filter is refused here by name (RL0402) before the planner runs anything.
+        require_egress_mechanism(request.require_tier, network=False, ladder=tier_ladder(host_os()))
     if not root.is_dir():
         raise ImproveRefusal(
             f"IMPROVE_RESUME_REQUIRED: path={root} must be an existing project directory"

@@ -862,7 +862,7 @@ def test_public_outer_request_metadata_is_preserved_in_actual_compare(tmp_path, 
         candidate=candidate,
         seed=73,
         offline=False,
-        require_tier="L1",
+        require_tier="L2",
         max_budget_usd="0.00",
         non_interactive=True,
     )
@@ -875,8 +875,35 @@ def test_public_outer_request_metadata_is_preserved_in_actual_compare(tmp_path, 
         record.extensions["https://reward-lens.github.io/extensions/improve/v1"][
             "request_metadata"
         ]["require_tier"]
-        == "L1"
+        == "L2"
     )
+
+
+@pytest.mark.parametrize("tier", ["T0", "L0", "L1"])
+def test_a_required_tier_with_no_egress_filter_is_refused_by_name(
+    tmp_path: Path, tier: str
+) -> None:
+    """improve grades at the required tier itself with the network denied. L1 lost its claim to
+    deny the network in this release, and a run there failed later as a planner error."""
+    from reward_lens import api
+    from reward_lens.execution.errors import SandboxTierBelowRequired
+    from reward_lens.execution.probe import probe
+
+    if not probe().tiers[tier].held:
+        pytest.skip(f"{tier} does not hold on this machine")
+    root, candidate = _live_improve_candidate(tmp_path, route="selection", policy="qualified")
+    with pytest.raises(SandboxTierBelowRequired, match=f"{tier} has no filter for it"):
+        api.improve(
+            api.ImproveRequest(
+                path=root,
+                describe="prefer independently checked behaviour",
+                candidate_source="owner_edit",
+                candidate=candidate,
+                name="tier-refusal",
+                require_tier=tier,
+            )
+        )
+    assert not (root / "assays" / "improve-tier-refusal.assay.json").exists()
 
 
 def _measured_t3_improve_request(tmp_path):

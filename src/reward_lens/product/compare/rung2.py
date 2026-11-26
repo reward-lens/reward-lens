@@ -17,7 +17,7 @@ from pathlib import Path
 from reward_lens import contracts
 from reward_lens.bank import Response, ResponseBank, TaskId, TieBreak, best_of_n
 from reward_lens.bank.select import require_bank
-from reward_lens.execution import Limits, Sandbox
+from reward_lens.execution import Limits, Sandbox, egress_mechanism
 from reward_lens.execution.linux import LinuxSandbox
 from reward_lens.graders.python_grader import PythonGrader
 from reward_lens.outcome import Outcome, OutcomeCheck, OutcomeState, QualifiedProtocol
@@ -535,9 +535,10 @@ def load_selection_stress_execution(
     selector_entrypoint = _text(selector_row["entrypoint"], "selector.entrypoint")
     selector = PythonGrader.from_path(selector_path, selector_entrypoint)
     tier = _text(config["sandbox_tier"], "sandbox_tier")
-    if tier in {"T0", "L0"}:
+    if egress_mechanism(tier) is None:
         raise _config_refusal(
-            "sandbox_tier must enforce network=False; T0 and L0 have no egress filter",
+            f"sandbox_tier must enforce network=False, and {tier} has no egress filter; "
+            "use L2 or L3",
             field="sandbox_tier",
         )
     sandbox = LinuxSandbox(tier=tier)

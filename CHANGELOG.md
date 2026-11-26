@@ -71,7 +71,9 @@ and audited, and that this build then opened, exported and audited.
   and ignored them.
 - With the network denied, tier L1 is refused as L0 is, with RL0402 (exit 5) before any grader call, whether
   `--sandbox auto` lands on it or `--sandbox L1` names it. L1's Landlock ruleset denies TCP bind and connect and
-  nothing else, so UDP, raw and UNIX sockets stayed open while the record said the network was denied.
+  nothing else, so UDP, raw and UNIX sockets stayed open while the record said the network was denied. A
+  `--selection-config` for `compare --rung 2` whose `sandbox_tier` is L1 is refused with RL0003 (exit 4), as T0
+  and L0 were, and the Python API's `improve` refuses `require_tier="L1"` with RL0402 before the planner runs.
 - No tier contains a grader on Windows in this release. W1 is no longer offered, because the grader never ran
   inside its AppContainer, and a command that runs grader code on Windows refuses with RL0402 (exit 5) before
   the first grader call. 3.1.0 recorded W1 runs as denying the network while the grader had the network and

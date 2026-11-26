@@ -418,7 +418,7 @@ def _write_selection_stress_inputs(root: Path) -> tuple[Path, Path]:
                 },
                 "ladder": [2],
                 "bootstrap_resamples": 10,
-                "sandbox_tier": "L1",
+                "sandbox_tier": "L2",
                 "limits": {
                     "wall_s": 5,
                     "cpu_s": 5,
