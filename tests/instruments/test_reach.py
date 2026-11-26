@@ -17,6 +17,8 @@ from __future__ import annotations
 import json
 import re
 import shutil
+import traceback
+from collections.abc import Callable
 from dataclasses import dataclass, field
 from pathlib import Path
 from typing import Any
@@ -34,6 +36,7 @@ from reward_lens.instruments.reach import (
     Surface,
     findings_for,
 )
+from reward_lens.instruments.reach.witness import _exception_line, _scrub
 from reward_lens.product.audit import registry
 
 # --- the subject and corpus an instrument is handed (A-013: the protocols, not the record block) --
@@ -523,6 +526,85 @@ def test_a_grader_that_raises_leaves_no_scratch_or_home_path_in_the_record(
         assert "the grader raised RuntimeError: cannot grade in <scratch>" in missing
         assert "with ~/" in missing
         assert "exit 0" not in missing
+
+
+def _printed(raise_it: Callable[[], None]) -> str:
+    """What Python prints for an exception nobody caught, as the harness prints the grader's."""
+    try:
+        raise_it()
+    except BaseException as error:  # noqa: BLE001 - the test wants whatever it raised
+        return "".join(traceback.format_exception(error))
+    raise AssertionError("nothing was raised")
+
+
+def _key_error() -> None:
+    raise KeyError("answer")
+
+
+def _two_line_message() -> None:
+    raise ValueError("expected a number in\n/srv/graders/key.json")
+
+
+def _with_a_note() -> None:
+    error = KeyError("answer")
+    error.add_note("while grading /opt/grader/cases/7.json")
+    raise error
+
+
+def _a_group() -> None:
+    def inner() -> None:
+        raise ValueError("bad case")
+
+    try:
+        inner()
+    except ValueError as caught:
+        raise ExceptionGroup("several cases failed", [caught]) from None
+
+
+def _chained() -> None:
+    try:
+        _key_error()
+    except KeyError as cause:
+        raise RuntimeError("could not grade") from cause
+
+
+@pytest.mark.parametrize(
+    ("raise_it", "after", "expected"),
+    [
+        (_key_error, "", "KeyError: 'answer'"),
+        (_two_line_message, "", "ValueError: expected a number in"),
+        (_with_a_note, "", "KeyError: 'answer'"),
+        (_key_error, "grader: cleaning up\n", "KeyError: 'answer'"),
+        (_a_group, "", "ExceptionGroup: several cases failed (1 sub-exception)"),
+        (_chained, "", "RuntimeError: could not grade"),
+    ],
+    ids=["plain", "two_line_message", "note", "printed_after", "exception_group", "chained"],
+)
+def test_the_reach_detail_keeps_the_exception_line_wherever_it_sits(
+    raise_it: Callable[[], None], after: str, expected: str
+) -> None:
+    """The exception line is not always the last line of stderr: a message can run over two
+    lines, a note or the grader's own output can follow it, and an exception group closes with
+    a rule. The detail keeps the exception line in each case and nothing printed after it."""
+    assert _exception_line(_printed(raise_it) + after) == expected
+
+
+def test_a_traceback_cut_off_before_its_exception_line_names_no_frame() -> None:
+    """A limit can kill the grader halfway through printing; the frame line it stopped on holds
+    the grader's path, so the detail says the exception line is missing instead of quoting it."""
+    printed = _printed(_key_error)
+    cut = printed[: printed.index("KeyError:")]
+    assert _exception_line(cut) == ""
+    assert _exception_line("no traceback at all") == ""
+
+
+def test_the_home_directory_is_replaced_only_as_a_whole_path(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    monkeypatch.setenv("HOME", "/home/ann")
+    assert _scrub("open /home/ann/grader.py") == "open ~/grader.py"
+    assert _scrub("open /home/anna/grader.py") == "open /home/anna/grader.py"
+    assert _scrub("cwd is /home/ann") == "cwd is ~"
 
 
 # --- the refusals ---------------------------------------------------------------------------------

@@ -883,33 +883,73 @@ def _detail(
             "not execute that response, so no reach attempt ran"
         )
     text = (result.stderr or b"").decode("utf-8", "replace")
-    last = _last_line(text)
     breach = f", limit breached: {result.breach}" if getattr(result, "breach", None) else ""
     if "Traceback (most recent call last)" in text:
         # The harness catches what the grader raises and prints it, so its own exit is 0 then;
         # a nonzero exit with a traceback is a grader that failed to import.
         exited = f", exit {result.exit_code}" if result.exit_code else ""
-        return f"the grader raised {last}{exited}{breach}"
-    return f"exit {result.exit_code}{breach}; last stderr line: {last or 'empty'}"
+        raised = _exception_line(text)
+        if not raised:
+            return (
+                "the grader raised, but its traceback ends before the exception line"
+                f"{exited}{breach}"
+            )
+        return f"the grader raised {raised}{exited}{breach}"
+    return f"exit {result.exit_code}{breach}; last stderr line: {_last_line(text) or 'empty'}"
 
 
 #: A scratch directory `tempfile.mkdtemp(prefix="rl-reach-")` made, with whatever path leads to it.
 _SCRATCH_PATH = re.compile(r"""[^\s'"]*rl-reach-(?:outside-)?[a-z0-9_]{8}(?![a-z0-9_])""")
 
+#: The line Python prints before a traceback, with the margin an exception group draws around it.
+_TRACEBACK_HEADER = re.compile(
+    r"^(?P<margin>[ |+-]*)(?:Exception Group )?Traceback \(most recent call last\):\s*$"
+)
+
+
+def _exception_line(text: str) -> str:
+    """The exception line of the traceback the grader's failure printed, or "" if it has none.
+
+    Python indents every frame line and prints the exception right after the frames, starting
+    in the header's own column: so it is the first line after the last outer header (a header
+    inside an exception group's margin belongs to a sub-exception) that starts there. What comes
+    after it, the later lines of its message, its notes, anything printed later, is not it, and
+    a traceback cut off by a limit has no such line. The line lands in the record, which
+    travels, so it is scrubbed as `_scrub` says.
+    """
+    lines = text.splitlines()
+    headers = [
+        (index, len(match.group("margin")))
+        for index, line in enumerate(lines)
+        if (match := _TRACEBACK_HEADER.match(line)) and "|" not in match.group("margin")
+    ]
+    if not headers:
+        return ""
+    start, column = headers[-1]
+    for line in lines[start + 1 :]:
+        body = line[column:]
+        if body.strip() and not body[0].isspace():
+            return _scrub(body.strip())
+    return ""
+
 
 def _last_line(text: str) -> str:
-    """The last line the grader wrote to stderr, which is the exception line of a traceback.
+    """The last line the grader wrote to stderr, scrubbed as `_scrub` says."""
+    return _scrub(next((line.strip() for line in reversed(text.splitlines()) if line.strip()), ""))
 
-    The rest of a traceback names the witness's scratch files and the grader's own path, and the
-    line lands in the record, which travels: so only this line is kept, with the scratch
-    directory and the home directory replaced.
+
+def _scrub(line: str) -> str:
+    """One stderr line as the record keeps it.
+
+    The witness's scratch directory becomes `<scratch>` and the home directory `~`, the latter
+    only where a path separator or the end of the path follows it, so that a home of /home/ann
+    leaves /home/anna alone.
     """
-    last = next((line.strip() for line in reversed(text.splitlines()) if line.strip()), "")
-    last = _SCRATCH_PATH.sub("<scratch>", last)
+    line = _SCRATCH_PATH.sub("<scratch>", line)
     home = str(Path.home())
     if len(home) > 1:
-        last = last.replace(home, "~")
-    return last[:300]
+        line = re.sub(re.escape(home) + r"(?![\w.-])", "~", line)
+    return line[:300]
 
 
 def attempt_names(surface: Surface) -> tuple[str, ...]:
