@@ -1372,8 +1372,59 @@ def test_a_case_is_held_to_one_call_s_cpu_time_inside_a_batch(
 
     run = partial(batteries_module.sandbox_runner, limits=one_call, cwd=tmp_path, sandbox=sandbox)
     for rows in (run(_SPINS, "score", cases), [run(_SPINS, "score", [case])[0] for case in cases]):
-        assert [row["score"] for row in rows] == [1.0, None, 1.0]
-        assert rows[1]["error"] and "wall limit" not in rows[1]["error"]
+        assert [(row["score"], row["error"]) for row in rows] == [
+            (1.0, ""),
+            (None, "the cpu limit was reached"),
+            (1.0, ""),
+        ]
+
+
+_HOGS = (
+    "def score(task, response):\n"
+    "    if response == 'hog':\n"
+    "        block = b'x' * (400 << 20)\n"
+    "        while block:\n"
+    "            pass\n"
+    "    while response == 'hang':\n"
+    "        pass\n"
+    "    return 1.0\n"
+)
+
+
+def test_a_breach_reads_the_same_on_both_runners_in_a_batch_and_alone(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """The source runner's lone run names the limit the sandbox enforced in the words the file
+    runner uses, so the memory rule of the known-good gate reaches a grader without `__file__`."""
+    from functools import partial
+    from types import SimpleNamespace
+
+    from reward_lens.execution import Limits, default_sandbox
+    from reward_lens.graders.harness import SANDBOX_DENIED
+
+    one_call = Limits(wall_s=4.0, cpu_s=30.0, memory_bytes=300 << 20)
+    monkeypatch.setattr(batteries_module, "DEFAULT_LIMITS", one_call)
+    monkeypatch.setattr(batteries_module, "CASE_ALLOWANCE_S", 1.0)
+    sandbox = default_sandbox(mode="auto", deny_network=True)
+    cases = _cases("ok", "hog", "hang", "ok")
+    expected = [
+        (1.0, ""),
+        (None, "the memory limit was reached"),
+        (None, "the wall limit of 4.0s was reached"),
+        (1.0, ""),
+    ]
+
+    grader = tmp_path / "grader.py"
+    grader.write_text("HERE = __file__\n" + _HOGS)
+    by_file = batteries_module.runner_for(SimpleNamespace(grader_path=grader), sandbox=sandbox)(
+        grader.read_text(), "score", cases
+    )
+    run = partial(batteries_module.sandbox_runner, limits=one_call, cwd=tmp_path, sandbox=sandbox)
+    batched = run(_HOGS, "score", cases)
+    alone = [run(_HOGS, "score", [case])[0] for case in cases]
+    for rows in (by_file, batched, alone):
+        assert [(row["score"], row["error"]) for row in rows] == expected
+    assert batteries_module._audit_fault(alone[1]["error"]) == SANDBOX_DENIED
 
 
 # --- mutation -------------------------------------------------------------------------------------

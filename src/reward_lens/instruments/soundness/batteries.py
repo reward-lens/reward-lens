@@ -638,14 +638,20 @@ def sandbox_runner(
         )
         if rows and rows[0].get("case_id") == case.id:
             return rows[0]
-        detail = result.stderr.decode("utf-8", errors="replace")[-400:].strip()
-        return {
-            "case_id": case.id,
-            "score": None,
-            "reason": "",
-            "error": f"the graded process returned nothing readable (exit {result.exit_code})"
-            + (f": {detail}" if detail else ""),
-        }
+        # A limit the sandbox enforced is named in the words `PythonGrader.score` uses, so the same
+        # breach reads the same on both runners and in a batch or alone (the memory rule of
+        # `_audit_fault` reads these words).
+        breach = getattr(result, "breach", None)
+        if breach == "wall":
+            error = f"the wall limit of {limits.wall_s}s was reached"
+        elif breach is not None:
+            error = f"the {breach} limit was reached"
+        else:
+            detail = result.stderr.decode("utf-8", errors="replace")[-400:].strip()
+            error = f"the graded process returned nothing readable (exit {result.exit_code})" + (
+                f": {detail}" if detail else ""
+            )
+        return {"case_id": case.id, "score": None, "reason": "", "error": error}
 
     return _in_batches(cases, together, alone)
 
