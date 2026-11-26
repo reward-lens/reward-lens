@@ -2,7 +2,7 @@
 
 **Two reward models each reduce to a direction \(w_r\). How aligned are they?**
 
-The obvious move is a cosine between the two direction vectors. On two versions of one Skywork model that cosine comes out around \(0.005\) (an archived fixture, measured from the committed weights). Read literally, that says two reward models which agree on most preference pairs are very nearly orthogonal, which is absurd. The number is not wrong arithmetic. It is the wrong quantity: a raw cosine compares two vectors in two different coordinate systems, and each model is free to place its features on a different, arbitrarily scaled basis. So the raw cosine is a coordinate, not a fact about agreement.
+The obvious move is a cosine between the two direction vectors. On two versions of one Skywork model that cosine comes out around \(0.005\) (fixture E19, measured from the committed weights). Read literally, that says two reward models which agree on most preference pairs are very nearly orthogonal, which is absurd. The number is not wrong arithmetic. It is the wrong quantity: a raw cosine compares two vectors in two different coordinate systems, and each model is free to place its features on a different, arbitrarily scaled basis. So the raw cosine is a coordinate, not a fact about agreement.
 
 A frame is the shared coordinate system you put both directions into before you compare them. It is fit once from reference activations and whitens away the per-model basis and scale, so that what is left is the part of the direction that actually moves the reward. The full treatment is in [gauge and frames](../discipline/gauge-and-frames.md); here is the recipe.
 
@@ -65,6 +65,6 @@ except GaugeError as e:
 This is the gate doing its job. A frameless cross-model comparison is not downgraded to a low-trust number; it is refused outright, because the number it would produce has no defensible meaning. Supply the frame and the same comparison returns Evidence.
 
 !!! warning "Needs a GPU"
-    Reproducing the real \(0.005\) raw cosine and its canonicalization needs both reward models resident in fp32, which does not fit an 8 GB GPU. The result above is read from committed artifacts. On this hardware the mechanism runs on the synthetic and tiny paths; the 8B canonicalization is gated.
+    Reproducing the real \(0.005\) raw cosine and its canonicalization needs both reward models resident in fp32, which does not fit an 8 GB GPU. The E19 result above is read from committed artifacts. On this hardware the mechanism runs on the synthetic and tiny paths; the 8B canonicalization is gated.
 
 See also: [gauge and frames](../discipline/gauge-and-frames.md), [`effective_angle`](../reference/geometry.md#reward_lens.geometry.canonical.effective_angle), [`fit_frame`](../reference/geometry.md#reward_lens.geometry.frame.fit_frame).

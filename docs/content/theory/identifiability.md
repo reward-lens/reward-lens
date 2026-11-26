@@ -17,7 +17,7 @@ This is the reward-modeling instance of a general fact about reward learning: a 
 **Raw cross-model numbers are coordinates, not facts.** The same two reward directions read as near-orthogonal in raw coordinates and as strongly aligned once the gauge is fixed by whitening to a shared frame. Only the second number is about the models.
 ///
 
-The picture is not hypothetical. Take two versions of the same Skywork reward model and compute the raw cosine between their reward directions, and it comes out near \(0.005\) (an archived fixture, held as raw-only, meaning a number the library refuses to compare until a frame is fixed). Read literally, that says two versions of one model, built on the same base and trained on overlapping data, disagree about what they reward as completely as two random vectors would. That reading is absurd, and the absurdity is the tell: almost all of the raw difference lives in the free directions, and the raw cosine is measuring the gauge, not the model.
+The picture is not hypothetical. Take two versions of the same Skywork reward model and compute the raw cosine between their reward directions, and it comes out near \(0.005\) (fixture E19, held as raw-only, meaning a number the library refuses to compare until a frame is fixed). Read literally, that says two versions of one model, built on the same base and trained on overlapping data, disagree about what they reward as completely as two random vectors would. That reading is absurd, and the absurdity is the tell: almost all of the raw difference lives in the free directions, and the raw cosine is measuring the gauge, not the model.
 
 ## Fixing the gauge
 
@@ -42,7 +42,7 @@ print(round(ev.value.raw_cos, 4), round(ev.value.canonical_cos, 4))  # 0.0499 1.
 print(str(ev.gauge))                                                 # covariant
 ```
 
-The two directions look nearly orthogonal in raw coordinates, cosine \(0.05\), and identical once the gauge is fixed, canonical cosine \(1.0\), because the whole raw difference lived in the direction the distribution never moves along. That is the archived fixture's story reproduced in miniature, and the same operation on the real Skywork pair with a shared frame is what turns a raw \(0.005\) into an honest measurement of how aligned the two versions actually are.
+The two directions look nearly orthogonal in raw coordinates, cosine \(0.05\), and identical once the gauge is fixed, canonical cosine \(1.0\), because the whole raw difference lived in the direction the distribution never moves along. That is E19's story reproduced in miniature, and the same operation on the real Skywork pair with a shared frame is what turns a raw \(0.005\) into an honest measurement of how aligned the two versions actually are.
 
 ## Why the library raises
 
