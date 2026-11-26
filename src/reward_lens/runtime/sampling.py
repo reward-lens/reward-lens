@@ -152,7 +152,7 @@ class SamplerBridge:
             "backend": self.backend,
             "n_prompts": len(prompts),
             "engine_drift": 0.0,
-            "note": "HF self-consistency; vLLM-vs-HF drift is gated on the vllm extra.",
+            "note": "HF self-consistency; vLLM-vs-HF drift is not measured in this release.",
             "reference_scores": list(reference_scores) if reference_scores is not None else None,
         }
 

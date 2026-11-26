@@ -92,12 +92,14 @@ def test_every_extra_the_code_can_name_is_an_extra_pip_can_install():
     assert set(EXTRA_PURPOSE) == set(EXTRA_PROBE), "every extra needs a stated purpose"
 
 
-#: An install instruction: ``reward-lens[a,b]``, or a quoted name called "the ... extra". A name
-#: built at runtime (``reward-lens[{extra}]``) is not matched; the test above covers those.
+#: An install instruction: ``reward-lens[a,b]``, or a name, quoted or not, called "the ... extra".
+#: A name built at runtime (``reward-lens[{extra}]``) is not matched; the test above covers those.
 _BRACKETED = re.compile(r"reward-lens\[([A-Za-z0-9_,\s-]+)\]")
 _CALLED_AN_EXTRA = re.compile(
-    r"\b(?:the|optional)\s+[`'\"]{1,2}([a-z0-9][a-z0-9-]*)[`'\"]{1,2}\s+extra\b"
+    r"\b(?:the|optional)\s+[`'\"]{0,2}([a-z0-9][a-z0-9-]*)[`'\"]{0,2}\s+extra\b"
 )
+#: Words that stand before "extra" in prose without naming one ("the missing extra").
+_NOT_A_NAME = frozenset({"missing", "optional", "reward-lens", "smallest"})
 
 #: Mentions that quote what an earlier release said or shipped, with the reason they stay. The
 #: changelog is history as a whole and is not scanned.
@@ -123,7 +125,9 @@ def _named_extras() -> dict[tuple[str, str], list[int]]:
         relative = path.relative_to(_ROOT).as_posix()
         for number, line in enumerate(path.read_text(encoding="utf-8").splitlines(), 1):
             names = [n for m in _BRACKETED.finditer(line) for n in m.group(1).split(",")]
-            names += [m.group(1) for m in _CALLED_AN_EXTRA.finditer(line)]
+            names += [
+                m.group(1) for m in _CALLED_AN_EXTRA.finditer(line) if m.group(1) not in _NOT_A_NAME
+            ]
             for name in names:
                 found.setdefault((relative, name.strip()), []).append(number)
     return found
@@ -134,6 +138,8 @@ def test_every_extra_a_message_or_page_tells_the_user_to_install_is_declared():
 
     The integrations told users to install reward-lens[trl], [openrlhf] and [verl], the sampler
     reward-lens[vllm] and the dataset cards reward-lens[datasets]; none of them was ever declared.
+    A note in the sampler still said "the vllm extra" after those were fixed, so an unquoted name
+    counts too.
     """
     declared = set(_declared()["optional-dependencies"])
     found = _named_extras()
