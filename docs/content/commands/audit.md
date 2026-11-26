@@ -226,11 +226,14 @@ help:  run: reward-lens audit ./reward.py
        reward-lens explain RL0001
 ```
 
-The file names `reward.entry` as the module and the first callable it recognised, such as
-`reward:correctness`, which is the callable the audit runs, and lists each callable as a component
+The file names `reward.entry` as the module and the callable the audit runs, such as
+`reward:correctness`: the first function with a TRL, verifiers or Inspect signature, or else the
+only plain function, or the only one whose name holds `reward` or `score`. A class or a helper is
+never the entry; when no function stands out, the file names none, a comment lists the candidates,
+and the command printed last asks you to name one. It lists each callable as a component
 with a name, an entry and a weight of `1.0`. It takes `tasks.prompt` from a field named `prompt` or
 `question`, and `tasks.reference` from one named `answer`, `reference`, `solution` or `target`.
-With no field named for the prompt it uses the first field and says so in a comment, and with
+With no field named for the prompt it uses the first field that is not the reference and says so in a comment, and with
 none named for the reference it writes no reference. The command it prints last, `reward-lens audit .`, runs as printed. Read the
 file against the table above before the first audit: weights and the outcome check are yours to
 declare. Auditing the grader file directly, as in the first example on this page, needs no project

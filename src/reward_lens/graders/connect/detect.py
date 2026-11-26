@@ -446,7 +446,7 @@ class ProjectDetection:
     def project_file_text(self, *, displayed: str) -> str:
         """The `rewardlens.yaml` D-65 writes, and the same bytes the transcript shows indented.
 
-        `reward.entry` is the first callable recognised, which is the one the audit runs; each
+        `reward.entry` is the callable the audit runs, as `audited_entry` chooses it; each
         component's detected shape is a comment, because a component takes a name, an entry and a
         weight and nothing else. The prompt and reference fields are chosen by name, not by order.
         """
@@ -456,12 +456,12 @@ class ProjectDetection:
         labels = [f"{name}," for name in names]
         label_width = max(len(label) for label in labels)
         entry_width = max(len(e) for e in entries)
-        lines = [
-            "reward:",
-            f'  entry: "{module}:{names[0]}"      # the callable the audit runs',
-            "  kind: composite",
-            "  components:",
-        ]
+        chosen, why_none = self.audited_entry()
+        if chosen is not None:
+            entry_line = f'  entry: "{module}:{chosen}"      # the callable the audit runs'
+        else:
+            entry_line = f"  # entry: {why_none}; name the one the audit runs here"
+        lines = ["reward:", entry_line, "  kind: composite", "  components:"]
         for label, entry, detection in zip(labels, entries, self.callables):
             lines.append(
                 f"    - {{name: {label:<{label_width}} entry: {entry:<{entry_width}} weight: 1.0}}"
@@ -471,7 +471,12 @@ class ProjectDetection:
         lines.append(f"  watch: [{watch}]")
         prompt = _field(self.task_fields, _PROMPT_FIELDS)
         reference = _field(self.task_fields, _REFERENCE_FIELDS)
-        tasks = f"tasks:   {{path: {self.task_path}, prompt: {prompt or self.task_fields[0]}"
+        # Without a field named for the prompt, the first other field stands in, and never the
+        # reference: a prompt read from the reference field would hand the grader its own answers.
+        fallback = next((name for name in self.task_fields if name != reference), None)
+        shown = prompt or fallback
+        tasks = f"tasks:   {{path: {self.task_path}"
+        tasks += f", prompt: {shown}" if shown else ""
         tasks += f", reference: {reference}}}" if reference else "}"
         if not prompt:
             tasks += "      # no field is named prompt or question: name the prompt field here"
@@ -480,6 +485,38 @@ class ProjectDetection:
             "outcome: null      # declare an outcome check here; the code-reward example has one"
         )
         return "\n".join(lines) + "\n"
+
+    def audited_entry(self) -> tuple[str | None, str]:
+        """The function `reward.entry` names, or None with the reason none was chosen.
+
+        The audit loads a module-level function and refuses anything else (RL0702), so a class or
+        another callable object never qualifies. The first function, in file order, whose signature
+        is a trainer's reward convention (TRL, verifiers, Inspect) is the entry. Failing that, a
+        lone plain function is; among several, the one whose name holds "reward" or "score" when
+        exactly one does. Otherwise no entry is written: a helper must not be audited in its place.
+        """
+        functions = [
+            d
+            for d in self.callables
+            if d.shape is not Shape.UNSUPPORTED
+            and (inspect.isfunction(d.target) or inspect.iscoroutinefunction(d.target))
+        ]
+        names = [d.entry.partition(":")[2] for d in functions]
+        conventional = [
+            name
+            for name, d in zip(names, functions)
+            if d.declared in ("trl", "verifiers", "inspect")
+        ]
+        if conventional:
+            return conventional[0], ""
+        if len(names) == 1:
+            return names[0], ""
+        named = [name for name in names if "reward" in name.lower() or "score" in name.lower()]
+        if len(named) == 1:
+            return named[0], ""
+        if not names:
+            return None, f"{self.reward_file} defines no function the audit can run"
+        return None, f"several functions could be the reward ({', '.join(names)})"
 
     def write_project_file(self, *, displayed: str) -> Path:
         """Write `rewardlens.yaml` into the project root and return where it landed."""
@@ -633,7 +670,12 @@ def render_detect_transcript(project: ProjectDetection, *, displayed: str) -> st
         "  Weights default to 1.0 until you declare them. The audit reads what your run recorded",
         "  and reports any disagreement with this file as a finding.",
         "",
-        f"  Next   reward-lens audit {displayed}",
+        (
+            f"  Next   reward-lens audit {displayed}"
+            if project.audited_entry()[0] is not None
+            else f"  Next   name reward.entry in {displayed}/rewardlens.yaml, then run "
+            f"reward-lens audit {displayed}"
+        ),
     ]
     return "\n".join(lines) + "\n"
 

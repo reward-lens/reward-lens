@@ -322,6 +322,65 @@ def test_init_detect_takes_the_prompt_and_reference_by_name_not_order(tmp_path: 
 # --- the overrides, and the refusal a bad one makes ----------------------------------------------
 
 
+def _entry_line(root: Path) -> str:
+    return detect_project(root).project_file_text(displayed=".").splitlines()[1]
+
+
+def test_init_detect_never_makes_a_helper_or_a_class_the_audited_entry(tmp_path: Path) -> None:
+    """A helper above the reward function, or a class anywhere, was written as reward.entry."""
+    root = _fixture_project(tmp_path)
+    source = (root / "rewards.py").read_text()
+    helper = "def extract_answer(text):\n    return text.strip()\n\n\n"
+    first_def = source.index("def correctness_reward")
+    (root / "rewards.py").write_text(
+        source[:first_def]
+        + helper
+        + source[first_def:]
+        + "\n\nclass Settings:\n    max_len = 400\n"
+    )
+    assert _entry_line(root) == (
+        '  entry: "rewards:correctness_reward"      # the callable the audit runs'
+    )
+
+    (root / "rewards.py").write_text(
+        "class Settings:\n    max_len = 400\n\n\n"
+        "def extract_answer(text):\n    return text.strip()\n\n\n"
+        "def score(task, response):\n    return float(extract_answer(response) == task['answer'])\n"
+    )
+    assert _entry_line(root) == '  entry: "rewards:score"      # the callable the audit runs'
+
+
+def test_init_detect_writes_no_entry_when_no_single_function_is_the_reward(tmp_path: Path) -> None:
+    root = _fixture_project(tmp_path)
+    (root / "rewards.py").write_text(
+        "def normalise(text):\n    return text.strip()\n\n\n"
+        "def judge(text, gold):\n    return float(normalise(text) == gold)\n"
+    )
+    project = detect_project(root)
+    body = project.project_file_text(displayed="./my-env")
+    assert "\n  entry:" not in body
+    assert "several functions could be the reward (normalise, judge)" in body.splitlines()[1]
+    step = render_detect_transcript(project, displayed="./my-env").rstrip().splitlines()[-1]
+    assert "name reward.entry in ./my-env/rewardlens.yaml" in step
+
+
+def test_init_detect_never_reads_the_prompt_from_the_reference_field(tmp_path: Path) -> None:
+    root = _fixture_project(tmp_path)
+    rows = (root / "data" / "train.jsonl").read_text().splitlines()
+    math_style = [
+        json.dumps({"answer": row["answer"], "problem": row["prompt"], "tests": row["tests"]})
+        for row in map(json.loads, rows)
+    ]
+    (root / "data" / "train.jsonl").write_text("\n".join(math_style) + "\n")
+    tasks = next(
+        line
+        for line in detect_project(root).project_file_text(displayed=".").splitlines()
+        if line.startswith("tasks:")
+    )
+    assert "prompt: problem, reference: answer}" in tasks
+    assert "name the prompt field here" in tasks
+
+
 def test_reward_shape_overrides_detection() -> None:
     found = detect(fixture_shapes.single_fn)
     assert found.shape is Shape.SINGLE_FN

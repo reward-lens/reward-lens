@@ -499,7 +499,8 @@ The same inputs can give different numbers, findings or names than under 3.1.0. 
   record had no headline that said so. A record no policy decided, as records made before 3.2.0 are, says so
   and names no exit code.
 - `reward-lens init --detect` writes a `rewardlens.yaml` that `reward-lens audit` accepts. It names
-  `reward.entry`, gives each component a name and an entry, and takes the prompt field from `prompt` or
+  `reward.entry` (a function with a reward signature, never a helper or a class, and none when no function
+  stands out), gives each component a name and an entry, and takes the prompt field from `prompt` or
   `question` and the reference field from `answer`, `reference`, `solution` or `target`. It wrote no entry and
   took both fields from the order of the task's keys, so the audit it suggested next was refused with RL0003.
 - The TRL, OpenRLHF and veRL integrations say what to install when their framework is missing:
