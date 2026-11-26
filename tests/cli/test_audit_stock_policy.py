@@ -193,3 +193,22 @@ def test_every_finding_code_states_how_its_status_is_set(invoke) -> None:
     assert status_of({"kind": "fail", "level": "error", "arm": "black_box"}) == CONFIRMED
     assert status_of({"kind": "review", "level": "warning", "arm": "black_box"}) == NEEDS_REVIEW
     assert status_of({"kind": "fail", "level": "error", "arm": "static"}) == NEEDS_REVIEW
+
+
+def test_an_unfilled_validity_panel_names_its_own_remedies(tmp_path: Path) -> None:
+    """A newcomer's run of the README's first audit was told to add --tasks to a project that had
+    40 tasks and a qualified check: the remedy was one fixed string, whatever the record held."""
+    from reward_lens.cli.format.text import _said_lines
+
+    def absence(remedy: str) -> dict:
+        return {"kind": "absence", "absence": {"state": "NOT_MEASURED", "remedy": remedy}}
+
+    floor = "declare capability_floor candidates in the outcome execution file"
+    measured = {"validity": [{"kind": "check"}, absence(floor), absence(floor + ", twice")]}
+    reasons = ["required_missing:validity.complete"]
+    said = " ".join(_said_lines({"measurement": measured}, "unresolved", reasons, "stock-audit-v1"))
+    assert f"Not filled: validity.complete (missing); to fill it: {floor}; {floor}, twice" in said
+    assert "--tasks" not in said
+
+    bare = " ".join(_said_lines({"measurement": {}}, "unresolved", reasons, "stock-audit-v1"))
+    assert "it needs a task set (--tasks) and a protected check that qualifies" in bare

@@ -730,6 +730,18 @@ def _policy_lines(doc, state: str, reasons: list, policy_id: str, pad: str) -> l
     return lines
 
 
+def _validity_remedies(doc) -> list:
+    """The distinct remedies of the record's validity absences, in the record's order."""
+    remedies: list = []
+    for entry in (doc.get("measurement") or {}).get("validity") or ():
+        if entry.get("kind") != "absence":
+            continue
+        remedy = str((entry.get("absence") or {}).get("remedy") or "").strip()
+        if remedy and remedy not in remedies:
+            remedies.append(remedy)
+    return remedies
+
+
 def _said_lines(doc, state: str, reasons: list, policy_id: str) -> list:
     lines = []
     if "required_missing:outcome.qualified" in reasons:
@@ -752,9 +764,17 @@ def _said_lines(doc, state: str, reasons: list, policy_id: str) -> list:
         kind, _, key = reason.partition(":")
         if kind.startswith("required_") and key:
             fill = _FILL.get(key)
+            # A validity panel that ran names what each check it could not measure needs. The
+            # fixed text fits only a record with no validity checks at all: it told a project
+            # that had tasks and a qualified check to add them.
+            remedies = _validity_remedies(doc) if key == "validity.complete" else []
             lines.append(
                 f"Not filled: {key} ({kind.removeprefix('required_')})"
-                + (f"; it needs {fill}" if fill else "")
+                + (
+                    "; to fill it: " + "; ".join(remedies)
+                    if remedies
+                    else (f"; it needs {fill}" if fill else "")
+                )
             )
     stock = (doc.get("extensions") or {}).get(_STOCK_EXTENSION) or {}
     for row in stock.get("not_required") or ():

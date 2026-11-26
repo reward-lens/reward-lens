@@ -184,8 +184,11 @@ $ reward-lens audit
   This reward reads a file the graded process can write.
   ...
   Verdict   unresolved   ·   under stock-audit-v1
-            Not filled: validity.complete (missing); it needs a task set
-              (--tasks) and a protected check that qualifies
+            Not filled: validity.complete (missing); to fill it: declare
+              capability_floor candidates in the outcome execution file named
+              under `outcome.execution` in rewardlens.yaml; declare
+              capability_floor candidates in the outcome execution file, so the
+              qualified check has a known-good reply to replay
             Not required by stock-audit-v1: exploits; to measure it, run this
               audit again with --seeker local --seeker-config FILE, where FILE is
               JSON giving "mode": "local", the "model" to ask and the HTTP
