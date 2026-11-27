@@ -861,6 +861,9 @@ def _evaluate_owner_rule(
         "grader": str(grader_path),
         "checks": results,
         "artifact": str(artifact),
+        # The tier these replies were graded at: the improve record states it as its own, since
+        # a comparison it took over may have executed nothing (T0).
+        "sandbox_tier": sandbox.tier,
     }
 
 
@@ -1717,6 +1720,9 @@ def run(request: Any, *, project: Any = None, sandbox: Any = None) -> contracts.
     the executed Compare record and a policy decision, when the owner supplied a policy, is made
     by the accepted policy module before the final record is written and reopened.
     """
+    import time
+
+    started = time.monotonic()
     root = Path(request.path).resolve()
     metadata = _request_metadata(request)
     if request.require_tier is not None:
@@ -1968,6 +1974,16 @@ def run(request: Any, *, project: Any = None, sandbox: Any = None) -> contracts.
         state.write(session.state_path, payload)
         session = ImproveSession(session.state_path, payload)
     result = comparison.model_copy(deep=True)
+    # The copy carries the comparison's wall time and tier, which belong to the command that made
+    # the comparison. This record states its own run's wall time and, when it graded the owner's
+    # replies, the tier it graded them at.
+    if isinstance(owner_rule, Mapping) and owner_rule.get("sandbox_tier"):
+        result.provenance = contracts.Provenance.model_validate(
+            {**result.provenance.model_dump(), "sandbox_tier": str(owner_rule["sandbox_tier"])}
+        )
+    result.cost = contracts.Cost.model_validate(
+        {**result.cost.model_dump(), "wall_s": round(max(0.0, time.monotonic() - started), 3)}
+    )
     forecast_receipt, forecast_entry = _resolve_forecast(root, session, request, comparison)
     if forecast_entry is not None:
         result.measurement.forecast = [forecast_entry]

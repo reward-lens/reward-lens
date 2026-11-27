@@ -496,6 +496,8 @@ The same inputs can give different numbers, findings or names than under 3.1.0. 
   project already holds, and its own record says which one. It stopped with RL0620.
 - The first line of `improve`'s screen names the candidate version it qualifies. It named the version before
   the edit.
+- `improve`'s record and screen give its own wall time and, when it grades the owner's replies, the tier it
+  graded them at. Both were copied from the comparison record it builds on, which can have run no grader.
 - The HTML report's headline gives the record's decision in the words of the text screen: the state, the policy
   that decided it, the blocking findings of a rejection, what an unresolved record left unfilled, and the exit
   code. Each finding shows its status, confirmed or needs review, beside its level. The headline read BLOCKING

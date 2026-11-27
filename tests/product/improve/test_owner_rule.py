@@ -146,6 +146,32 @@ def test_owner_rule_measures_each_bound_and_decides(
     }
 
 
+def test_the_record_states_its_own_grading_tier_and_wall_time(tmp_path: Path) -> None:
+    """The record is built from the comparison's, and once carried its tier and wall time.
+
+    A newcomer's run of the README found `improve` printing the 0.034 s and tier T0 of the
+    comparison it took over, after grading 634 replies for a minute.
+    """
+    from reward_lens import api
+
+    root, candidate = _candidate(tmp_path, "sound")
+    record = _improve(root, candidate)
+    session = json.loads((root / ".reward-lens/improve/current.json").read_text())
+    comparison = api.open_record(Path(session["execution"]["comparison_assay"]))
+    evaluation = record.extensions[_EXTENSION]["owner_rule"]
+    envelopes = json.loads(Path(evaluation["artifact"]).read_text())["envelopes"]
+    graded_at = {
+        row["envelope"]["provenance"]["sandbox_tier"] for rows in envelopes.values() for row in rows
+    }
+
+    assert graded_at == {evaluation["sandbox_tier"]} == {record.provenance.sandbox_tier}
+    assert comparison.provenance.sandbox_tier == "T0" != record.provenance.sandbox_tier
+    assert record.cost.wall_s > comparison.cost.wall_s
+    reopened = api.open_record(root / "assays" / "improve-owner.assay.json")
+    assert reopened.provenance.sandbox_tier == record.provenance.sandbox_tier
+    assert reopened.cost.wall_s == record.cost.wall_s
+
+
 def test_one_rule_carries_one_policy_digest_across_projects_and_edits(tmp_path: Path) -> None:
     digests = set()
     for grader in ("sound", "pays_all"):
