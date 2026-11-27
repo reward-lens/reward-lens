@@ -665,10 +665,7 @@ class BaseObservable:
             for name in (a.name for a in Access if a & access and a.name):
                 parts.append(f"{component.name.lower()} at {name}")
         joined = "; ".join(parts) or "more access"
-        return (
-            f"supply {joined}. If you cannot, ask for the same quantity at a lower rung: "
-            f"`reward-lens capabilities` prints which rungs your access reaches and what each costs."
-        )
+        return f"supply {joined}. If you cannot, ask for the same quantity at a lower rung."
 
     def estimate(self, ctx: Context) -> Reading:
         """Evidence or Refusal. Never a bare float, never a silent degradation.
@@ -728,10 +725,7 @@ class BaseObservable:
                 f"a network, declare Capability.NONE instead and read its subject through the "
                 f"access matrix, because a program has no activations to offer."
             )
-        return (
-            f"Supply a signal offering {names}, or ask for the same quantity at a lower rung: "
-            f"`reward-lens capabilities` prints which rungs your access reaches and what each costs."
-        )
+        return f"Supply a signal offering {names}, or ask for the same quantity at a lower rung."
 
 
 @dataclass(frozen=True)

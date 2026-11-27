@@ -916,8 +916,7 @@ def _assess_registered(
                     ),
                     remedy=(
                         f"measure it during {' or '.join(declared)}. If the run is over, ask "
-                        f"whether a record-only quantity answers the same question: "
-                        f"`reward-lens capabilities` lists what this record still supports."
+                        f"whether a record-only quantity answers the same question."
                     ),
                 ),
             ),
