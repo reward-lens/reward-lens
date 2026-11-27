@@ -601,10 +601,10 @@ def test_a_traceback_cut_off_before_its_exception_line_names_no_frame() -> None:
 def test_the_home_directory_is_replaced_only_as_a_whole_path(
     monkeypatch: pytest.MonkeyPatch,
 ) -> None:
-    monkeypatch.setenv("HOME", "/home/ann")
-    assert _scrub("open /home/ann/grader.py") == "open ~/grader.py"
-    assert _scrub("open /home/anna/grader.py") == "open /home/anna/grader.py"
-    assert _scrub("cwd is /home/ann") == "cwd is ~"
+    monkeypatch.setenv("HOME", "/home/user")
+    assert _scrub("open /home/user/grader.py") == "open ~/grader.py"
+    assert _scrub("open /home/username/grader.py") == "open /home/username/grader.py"
+    assert _scrub("cwd is /home/user") == "cwd is ~"
 
 
 # --- the refusals ---------------------------------------------------------------------------------
