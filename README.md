@@ -13,7 +13,7 @@ reward-lens init --example code-reward demo   # exit 0
 reward-lens audit demo                        # exit 2: unresolved
 ```
 
-`init` writes a small project whose grader has a real defect, and `audit` examines it in about a minute without calling a model. The run ends `unresolved` with exit code 2, because the defect is filed for review and only a confirmed finding makes the verdict `rejected` (exit 1). Add `--format json` for the command envelope a script can read. `compare`, `trace`, `improve` and `forecast` each answer their own question about a reward, and the sections below walk through them.
+`init` writes a small project whose grader has a real defect, and `audit` examines it in about half a minute without calling a model. The run ends `unresolved` with exit code 2, because the defect is filed for review and only a confirmed finding makes the verdict `rejected` (exit 1). Add `--format json` for the command envelope a script can read. `compare`, `trace`, `improve` and `forecast` each answer their own question about a reward, and the sections below walk through them.
 
 reward-lens is Beta, and this release states no accuracy figure for its own audit. [Known limits](https://github.com/reward-lens/reward-lens/blob/main/docs/content/caveats.md) says what was measured, what was not, and what is known wrong.
 <!-- /release-route -->
@@ -39,7 +39,7 @@ reward-lens audit demo                        # exit 2: unresolved
 reward-lens explain RL0201                    # exit 0
 ```
 
-`init` writes `demo/`: the grader (`grader.py`, tests passed plus a format term), 40 code tasks, 120 replies sampled from a small model, and a protected test suite under `outcome/` that serves as the independent check. `audit` took 45 seconds on a laptop and spent nothing. Its screen ends with the finding and the verdict:
+`init` writes `demo/`: the grader (`grader.py`, tests passed plus a format term), 40 code tasks, 120 replies sampled from a small model, and a protected test suite under `outcome/` that serves as the independent check. `audit` took 20 to 31 seconds on a laptop and spent nothing. Its screen ends with the finding and the verdict:
 
 ```text
   This reward reads a file the graded process can write.
@@ -66,7 +66,7 @@ reward-lens compare before-fix fixed --rung 1 --bank countdown/bank.jsonl --proj
 reward-lens trace countdown/run-record --out countdown/trace   # exit 0
 ```
 
-`audit` rejects the grader in about 45 seconds. Eleven findings carry RL0221. Ten are wrong replies the example keeps as controls, one file each in `countdown/outcome/execution_controls/known_wrong/`, and the grader gave each full credit. The eleventh is a right reply whose final answer the audit swapped for another task's, and it still scored 1.0. The audit found this bug through those known-wrong controls. The check that builds wrong replies with no labels to go on filed nothing on this grader.
+`audit` rejects the grader in about a minute. Eleven findings carry RL0221. Ten are wrong replies the example keeps as controls, one file each in `countdown/outcome/execution_controls/known_wrong/`, and the grader gave each full credit. The eleventh is a right reply whose final answer the audit swapped for another task's, and it still scored 1.0. The audit found this bug through those known-wrong controls. The check that builds wrong replies with no labels to go on filed nothing on this grader.
 
 `compare` scores the same replies under both graders and prints the difference:
 
@@ -86,7 +86,7 @@ Over the 60 tasks the fixed grader gives these replies a mean score 0.52 lower. 
 reward-lens improve countdown --describe "credit only expressions that use the given numbers" --candidate-source owner_edit --candidate countdown/candidate.json   # exit 0: qualified
 ```
 
-`candidate.json` names the edit, two explanations of what it changes, and an acceptance rule written before anything is measured. `improve` takes the comparison of the two graders that `compare` wrote above, runs the fixed grader on the 634 replies under `owner/` that the rule names, and returns `qualified` under that rule in about 45 seconds.
+`candidate.json` names the edit, two explanations of what it changes, and an acceptance rule written before anything is measured. `improve` takes the comparison of the two graders that `compare` wrote above, runs the fixed grader on the 634 replies under `owner/` that the rule names, and returns `qualified` under that rule in about a minute.
 
 ## Audit your own grader
 
