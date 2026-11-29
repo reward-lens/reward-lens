@@ -1,8 +1,8 @@
 # Repository guidance
 
 Use `reward-lens` in prose and commands, `reward_lens` for Python imports, and
-`REWARD_LENS_*` for environment variables. The published 3.1.0 tag points to
-`2775965d641ca48cf2745bf9c41e6b5659562306`; continue development on the 3.x line and check current tags and
+`REWARD_LENS_*` for environment variables. The published 3.2.0 tag points to
+`f4f51f9009937ca1de90dbb1c9b07bc85b7ec81c`; continue development on the 3.x line and check current tags and
 PyPI metadata before changing version declarations. Preserve public symbols,
 serialized keys, `rewardlens.yaml`, and existing record identities.
 

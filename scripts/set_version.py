@@ -114,8 +114,6 @@ KEEP: dict[str, dict[str, str]] = {
         "reproducibility/c1-reward-lens-snapshot/README.md": "a historical snapshot",
         "docs/migration-2.0-to-3.0.md": "migration notes about that release",
         "docs/identity-and-versioning.md": "release history, rewritten when a release is cut",
-        "AGENTS.md": "names the last published tag, updated after publication",
-        "TEST_STATUS.md": "names the last published release, updated after publication",
         "src/reward_lens/core/provenance.py": "a comment about that release",
         "src/reward_lens/instruments/soundness/mutation.py": "a comment about that release",
         "src/reward_lens/sae.py": "a comment about that release",

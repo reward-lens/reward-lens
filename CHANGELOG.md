@@ -1,6 +1,6 @@
 # Changelog
 
-## [3.2.0] - unreleased
+## [3.2.0] - 2026-11-29
 
 reward-lens is Beta. A 3.x minor release can change results and interfaces, and this one changes both. Every
 such change is listed under "Breaking changes" or "Changed results" below.
