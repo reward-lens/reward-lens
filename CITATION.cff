@@ -1,0 +1,19 @@
+cff-version: 1.2.0
+message: "If reward-lens contributes to published work, please cite the version you ran."
+type: software
+title: reward-lens
+abstract: "Audit a reward system, trace what it teaches, and write the result down as a record anyone can check"
+authors:
+  - family-names: Nadaf
+    given-names: Mohammed Suhail B
+version: 3.2.0
+date-released: "2026-11-29"
+license: MIT
+repository-code: "https://github.com/reward-lens/reward-lens"
+url: "https://reward-lens.github.io"
+keywords:
+  - reward hacking
+  - reward model
+  - evaluation
+  - reinforcement learning
+  - alignment

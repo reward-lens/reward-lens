@@ -94,6 +94,7 @@ PIN_PLACES: tuple[Place, ...] = (
     Place("docs/content/getting-started/index.md", "{version}", 1),
     Place("docs/content/getting-started/install.md", "{version}", 3),
     Place("docs/compatibility.md", "{version}", 8),
+    Place("CITATION.cff", "version: {version}", 1),
 )
 
 #: Earlier versions that stay where they are, by literal. A path that ends in "/" covers a
