@@ -25,7 +25,7 @@ OPEN_MARKER = "<!-- release-route -->"
 CLOSE_MARKER = "<!-- /release-route -->"
 
 #: The section's own heading.
-HEADING = f"## {VERSION}: audit a reward"
+HEADING = "## Start here: audit a reward"
 
 #: Markers included. A route a stranger reads before deciding whether to install is worth about a
 #: screen; past that it is documentation, and documentation lives further down the same file.
