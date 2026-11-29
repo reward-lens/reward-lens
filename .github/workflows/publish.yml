@@ -45,8 +45,8 @@ jobs:
       PUBLISHER_CI_RUN_ID: ${{ inputs.publisher_ci_run_id }}
       PUBLISH: ${{ inputs.publish }}
       GH_TOKEN: ${{ github.token }}
-      PUBLISHER_IMAGE_TAG: ghcr.io/pypa/gh-action-pypi-publish:dc37677b2e1c63e2034f94d8a5b11f265b73ba33
-      PUBLISHER_IMAGE_DIGEST: ghcr.io/pypa/gh-action-pypi-publish@sha256:a68d05519f6d7e47372aeaddab80b851b69afa89be179ec41775c72c4e3ab2d5
+      PUBLISHER_IMAGE_TAG: ghcr.io/pypa/gh-action-pypi-publish:7245906fb61fa33a13554f9d5fb856fe61758086
+      PUBLISHER_IMAGE_DIGEST: ghcr.io/pypa/gh-action-pypi-publish@sha256:411241df99067c98b6d08fd8e26d14e86740a22460599c2af571e6dc26e27ffc
     steps:
       - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683 # v4.2.2
         with:
@@ -213,8 +213,8 @@ jobs:
     env:
       RELEASE_SHA: ${{ inputs.release_sha }}
       MANIFEST_SHA256: ${{ needs.validate.outputs.manifest_sha256 }}
-      PUBLISHER_IMAGE_TAG: ghcr.io/pypa/gh-action-pypi-publish:dc37677b2e1c63e2034f94d8a5b11f265b73ba33
-      PUBLISHER_IMAGE_DIGEST: ghcr.io/pypa/gh-action-pypi-publish@sha256:a68d05519f6d7e47372aeaddab80b851b69afa89be179ec41775c72c4e3ab2d5
+      PUBLISHER_IMAGE_TAG: ghcr.io/pypa/gh-action-pypi-publish:7245906fb61fa33a13554f9d5fb856fe61758086
+      PUBLISHER_IMAGE_DIGEST: ghcr.io/pypa/gh-action-pypi-publish@sha256:411241df99067c98b6d08fd8e26d14e86740a22460599c2af571e6dc26e27ffc
     steps:
       - uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093 # v4.3.0
         with:
@@ -267,7 +267,7 @@ jobs:
             --entrypoint python "$PUBLISHER_IMAGE_DIGEST" -m twine check \
             /artifacts/reward_lens-3.2.0-py3-none-any.whl /artifacts/reward_lens-3.2.0.tar.gz
       - name: Publish only those two checked bytes through Trusted Publishing
-        uses: pypa/gh-action-pypi-publish@dc37677b2e1c63e2034f94d8a5b11f265b73ba33 # v1.14.2, core metadata 2.5
+        uses: pypa/gh-action-pypi-publish@7245906fb61fa33a13554f9d5fb856fe61758086 # v1.14.3, core metadata 2.5
         with:
           packages-dir: dist/
           verify-metadata: true

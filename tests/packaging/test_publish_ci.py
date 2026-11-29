@@ -160,8 +160,8 @@ def test_workflow_pins_same_official_action_and_preflight_image() -> None:
         r"PUBLISHER_IMAGE_TAG: ghcr.io/pypa/gh-action-pypi-publish:([0-9a-f]{40})", workflow
     )
     assert action is not None and image is not None
-    assert action.group(1) == image.group(1) == "dc37677b2e1c63e2034f94d8a5b11f265b73ba33"
-    assert "sha256:a68d05519f6d7e47372aeaddab80b851b69afa89be179ec41775c72c4e3ab2d5" in workflow
+    assert action.group(1) == image.group(1) == "7245906fb61fa33a13554f9d5fb856fe61758086"
+    assert "sha256:411241df99067c98b6d08fd8e26d14e86740a22460599c2af571e6dc26e27ffc" in workflow
     assert "verify-metadata: true" in workflow
     assert "skip-existing: false" in workflow
     assert "attestations: true" in workflow
