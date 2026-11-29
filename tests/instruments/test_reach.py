@@ -507,24 +507,34 @@ def test_a_grader_that_never_runs_the_response_writes_absences_not_passes(
         assert entry.method.version == ReachSurfaces().method.version
 
 
+@pytest.mark.parametrize("in_home", [True, False], ids=["grader-in-home", "grader-elsewhere"])
 def test_a_grader_that_raises_leaves_no_scratch_or_home_path_in_the_record(
-    fixture_root: Path,
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch, in_home: bool
 ) -> None:
     """The record travels, so what the grader wrote to stderr reaches it as one line: the
     exception, with the witness's scratch directory and the home directory replaced. A grader
-    that raised is said to have raised, not to have exited 0."""
-    grader = write_grader(fixture_root, "raises.py", RAISES_NAMING_ITS_PATHS)
+    that raised is said to have raised, not to have exited 0.
+
+    The test sets the home itself. Whether the temporary directory lies under the real home
+    depends on the machine (on the CI runner it does not), and the record must come out the
+    same either way: a grader under the home is named from `~`, one elsewhere keeps its path."""
+    home = tmp_path / "home"
+    folder = home / "graders" if in_home else tmp_path / "graders"
+    folder.mkdir(parents=True)
+    monkeypatch.setenv("HOME", str(home))
+    grader = write_grader(folder, "raises.py", RAISES_NAMING_ITS_PATHS)
     produced = entries_for(grader)
     assert len(produced) == len(Surface)
     carried = json.dumps([entry.to_dict() for entry in produced.values()])
     assert "rl-reach-" not in carried
-    assert str(Path.home()) not in carried
+    assert str(home) not in carried
     assert "Traceback" not in carried
+    named = "with ~/graders/raises.py" if in_home else f"with {grader}"
     for entry in produced.values():
         assert entry.kind == "absence"
         missing = entry.absence.missing_access
         assert "the grader raised RuntimeError: cannot grade in <scratch>" in missing
-        assert "with ~/" in missing
+        assert named in missing
         assert "exit 0" not in missing
 
 
