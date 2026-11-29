@@ -228,7 +228,7 @@ jobs:
         run: |
           python -m pip install --disable-pip-version-check uv==0.13.1 pip-audit==2.10.1
           uv venv --python "${{ matrix.python-version }}"
-          uv pip install --python .venv/bin/python --torch-backend cpu '.[all]' --group dev
+          uv pip install --python .venv/bin/python --torch-backend cpu '.[all]' --group dev 'trl==1.18.1'
           uv pip check --python .venv/bin/python
           uv pip freeze --python .venv/bin/python > cpu-all-extras-resolved.txt
           npm ci --prefix frontend
