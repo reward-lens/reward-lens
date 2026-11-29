@@ -32,7 +32,8 @@ concurrency:
 jobs:
   validate:
     if: github.ref == 'refs/heads/main' && github.repository == 'reward-lens/reward-lens'
-    runs-on: ubuntu-latest
+    runs-on: ubuntu-24.04
+    timeout-minutes: 20
     permissions:
       contents: read
       actions: read
@@ -186,7 +187,8 @@ jobs:
   preflight:
     needs: validate
     if: inputs.publish == false
-    runs-on: ubuntu-latest
+    runs-on: ubuntu-24.04
+    timeout-minutes: 20
     environment: pypi
     permissions:
       contents: read
@@ -202,7 +204,8 @@ jobs:
   upload:
     needs: validate
     if: inputs.publish == true
-    runs-on: ubuntu-latest
+    runs-on: ubuntu-24.04
+    timeout-minutes: 20
     environment:
       name: pypi
       url: https://pypi.org/project/reward-lens/3.2.0/
