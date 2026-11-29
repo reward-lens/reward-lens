@@ -2,14 +2,17 @@
 
 A version is ready to publish only after source discovery and review, privacy
 and dependency checks, the declared release matrix, package installation, and
-the required pull-request and main checks pass for its exact source.
+the required pull-request or local checks and the main checks pass for its
+exact source.
 
 1. Prepare a focused release branch from current `origin/main`. Synchronize
    package/runtime/frontend metadata and lockfiles. Keep the changelog marked
    unreleased until publication succeeds. Review every outgoing commit and
    close required source and fixture dependencies.
-2. Merge the reviewed pull request after current-head CI succeeds. Verify the
-   resulting main SHA and the successful main-push `ci.yml` run. Record its tree,
+2. Land the reviewed commits on `main`: merge the reviewed pull request after
+   current-head CI succeeds, or push them as a fast-forward after the same checks
+   passed locally. Either way the main-push `ci.yml` run is the gate. Verify the
+   resulting main SHA and the success of that run. Record its tree,
    run ID, immutable `release-dist-3.2.0` artifact, filenames, and SHA-256 hashes.
 3. Check GitHub tags/releases and PyPI again. An existing version with different
    source or artifact bytes blocks publication. Never overwrite or move it.
@@ -49,8 +52,9 @@ production-environment approvals. Missing permissions are blockers.
 
 The release artifact and the workflow that publishes it may have different main
 commits. The frozen release SHA, original release CI run, tag, and artifact
-hashes remain fixed. A later publisher workflow repair goes through its own
-reviewed pull request and complete main CI run. Dispatch the repaired workflow
+hashes remain fixed. A later publisher workflow repair lands on `main` the
+same way, through a reviewed pull request or a fast-forward push after the same
+checks, and gets its own complete main CI run. Dispatch the repaired workflow
 twice from that current main commit: first with `publish=false` for protected
 OIDC preflight, then with `publish=true` after checking PyPI is still absent.
 Supply both original release CI and current publisher-controller CI run IDs on
