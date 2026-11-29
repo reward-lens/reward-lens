@@ -6,6 +6,8 @@ The new import commits use a reconstructed schedule strictly after 2026-08-08T04
 
 For N import commits, lower-bound epoch S and import-end epoch E, commit i receives S + floor(i * (E - S) / N). Both author and committer dates use that timestamp. Real export, test and publication events retain their actual timestamps.
 
+The commits that separate this release from the one before it were assembled from development branches and reviewed before publication. Their dates were assigned across the weeks that work took, in commit order. Like the dates of the earlier import history, they are not evidence of when a feature, a result or a registration existed.
+
 The principal source revision is 76410d1331625a14334ed7de24a62f2f3afb159f plus captured working-tree identity changes. Existing public product history is retained unchanged. Internal Git ancestry is not imported. Scientific row identifiers and genuine historical evidence retain their original meaning; internal protocol freezing is separate from public preregistration.
 
 The accompanying provenance records identify selected sources and transformations. The public record covers the exported subset and does not claim to contain private operational history, large external datasets, or completed GPU experiments.
