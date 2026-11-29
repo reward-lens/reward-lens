@@ -105,6 +105,8 @@ jobs:
               # Need the validated public inputs that ci.yml's public-inputs job builds.
               "tests/bank",
               "tests/examples/test_e1.py",
+              # One of its tests rebuilds the E1 assay from those inputs.
+              "tests/standard/test_record_standard.py",
           ]
 
           def left_out(name):
