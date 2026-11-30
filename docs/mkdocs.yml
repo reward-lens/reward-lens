@@ -31,10 +31,14 @@ theme:
   font:
     text: Inter
     code: JetBrains Mono
+  # The reward-lens mark. The header is black in both schemes, so it takes the
+  # dark-background variant; the favicon follows the reader's colour scheme.
+  # Source and construction: reward-lens.github.io, design/brand/.
+  logo: assets/brand/mark-dark.svg
+  favicon: assets/brand/favicon.svg
   icon:
     repo: fontawesome/brands/github
     edit: material/pencil
-    logo: material/circle-double
   features:
     - navigation.tabs
     - navigation.sections
