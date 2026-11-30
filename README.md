@@ -1,4 +1,9 @@
-# reward-lens
+<h1>
+  <picture>
+    <source media="(prefers-color-scheme: dark)" srcset="https://raw.githubusercontent.com/reward-lens/reward-lens/main/.github/assets/logo-dark.svg">
+    <img alt="reward-lens" src="https://raw.githubusercontent.com/reward-lens/reward-lens/main/.github/assets/logo-light.svg" width="340">
+  </picture>
+</h1>
 
 A model trained on a reward learns whatever the reward pays for. If a grader gives full marks to a wrong answer, training finds that answer, and the score climbs while the task stays undone. The reward is the only description of the task a training loop ever reads, so checking the reward is checking what will be learned.
 
