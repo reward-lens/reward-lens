@@ -11,6 +11,7 @@ import json
 import os
 import re
 import subprocess
+import sys
 import venv
 from pathlib import Path
 
@@ -35,25 +36,47 @@ def _ci_step(action: dict) -> dict:
     return next(step for step in steps if step.get("id") == "audit")
 
 
+def _uv(*arguments: str) -> str:
+    completed = subprocess.run(["uv", *arguments], text=True, capture_output=True)
+    assert completed.returncode == 0, (
+        f"uv {' '.join(arguments)} exited {completed.returncode}\n{completed.stderr}"
+    )
+    return completed.stdout
+
+
 def _wheel_cli(tmp_path: Path) -> tuple[Path, Path]:
-    """Build and install this checkout without resolving from the network."""
+    """Build and install this checkout without resolving from the network.
+
+    An offline resolve can only use distributions already in the uv cache. Left free, it picks
+    the newest version the cached index lists, which can be newer than the one the test
+    environment installed when another dependency caps it, and that wheel was never downloaded.
+    Pinning the fresh environment to the versions installed here keeps every request cached.
+    """
     wheelhouse = tmp_path / "wheelhouse"
     wheelhouse.mkdir()
-    subprocess.run(
-        ["uv", "build", "--wheel", "--offline", "--out-dir", str(wheelhouse), str(ROOT)],
-        check=True,
-        text=True,
-        capture_output=True,
-    )
+    _uv("build", "--wheel", "--offline", "--out-dir", str(wheelhouse), str(ROOT))
     wheel = next(wheelhouse.glob("reward_lens-*.whl"))
+    pins = [
+        line
+        for line in _uv("pip", "freeze", "--python", sys.executable).splitlines()
+        if "==" in line
+        and not line.startswith("-")
+        and not line.lower().replace("_", "-").startswith("reward-lens")
+    ]
+    constraints = tmp_path / "constraints.txt"
+    constraints.write_text("\n".join(pins) + "\n", encoding="utf-8")
     environment = tmp_path / "installed"
     venv.EnvBuilder(with_pip=True).create(environment)
     python = environment / "bin" / "python"
-    subprocess.run(
-        ["uv", "pip", "install", "--offline", "--python", str(python), str(wheel)],
-        check=True,
-        text=True,
-        capture_output=True,
+    _uv(
+        "pip",
+        "install",
+        "--offline",
+        "--python",
+        str(python),
+        "--constraint",
+        str(constraints),
+        str(wheel),
     )
     return python, environment / "bin" / "reward-lens"
 

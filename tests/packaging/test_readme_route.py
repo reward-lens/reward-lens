@@ -82,7 +82,8 @@ def test_section_is_the_first_section() -> None:
     start, _ = section_bounds(lines)
     earlier = [line for line in lines[:start] if line.startswith("## ")]
     assert not earlier, f"sections precede the route: {earlier}"
-    titles = [i for i, line in enumerate(lines) if line.startswith("# ")]
+    # The title is either a Markdown heading or the HTML <h1> that carries the logo.
+    titles = [i for i, line in enumerate(lines) if line.startswith(("# ", "<h1"))]
     assert titles, "README.md has no title"
     assert titles[0] < start, "the route sits above the title"
 
