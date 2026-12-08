@@ -9,6 +9,7 @@ import sys
 from pathlib import Path
 
 from reward_lens import contracts
+from reward_lens.product.trace import entries as trace_entries_module
 from reward_lens.product.trace import open_trace
 from reward_lens.product.trace.answer import (
     Answer,
@@ -407,7 +408,10 @@ def test_answer_materializes_trace_entries_once_for_digest_bound_unresolved_refs
     assert all(reference.resolve(result.entries) for reference in result.remediation_evidence)
 
 
-def test_digest_bound_entry_round_trips_a_reproduced_evaluator_mismatch() -> None:
+def test_digest_bound_entry_round_trips_a_reproduced_evaluator_mismatch(monkeypatch) -> None:
+    # Trace entries stamp their provenance to the second, and this test materializes them more
+    # than once, so a second boundary between calls would change the digests it compares.
+    monkeypatch.setattr(trace_entries_module, "_now", lambda: "2026-01-01T00:00:00Z")
     record = _record(_rows12(), outcome=FALLING12)
     support = (
         _qualified_outcome(record.subject_ref),
