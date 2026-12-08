@@ -8,3 +8,15 @@ updates:
       github-actions:
         patterns:
           - "*"
+  # CI installs the exact versions in uv.lock, so new upstream releases reach CI only through
+  # this pull request, where they are tested before main sees them. lockfile-only leaves the
+  # floors in pyproject.toml alone, because those are what users' installs resolve against.
+  - package-ecosystem: "uv"
+    directory: "/"
+    schedule:
+      interval: "weekly"
+    versioning-strategy: "lockfile-only"
+    groups:
+      python-dependencies:
+        patterns:
+          - "*"

@@ -289,7 +289,9 @@ def test_cli_sigint_keeps_a_sealed_partial_and_the_printed_resume_completes(
     )
     run_dir = _wait_for_partial(process, state_home, "validity.static")
     process.send_signal(signal.SIGINT)
-    stdout, stderr = process.communicate(timeout=20)
+    # Watchdog, not a latency SLA: the interrupt waits for the in-flight grader call (5 s each,
+    # under bwrap) to reach a durable boundary, and 20 s ran out on a loaded CI runner.
+    stdout, stderr = process.communicate(timeout=60)
     assert process.returncode == 130, f"stdout:\n{stdout}\nstderr:\n{stderr}"
     assert "RL0130" in stderr
     assert stderr.rstrip().splitlines()[-1] == _resume_line(run_dir)

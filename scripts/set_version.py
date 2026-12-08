@@ -103,7 +103,6 @@ KEEP: dict[str, dict[str, str]] = {
     "3.1.0": {
         "CHANGELOG.md": "the changelog's own history",
         "docs/content/caveats.md": "the known-limits page cites 3.1.0 on purpose",
-        "uv.lock": "third-party packages that sit at this version",
         "schema/assay/1.0/fixtures/": "schema fixtures with frozen digests",
         "fleet/gates/fixtures/controls/g39/positive/sdk.assay.json": "a frozen control record",
         "fleet/golden/wave-1/doctor.txt": "a golden rendered from a fixed install description",
@@ -222,11 +221,19 @@ def earlier_versions() -> list[str]:
     return [literal for literal in KEEP if literal not in current]
 
 
+#: Files left out of the earlier-version scan. uv.lock pins third-party packages, whose versions
+#: can match a reward-lens release by coincidence and change with every lock update; its own
+#: reward-lens entry is checked by uv_lock_problem instead.
+UNSCANNED = frozenset({"uv.lock"})
+
+
 def stray_earlier_versions() -> list[str]:
     """Earlier versions outside KEEP, in the plain spelling and with escaped dots."""
     found = []
     literals = earlier_versions()
     for name in tracked_files():
+        if name in UNSCANNED:
+            continue
         path = ROOT / name
         try:
             text = path.read_text(encoding="utf-8")

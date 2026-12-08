@@ -37,13 +37,14 @@ jobs:
         run: |
           set -euo pipefail
           # A pull request runs the heavy jobs only with the full-ci label or when it touches the
-          # sandbox, the execution package, a release script, release/ or the workflows. Every
+          # sandbox, the execution package, a release script, release/, the workflows, or the
+          # dependency set (uv.lock, pyproject.toml), so a lock update is tested in full before merge. Every
           # other event (push to main, the nightly run, a manual dispatch) runs everything.
           full=true
           if [[ "$GITHUB_EVENT_NAME" == pull_request && "$FULL_CI_LABEL" != true ]]; then
             [[ "$PR_BASE" =~ ^[0-9a-f]{40}$ ]]
             changed="$(git diff --name-only "$PR_BASE" HEAD)"
-            pattern='^(src/reward_lens/execution/|src/reward_lens/verifier/sandboxed\.py$|src/reward_lens/product/compare/execution\.py$|src/reward_lens/outcome/project_execution\.py$|scripts/(release_preflight|verify_publish_ci|set_version|run_release_matrix|verify_release_[a-z_]+|check_release_secrets|verify_public_inputs|preflight_pypi_oidc)\.py$|release/|\.github/(workflows|actions)/)'
+            pattern='^(uv\.lock$|pyproject\.toml$|src/reward_lens/execution/|src/reward_lens/verifier/sandboxed\.py$|src/reward_lens/product/compare/execution\.py$|src/reward_lens/outcome/project_execution\.py$|scripts/(release_preflight|verify_publish_ci|set_version|run_release_matrix|verify_release_[a-z_]+|check_release_secrets|verify_public_inputs|preflight_pypi_oidc)\.py$|release/|\.github/(workflows|actions)/)'
             if ! grep -qE "$pattern" <<< "$changed"; then
               full=false
             fi
@@ -199,7 +200,11 @@ jobs:
         run: |
           python -m pip install --disable-pip-version-check uv==0.13.1
           uv venv --python "${{ matrix.python-version }}"
-          uv pip install --python .venv/bin/python --torch-backend cpu . --group dev
+          # uv.lock fixes every version, so a new upstream release cannot change CI until the lock is
+          # updated in a pull request. trl is left out because the compatibility jobs pin their own.
+          uv export --frozen --all-extras --group dev --no-hashes --no-annotate --no-header --no-emit-project --output-file "$RUNNER_TEMP/locked.txt"
+          sed -i '/^trl==/d' "$RUNNER_TEMP/locked.txt"
+          uv pip install --python .venv/bin/python --torch-backend cpu --constraint "$RUNNER_TEMP/locked.txt" . --group dev
           uv pip check --python .venv/bin/python
           uv pip freeze --python .venv/bin/python > cpu-dev-resolved.txt
           npm ci --prefix frontend
@@ -259,7 +264,11 @@ jobs:
         run: |
           python -m pip install --disable-pip-version-check uv==0.13.1 pip-audit==2.10.1
           uv venv --python "${{ matrix.python-version }}"
-          uv pip install --python .venv/bin/python --torch-backend cpu '.[all]' --group dev 'trl==1.18.1'
+          # uv.lock fixes every version, so a new upstream release cannot change CI until the lock is
+          # updated in a pull request. trl is left out because the compatibility jobs pin their own.
+          uv export --frozen --all-extras --group dev --no-hashes --no-annotate --no-header --no-emit-project --output-file "$RUNNER_TEMP/locked.txt"
+          sed -i '/^trl==/d' "$RUNNER_TEMP/locked.txt"
+          uv pip install --python .venv/bin/python --torch-backend cpu --constraint "$RUNNER_TEMP/locked.txt" '.[all]' --group dev 'trl==1.18.1'
           uv pip check --python .venv/bin/python
           uv pip freeze --python .venv/bin/python > cpu-all-extras-resolved.txt
           npm ci --prefix frontend
@@ -308,7 +317,11 @@ jobs:
         run: |
           python -m pip install --disable-pip-version-check uv==0.13.1
           uv venv --python 3.11
-          uv pip install --python .venv/bin/python --torch-backend cpu '.[all]' --group dev 'trl==1.10.0'
+          # uv.lock fixes every version, so a new upstream release cannot change CI until the lock is
+          # updated in a pull request. trl is left out because the compatibility jobs pin their own.
+          uv export --frozen --all-extras --group dev --no-hashes --no-annotate --no-header --no-emit-project --output-file "$RUNNER_TEMP/locked.txt"
+          sed -i '/^trl==/d' "$RUNNER_TEMP/locked.txt"
+          uv pip install --python .venv/bin/python --torch-backend cpu --constraint "$RUNNER_TEMP/locked.txt" '.[all]' --group dev 'trl==1.10.0'
           uv pip check --python .venv/bin/python
           uv pip freeze --python .venv/bin/python > trl-110-resolved.txt
       - name: Run TRL 1.10.0 conformance profile
@@ -330,7 +343,11 @@ jobs:
         run: |
           python -m pip install --disable-pip-version-check uv==0.13.1
           uv venv --python 3.11
-          uv pip install --python .venv/bin/python --torch-backend cpu '.[all]' --group dev 'trl==1.13.0'
+          # uv.lock fixes every version, so a new upstream release cannot change CI until the lock is
+          # updated in a pull request. trl is left out because the compatibility jobs pin their own.
+          uv export --frozen --all-extras --group dev --no-hashes --no-annotate --no-header --no-emit-project --output-file "$RUNNER_TEMP/locked.txt"
+          sed -i '/^trl==/d' "$RUNNER_TEMP/locked.txt"
+          uv pip install --python .venv/bin/python --torch-backend cpu --constraint "$RUNNER_TEMP/locked.txt" '.[all]' --group dev 'trl==1.13.0'
           uv pip check --python .venv/bin/python
           uv pip freeze --python .venv/bin/python > trl-113-resolved.txt
       - name: Run TRL 1.13.0 tap conformance profile
@@ -352,7 +369,11 @@ jobs:
         run: |
           python -m pip install --disable-pip-version-check uv==0.13.1
           uv venv --python 3.11
-          uv pip install --python .venv/bin/python --torch-backend cpu '.[all]' --group dev 'trl==1.16.0'
+          # uv.lock fixes every version, so a new upstream release cannot change CI until the lock is
+          # updated in a pull request. trl is left out because the compatibility jobs pin their own.
+          uv export --frozen --all-extras --group dev --no-hashes --no-annotate --no-header --no-emit-project --output-file "$RUNNER_TEMP/locked.txt"
+          sed -i '/^trl==/d' "$RUNNER_TEMP/locked.txt"
+          uv pip install --python .venv/bin/python --torch-backend cpu --constraint "$RUNNER_TEMP/locked.txt" '.[all]' --group dev 'trl==1.16.0'
           uv pip check --python .venv/bin/python
           uv pip freeze --python .venv/bin/python > trl-116-resolved.txt
       - name: Provision pinned public validation model
@@ -383,7 +404,11 @@ jobs:
         run: |
           python -m pip install --disable-pip-version-check uv==0.13.1
           uv venv --python 3.11
-          uv pip install --python .venv/bin/python --torch-backend cpu '.[all]' --group dev 'trl==1.17.1'
+          # uv.lock fixes every version, so a new upstream release cannot change CI until the lock is
+          # updated in a pull request. trl is left out because the compatibility jobs pin their own.
+          uv export --frozen --all-extras --group dev --no-hashes --no-annotate --no-header --no-emit-project --output-file "$RUNNER_TEMP/locked.txt"
+          sed -i '/^trl==/d' "$RUNNER_TEMP/locked.txt"
+          uv pip install --python .venv/bin/python --torch-backend cpu --constraint "$RUNNER_TEMP/locked.txt" '.[all]' --group dev 'trl==1.17.1'
           uv pip check --python .venv/bin/python
           uv pip freeze --python .venv/bin/python > trl-117-resolved.txt
       - name: Provision pinned public validation model
@@ -414,7 +439,11 @@ jobs:
         run: |
           python -m pip install --disable-pip-version-check uv==0.13.1
           uv venv --python 3.11
-          uv pip install --python .venv/bin/python --torch-backend cpu '.[all]' --group dev 'trl==1.18.1'
+          # uv.lock fixes every version, so a new upstream release cannot change CI until the lock is
+          # updated in a pull request. trl is left out because the compatibility jobs pin their own.
+          uv export --frozen --all-extras --group dev --no-hashes --no-annotate --no-header --no-emit-project --output-file "$RUNNER_TEMP/locked.txt"
+          sed -i '/^trl==/d' "$RUNNER_TEMP/locked.txt"
+          uv pip install --python .venv/bin/python --torch-backend cpu --constraint "$RUNNER_TEMP/locked.txt" '.[all]' --group dev 'trl==1.18.1'
           uv pip check --python .venv/bin/python
           uv pip freeze --python .venv/bin/python > trl-118-resolved.txt
       - name: Provision pinned public validation model
